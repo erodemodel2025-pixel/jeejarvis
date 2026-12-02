@@ -1,0 +1,1018 @@
+export type VoiceState =
+  | 'idle'
+  | 'starting'
+  | 'listening'
+  | 'speechDetected'
+  | 'endpointPending'
+  | 'processing'
+  | 'thinking'
+  | 'searching'
+  | 'generating_voice'
+  | 'speaking'
+  | 'interrupted'
+  | 'error'
+  | 'disconnected'
+  | 'connecting';
+
+export type VoiceInputMode = 'push_to_talk' | 'tap_to_talk' | 'wake_word';
+export type NoiseSensitivityMode = 'normal' | 'noisy_classroom';
+export type ResponseLengthPreference = 'short' | 'normal' | 'detailed';
+export type ThemePreference = 'dark' | 'light';
+export type HudIntensity = 'minimal' | 'standard' | 'full';
+export type BackendConnectionState = 'online' | 'connecting' | 'offline';
+
+export type CareerIntent =
+  | 'GENERAL_ENGINEERING'
+  | 'ENGINEERING_BRANCH'
+  | 'CAREER'
+  | 'SALARY'
+  | 'COLLEGE'
+  | 'IIT'
+  | 'NIT'
+  | 'IIIT'
+  | 'GFTI'
+  | 'TNEA'
+  | 'JEE_MAIN'
+  | 'JEE_ADVANCED'
+  | 'BOARD_EXAM'
+  | 'JEE_PREPARATION'
+  | 'PYQ'
+  | 'MOCK_TEST'
+  | 'SKILL'
+  | 'FUTURE_TECH'
+  | 'AFTER_BTECH'
+  | 'HIGHER_STUDIES'
+  | 'GOVERNMENT_JOB'
+  | 'PSU'
+  | 'RESEARCH'
+  | 'ENTREPRENEURSHIP'
+  | 'COLLEGE_COMPARISON'
+  | 'BRANCH_COMPARISON'
+  | 'EXAM_COMPARISON'
+  | 'CAREER_DISCOVERY'
+  | 'GREETING'
+  | 'THANKS'
+  | 'FOLLOW_UP'
+  | 'CLARIFICATION';
+
+export interface StructuredKnowledgeRecord {
+  id: string;
+  title: string;
+  category: string;
+  summary: string;
+  details: string[];
+  keywords: string[];
+  relatedTopics: string[];
+  focusPoints?: string[];
+  careers?: string[];
+  sources: Array<{
+    name: string;
+    url?: string;
+    type?: 'conceptual' | 'official' | 'reported';
+    batchOrYear?: string;
+  }>;
+  lastUpdated: string;
+  dataNote?: string;
+}
+
+export interface AnswerCardData {
+  question: string;
+  title: string;
+  category: string;
+  intent?: string;
+  focusPoints: string[];
+  careers: string[];
+  relatedTopics: string[];
+  sourceName?: string;
+  sourceUrl?: string;
+  lastUpdated?: string;
+  dataNote?: string;
+}
+
+export type QuestionDomain =
+  | 'engineering_jee'
+  | 'physics'
+  | 'chemistry'
+  | 'mathematics'
+  | 'computer_science'
+  | 'general_knowledge'
+  | 'career_guidance'
+  | 'science_research'
+  | 'everyday_conversation'
+  | 'personal_social';
+
+export interface VoiceDiagnosticsTelemetry {
+  micPermission: string;
+  audioInputActive: boolean;
+  audioLevel: number;
+  noiseFloor: number;
+  vocalBandEnergy: number;
+  speechDetected: boolean;
+  vadState: string;
+  listeningDurationMs: number;
+  endpointRemainingMs: number;
+  silenceThresholdMs?: number;
+  transcriptConfidence: number | null;
+  voiceState: VoiceState;
+  inputMode: VoiceInputMode;
+  classroomMode: boolean;
+  activeTrackCount: number;
+  debugEvents: string[];
+}
+
+export interface FishVoiceOption {
+  id: string;
+  name: string;
+  description: string;
+  category?: string;
+  isDefault?: boolean;
+}
+
+export type LanguageMode = 'auto' | 'en' | 'en-IN' | 'ta' | 'tanglish' | 'hi' | 'te' | 'ml' | 'kn';
+export type EducationalMode = 'standard' | 'fast' | 'socratic' | 'mcq';
+
+export interface UserMemory {
+  userName?: string;
+  targetCourse?: string;
+  targetColleges?: string[];
+  targetExams?: string[];
+  cutoffMarks?: number;
+  communityCategory?: string;
+  savedNotes?: Array<{ id: string; text: string; timestamp: number }>;
+  pinnedTopics?: string[];
+  preferredLanguage?: LanguageMode;
+  lastActiveSession?: number;
+}
+
+export type ExplanationLevel = 'beginner' | 'intermediate' | 'advanced';
+
+export type NavigationSectionId =
+  | 'dashboard'
+  | 'chat'
+  | 'voice'
+  | 'engineering'
+  | 'study'
+  | 'coding'
+  | 'calculators'
+  | 'knowledge'
+  | 'visuals'
+  | 'workspace'
+  | 'settings';
+
+export type ThemeAccent = 'violet' | 'cyan' | 'amber';
+
+export type ApiProviderId =
+  | 'gemini'
+  | 'groq'
+  | 'cerebras'
+  | 'openai'
+  | 'claude'
+  | 'grok'
+  | 'live_search'
+  | 'weather'
+  | 'calculator'
+  | 'system_time'
+  | 'dictionary'
+  | 'knowledge';
+
+export type ApiRoutingMode = 'auto' | 'manual';
+export type ApiProviderHealthStatus = 'online' | 'degraded' | 'unavailable';
+export type AnswerDepth = 'simple' | 'basic' | 'step_by_step' | 'detailed';
+export type ApiProviderTier = 'free_keyless' | 'free_tier_key' | 'paid_key';
+
+export interface DailyProviderUsage {
+  date: string;
+  requests: number;
+  estimatedTokens: number;
+  errors: number;
+  avgLatencyMs: number | null;
+  remainingQuota: {
+    requests?: number | null;
+    tokens?: number | null;
+    source?: string;
+  } | null;
+  softLimitRequests: number;
+  approachingLimit: boolean;
+  quotaNote?: string;
+}
+
+export interface ApiProviderInfo {
+  id: ApiProviderId;
+  name: string;
+  category: string;
+  description: string;
+  tier?: ApiProviderTier;
+  available: boolean;
+  requiresKey: boolean;
+  keyConfigured: boolean;
+  status: ApiProviderHealthStatus;
+  capabilities: string[];
+  lastLatencyMs: number | null;
+  successCount: number;
+  errorCount: number;
+  lastError: string | null;
+  lastUsedAt: number | null;
+  activeModel?: string | null;
+  cooldownUntil?: number | null;
+  dailyUsage?: DailyProviderUsage;
+}
+
+export interface VerifiedSourceRef {
+  id: string;
+  category?: string;
+  sourceName: string;
+  sourceUrl?: string;
+  tierLabel?: string;
+  publicationDate?: string | null;
+  retrievalTimestamp?: string;
+  verificationStatus?: 'verified' | 'single_source' | 'disputed' | 'unverified';
+  freshness?: 'fresh' | 'recent' | 'stale';
+}
+
+export interface ApiRoutingMetadata {
+  activeProvider: ApiProviderId;
+  activeProviderName: string;
+  routingMode: ApiRoutingMode;
+  requestedProvider?: ApiProviderId | null;
+  intent: string;
+  answerDepth: AnswerDepth;
+  fallbackUsed: boolean;
+  fallbackReason?: string | null;
+  technicalFallbackReason?: string | null;
+  attemptedProviders?: ApiProviderId[];
+  cached?: boolean;
+  estimatedTokens?: number;
+  tokenSaved?: boolean;
+  reroutedDueToLimit?: boolean;
+  verificationStatus?: 'verified' | 'single_source' | 'disputed' | 'unverified' | 'not_applicable';
+  freshness?: 'fresh' | 'recent' | 'stale';
+  verifiedAt?: string;
+  modelId?: string;
+  freeOnlyEnforced?: boolean;
+  budgetBlocked?: boolean;
+}
+
+export interface ChatMessage {
+  id?: string;
+  role: 'user' | 'assistant';
+  content: string;
+  language?: string;
+  timestamp: number;
+  sources?: VerifiedSourceRef[];
+  routing?: ApiRoutingMetadata;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  explanationLevel: ExplanationLevel;
+  messages: ChatMessage[];
+}
+
+export interface KnowledgeEntry {
+  id: string;
+  category: string;
+  subcategory: string;
+  question: string;
+  answer: string;
+  language: 'en' | 'ta' | 'tanglish' | 'multilingual';
+  difficulty: 'beginner' | 'intermediate' | 'advanced';
+  keywords: string[];
+  relatedTopics: string[];
+  sourceName: string;
+  sourceUrl?: string;
+  lastVerified: string;
+}
+
+export interface JarvisSettings {
+  voiceURI: string | null;
+  speechRate: number;
+  speechPitch: number;
+  speechVolume: number;
+  languageMode: LanguageMode;
+  explanationLevel: ExplanationLevel;
+  themeAccent: ThemeAccent;
+  autoListen: boolean;
+  soundEffects: boolean;
+  audioReactiveVisuals: boolean;
+  reducedMotion: boolean;
+  voiceMuted: boolean;
+}
+
+export interface VoiceCommand {
+  command: string;
+  action: () => void;
+  description: string;
+}
+
+export interface StudyFlashcard {
+  id: string;
+  subject: string;
+  topic: string;
+  question: string;
+  answer: string;
+  mastered: boolean;
+}
+
+export interface StudyNote {
+  id: string;
+  title: string;
+  subject: string;
+  content: string;
+  date: string;
+  tags: string[];
+}
+
+export interface SavedCodeSnippet {
+  id: string;
+  title: string;
+  language: string;
+  code: string;
+  notes?: string;
+  createdAt: number;
+}
+
+export type VoiceMode = 'study' | 'jee' | 'rapid_fire' | 'doubt' | 'mock' | 'revision';
+
+export type JeeSubject = 'Physics' | 'Chemistry' | 'Mathematics';
+export type JeeTargetExam = 'JEE Main' | 'JEE Advanced' | 'Both';
+export type JeeStudentClass = '11' | '12' | 'Dropper';
+
+export type JeeQuestionType =
+  | 'JEE_MAIN_MCQ'
+  | 'JEE_MAIN_NUMERICAL'
+  | 'JEE_ADV_MCQ'
+  | 'MULTI_CORRECT'
+  | 'INTEGER'
+  | 'ASSERTION_REASON';
+
+export type JeeSourceKind = 'pyq' | 'generated';
+
+export interface JeeQuestion {
+  id: string;
+  subject: JeeSubject;
+  chapter: string;
+  topic: string;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  questionType: JeeQuestionType;
+  sourceKind: JeeSourceKind;
+  exam?: 'JEE Main' | 'JEE Advanced';
+  year?: number;
+  sourceLabel: string;
+  prompt: string;
+  options?: string[];
+  correctOptionIndex?: number;
+  correctOptionIndices?: number[];
+  numericalAnswer?: number;
+  numericalTolerance?: number;
+  assertion?: string;
+  reason?: string;
+  correctAnswerDisplay: string;
+  hints: {
+    concept: string;
+    formula: string;
+    approach: string;
+  };
+  explanation: string;
+  concept: string;
+  commonTrap: string;
+  trick?: string;
+  similarIds?: string[];
+}
+
+export type MistakeType =
+  | 'CONCEPT_ERROR'
+  | 'FORMULA_ERROR'
+  | 'CALCULATION_ERROR'
+  | 'READING_ERROR'
+  | 'UNITS_ERROR'
+  | 'SIGN_ERROR'
+  | 'TIME_PRESSURE'
+  | 'GUESSING_ERROR'
+  | 'CARELESS_ERROR';
+
+export interface MistakeDnaRecord {
+  id?: number;
+  questionId: string;
+  subject: JeeSubject;
+  chapter: string;
+  topic: string;
+  mistakeType: MistakeType;
+  whyWrong: string;
+  correctConcept: string;
+  shortcut: string;
+  howToAvoid: string;
+  similarQuestionId?: string | null;
+  createdAt: string;
+}
+
+export type RevisionStage = 'LEARN' | 'PRACTICE' | 'REVISE' | 'MASTER';
+
+export interface RevisionQueueItem {
+  topicKey: string;
+  subject: JeeSubject;
+  chapter: string;
+  topic: string;
+  stage: RevisionStage;
+  mistakeStreak: number;
+  correctStreak: number;
+  attemptsCount: number;
+  lastAttemptAt: string;
+  dueAt: string;
+}
+
+export interface JeeFormula {
+  id: string;
+  subject: JeeSubject;
+  category: string;
+  title: string;
+  formula: string;
+  symbolMeanings: string;
+  whenToUse: string;
+  commonTrap: string;
+  example: string;
+}
+
+export interface JeeTrick {
+  id: string;
+  subject: JeeSubject | 'General';
+  category: string;
+  title: string;
+  strategyType: 'VALID EXAM STRATEGY' | 'RISKY / GUESSING STRATEGY';
+  rule: string;
+  example: string;
+  warning?: string;
+}
+
+export interface JeeProfile {
+  studentName: string;
+  studentClass: JeeStudentClass;
+  targetExam: JeeTargetExam;
+  preferredMode: VoiceMode;
+  adaptiveDifficulty: Record<JeeSubject, number>;
+  updatedAt: string;
+}
+
+export interface JeeAnalyticsSummary {
+  totalAttempted: number;
+  totalCorrect: number;
+  accuracyPct: number;
+  avgSolvingTimeSec: number;
+  subjectStats: Array<{
+    subject: JeeSubject;
+    attempted: number;
+    correct: number;
+    accuracyPct: number;
+    avgTimeSec: number;
+  }>;
+  chapterStats: Array<{
+    subject: JeeSubject;
+    chapter: string;
+    attempted: number;
+    correct: number;
+    accuracyPct: number;
+    avgTimeSec: number;
+  }>;
+  weakTopics: Array<{
+    subject: JeeSubject;
+    chapter: string;
+    topic: string;
+    accuracyPct: number;
+    attempts: number;
+  }>;
+  strongSubjects: JeeSubject[];
+  weakSubjects: JeeSubject[];
+  mistakeDnaCounts: Record<MistakeType, number>;
+  difficultyBreakdown: Array<{
+    level: number;
+    label: string;
+    attempted: number;
+    correct: number;
+    accuracyPct: number;
+  }>;
+  recentTrend: Array<{
+    date: string;
+    attempted: number;
+    correct: number;
+    accuracyPct: number;
+  }>;
+  dueRevisionsCount: number;
+  recentMistakes: MistakeDnaRecord[];
+  mocksCompleted: number;
+  focusMinutesTotal: number;
+}
+
+export interface MockExamSessionRecord {
+  id: number;
+  durationMinutes: number;
+  totalQuestions: number;
+  attemptedCount: number;
+  correctCount: number;
+  incorrectCount: number;
+  score: number;
+  maxScore: number;
+  negativeMarks: number;
+  accuracyPct: number;
+  subjectBreakdown: Record<string, { attempted: number; correct: number; incorrect: number; score: number }>;
+  weakChapters: string[];
+  completedAt: string;
+}
+
+export interface FocusSessionRecord {
+  id: number;
+  chapter: string;
+  subject: JeeSubject;
+  plannedMinutes: number;
+  elapsedSeconds: number;
+  questionsSolved: number;
+  correctCount: number;
+  accuracyPct: number;
+  completedAt: string;
+}
+
+export type JeeOverlaySection =
+  | 'none'
+  | 'practice'
+  | 'pyq'
+  | 'mock'
+  | 'revision'
+  | 'formulas'
+  | 'analytics'
+  | 'focus';
+
+export type ModelTier = 'free' | 'paid';
+
+export interface GeminiModelCatalogEntry {
+  id: string;
+  label: string;
+  description: string;
+  tier: ModelTier;
+  supportsVision: boolean;
+  supportsSearchGrounding: boolean;
+  thinkingMode: 'low' | 'medium' | 'minimal';
+  recommendedMaxTokens: number;
+}
+
+export interface ModelRouterConfig {
+  freeOnlyMode: boolean;
+  primaryGeminiModel: string;
+  fallbackGeminiModel: string;
+  allowFreeExternalFallback: boolean;
+  dailyRequestBudget: number;
+  dailyTokenBudget: number;
+}
+
+export interface UserPreferences {
+  freeOnlyMode: boolean;
+  primaryGeminiModel: string;
+  fallbackGeminiModel: string;
+  allowFreeExternalFallback: boolean;
+  preferredLanguage: LanguageMode;
+  voiceMode: VoiceMode;
+  responseLength: ResponseLengthPreference;
+  classroomMode: boolean;
+  silenceThresholdMs: number;
+  autoSummarize: boolean;
+  memoryEnabled?: boolean;
+  dailyRequestBudget: number;
+  dailyTokenBudget: number;
+  updatedAt?: string;
+}
+
+export interface ConversationSummaryRecord {
+  sessionId: string;
+  title: string;
+  summary: string;
+  keyTopics: string[];
+  turnCount: number;
+  updatedAt: string;
+}
+
+export interface ConversationThreadMeta {
+  id: string;
+  title: string;
+  messageCount: number;
+  summary: string | null;
+  keyTopics: string[];
+  activeTopic: string | null;
+  updatedAt: string;
+}
+
+// ============================================================
+// JEE JARVIS 2.0 — 4-SYSTEM MODULAR INTELLIGENCE INTERFACES
+// ============================================================
+
+export type ResearchMode =
+  | 'QUICK_SEARCH'
+  | 'DEEP_RESEARCH'
+  | 'FACT_CHECK'
+  | 'LATEST_UPDATES'
+  | 'COMPARISON';
+
+export interface ResearchClaimItem {
+  claim: string;
+  consensusStatus: 'corroborated' | 'single_source' | 'conflicting' | 'unverified';
+  supportingSourceIds: string[];
+  conflictDetail?: string | null;
+}
+
+export interface ResearchReport {
+  ok: boolean;
+  mode: ResearchMode;
+  query: string;
+  verificationStatus: 'verified' | 'single_source' | 'disputed' | 'unverified';
+  freshness: 'fresh' | 'recent' | 'stale';
+  verifiedAt: string;
+  sourcesCount: number;
+  conflictDetected: boolean;
+  conflictNotes: string | null;
+  consensusSummary: string;
+  claims: ResearchClaimItem[];
+  sources: VerifiedSourceRef[];
+  warnings: string[];
+  providersUsed: string[];
+}
+
+export type VisionTaskMode = 'ocr' | 'vision' | 'both';
+export type VisionCaptureSource = 'upload' | 'paste' | 'screen_capture';
+
+export interface VisionAnalysisResult {
+  ok: boolean;
+  taskMode: VisionTaskMode;
+  captureSource: VisionCaptureSource;
+  ocrText: string | null;
+  ocrEngineUsed: 'companion_tesseract' | 'local_tesseract' | 'gemini_vision_ocr' | 'none';
+  visionModelUsed: string | null;
+  analysisSummary: string;
+  error?: string;
+}
+
+export type PcControlActionType =
+  | 'open_app'
+  | 'close_app'
+  | 'switch_app'
+  | 'minimize_app'
+  | 'maximize_app'
+  | 'list_running_apps'
+  | 'open_website'
+  | 'check_app_status'
+  | 'file_search'
+  | 'open_file'
+  | 'open_folder'
+  | 'create_folder'
+  | 'rename_file'
+  | 'copy_file'
+  | 'move_file'
+  | 'delete_file'
+  | 'open_project'
+  | 'run_project'
+  | 'volume_set'
+  | 'volume_mute'
+  | 'volume_unmute'
+  | 'brightness_set'
+  | 'wifi_status'
+  | 'keyboard_type'
+  | 'keyboard_shortcut'
+  | 'mouse_scroll'
+  | 'mouse_click'
+  | 'system_info'
+  | 'battery_status'
+  | 'storage_info'
+  | 'companion_status'
+  | 'list_approved_apps';
+
+export interface FileSearchResultItem {
+  name: string;
+  path: string;
+  relativePath: string;
+  directory: string;
+  extension: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  matchReason: 'filename' | 'extension' | 'content';
+  excerpt?: string;
+}
+
+export interface RunningAppInfo {
+  pid: number;
+  name: string;
+  cpuPct?: number;
+  memoryMb?: number;
+}
+
+export interface SystemMetricsSnapshot {
+  platform: string;
+  arch: string;
+  hostname: string;
+  cpuModel: string;
+  cpuCores: number;
+  cpuPct?: number;
+  loadAverage1m: number;
+  memoryTotalMb: number;
+  memoryUsedMb: number;
+  memoryAvailableMb?: number;
+  memoryUsedPct: number;
+  uptimeSeconds: number;
+  storage: {
+    path: string;
+    totalGb: number;
+    freeGb: number;
+    usedPct: number;
+  } | null;
+  battery: {
+    available: boolean;
+    percent: number | null;
+    charging: boolean | null;
+    note: string;
+  };
+  wifi?: {
+    available: boolean;
+    connected: boolean;
+    ssid?: string | null;
+    interfaceName?: string | null;
+    note: string;
+  };
+  runningApps?: RunningAppInfo[];
+  volume: {
+    level: number;
+    muted: boolean;
+    source: 'companion_os' | 'software_state';
+  };
+  companion: {
+    configured: boolean;
+    online: boolean;
+    url: string | null;
+    capabilities: string[];
+    error?: string | null;
+  };
+  timestamp: string;
+}
+
+export type ReminderStatus = 'pending' | 'triggered' | 'completed' | 'cancelled' | 'missed_recovered';
+export type RecurrencePattern = 'none' | 'daily' | 'weekdays' | 'weekly:mon' | 'weekly:tue' | 'weekly:wed' | 'weekly:thu' | 'weekly:fri' | 'weekly:sat' | 'weekly:sun' | 'hourly';
+
+export interface ReminderRecord {
+  id: string;
+  title: string;
+  notes: string | null;
+  dueAt: string;
+  recurrence: RecurrencePattern;
+  timezone: string;
+  status: ReminderStatus;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  dedupeKey: string;
+  snoozeCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutomationLogRecord {
+  id: number;
+  taskId: string | null;
+  taskType: string;
+  taskName: string;
+  scheduledFor: string | null;
+  executedAt: string;
+  status: 'success' | 'failed' | 'pending_approval' | 'recovered' | 'cancelled';
+  approvalStatus: 'auto' | 'approved' | 'rejected' | 'pending';
+  errorMessage: string | null;
+  resultSummary: string | null;
+}
+
+export interface AutomationNotification {
+  id: number;
+  reminderId: string | null;
+  title: string;
+  message: string;
+  delivered: boolean;
+  createdAt: string;
+}
+
+export interface PendingConfirmationRecord {
+  token: string;
+  module: 'pc_control' | 'automation' | 'research' | 'vision' | 'email' | 'memory';
+  action: string;
+  title: string;
+  description: string;
+  params: Record<string, any>;
+  sessionId: string;
+  status: 'pending' | 'approved' | 'rejected' | 'expired';
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface CentralToolTrace {
+  step: number;
+  module: 'pc_control' | 'research' | 'vision' | 'automation' | 'jee_tool' | 'document' | 'curiosity' | 'email' | 'memory';
+  action: string;
+  status: 'executed' | 'awaiting_confirmation' | 'blocked' | 'failed';
+  summary: string;
+  data?: any;
+}
+
+export type SupportedDocumentFormat = 'pdf' | 'docx' | 'txt' | 'md' | 'csv' | 'json';
+
+export interface DocumentAttachment {
+  name: string;
+  mimeType: string;
+  data: string;
+  sizeBytes?: number;
+}
+
+export interface DocumentAnalysisResult {
+  ok: boolean;
+  fileName: string;
+  format: SupportedDocumentFormat | 'unknown';
+  sizeBytes: number;
+  extractedText: string;
+  wordCount: number;
+  lineCount: number;
+  truncated: boolean;
+  metadata?: Record<string, string | number | boolean>;
+  error?: string;
+}
+
+export type CuriosityCategory =
+  | 'mystery_puzzle'
+  | 'logic_challenge'
+  | 'thought_experiment'
+  | 'space_trivia'
+  | 'ai_adventure'
+  | 'detective_investigation'
+  | 'riddle'
+  | 'math_teaser'
+  | 'guess_the_answer'
+  | 'science_discovery'
+  | 'text_adventure'
+  | 'futuristic_quiz';
+
+export interface CuriositySessionState {
+  sessionId: string;
+  active: boolean;
+  currentCategory: CuriosityCategory | null;
+  currentChallengeId: string | null;
+  currentStep: number;
+  difficulty: 1 | 2 | 3;
+  streak: number;
+  hintsUsed: number;
+  seenChallengeIds: string[];
+  stateJson: Record<string, any>;
+  updatedAt: string;
+}
+export type DashboardSectionId =
+  | 'dashboard'
+  | 'assistant'
+  | 'computer'
+  | 'email'
+  | 'memory'
+  | 'jee'
+  | 'reminders'
+  | 'monitor'
+  | 'settings';
+
+export interface GmailUserProfile {
+  email?: string;
+  emailAddress?: string;
+  displayName?: string | null;
+  photoUrl?: string | null;
+  uid?: string;
+  messagesTotal?: number;
+  threadsTotal?: number;
+}
+
+export interface GmailMessageSummary {
+  id: string;
+  threadId: string;
+  subject: string;
+  from: string;
+  to: string;
+  date: string;
+  snippet: string;
+  labelIds: string[];
+  unread?: boolean;
+  starred?: boolean;
+  isUnread?: boolean;
+  isStarred?: boolean;
+}
+
+export interface GmailMessageDetail extends GmailMessageSummary {
+  cc?: string;
+  replyTo?: string;
+  messageIdHeader?: string;
+  referencesHeader?: string;
+  bodyText: string;
+  bodyHtml?: string;
+  sanitizedForAi?: string;
+}
+
+export type EmailWritingStyle =
+  | 'professional'
+  | 'friendly'
+  | 'formal'
+  | 'casual'
+  | 'academic'
+  | 'persuasive'
+  | 'appreciative'
+  | 'apologetic'
+  | 'concise'
+  | 'detailed'
+  | 'creative';
+
+export interface ResolvedContactCandidate {
+  email: string;
+  displayName: string;
+  username: string;
+  confidence: number;
+  matchReasons: string[];
+  sources: Array<'google_contacts' | 'other_contacts' | 'gmail_received' | 'gmail_sent' | 'saved_memory'>;
+  lastInteractionDate?: string | null;
+  lastSubject?: string | null;
+  interactionCount: number;
+}
+
+export type EmailWorkflowStage =
+  | 'idle'
+  | 'awaiting_recipient_choice'
+  | 'awaiting_recipient_confirm'
+  | 'awaiting_recipient_address'
+  | 'awaiting_body_instruction'
+  | 'draft_ready'
+  | 'awaiting_send_confirmation';
+
+export interface EmailComposePreview {
+  id?: string;
+  mode: 'compose' | 'reply' | 'reply_all' | 'forward';
+  to: string;
+  cc?: string;
+  bcc?: string;
+  subject: string;
+  body: string;
+  style?: EmailWritingStyle;
+  recipientName?: string;
+  threadId?: string | null;
+  inReplyTo?: string | null;
+  references?: string | null;
+  draftId?: string | null;
+  draftHash?: string | null;
+  scheduledFor?: string | null;
+  confirmationToken?: string | null;
+  status?: 'draft_preview' | 'awaiting_final_confirmation' | 'sent' | 'scheduled' | 'cancelled';
+}
+
+export interface EmailWorkflowState {
+  sessionId: string;
+  userId: string;
+  stage: EmailWorkflowStage;
+  mode: 'compose' | 'reply' | 'reply_all' | 'forward';
+  recipientQuery?: string | null;
+  candidates: ResolvedContactCandidate[];
+  selectedRecipient?: { displayName: string; email: string } | null;
+  cc?: string | null;
+  bcc?: string | null;
+  instruction?: string | null;
+  style?: EmailWritingStyle | null;
+  draft?: EmailComposePreview | null;
+  sourceEmail?: GmailMessageDetail | null;
+  lastListedMessages?: GmailMessageSummary[];
+  confirmationToken?: string | null;
+  draftHash?: string | null;
+  updatedAt: string;
+  expiresAt: string;
+}
+
+export interface EmailAuditLogRecord {
+  id: number;
+  userId: string;
+  sessionId: string;
+  action: string;
+  recipientTo: string;
+  subject: string;
+  draftHash: string | null;
+  confirmationToken: string | null;
+  gmailMessageId: string | null;
+  status: string;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface ScheduledEmailRecord {
+  id: string;
+  userId: string;
+  userEmail: string;
+  toList: string;
+  ccList: string | null;
+  bccList: string | null;
+  subject: string;
+  body: string;
+  threadId: string | null;
+  inReplyTo: string | null;
+  scheduledFor: string;
+  status: 'scheduled' | 'awaiting_session_auth' | 'sent' | 'failed' | 'cancelled';
+  errorMessage: string | null;
+  gmailMessageId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

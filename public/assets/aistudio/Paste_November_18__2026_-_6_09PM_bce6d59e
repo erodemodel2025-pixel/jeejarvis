@@ -1,0 +1,1795 @@
+UPGRADE MY EXISTING JEEJARVIS PROJECT.
+
+PROJECT:
+JEEJARVIS — https://jeejarvis.oneapp.dev/
+
+IMPORTANT:
+This is an EXISTING working project.
+
+DO NOT rebuild it from scratch.
+DO NOT replace the current UI with a normal chatbot.
+DO NOT remove the existing orb interface.
+DO NOT remove working voice functionality.
+DO NOT remove the existing Tamil/Tanglish behavior.
+DO NOT randomly redesign the project.
+
+FIRST inspect the complete existing project and understand how everything currently works.
+
+Then upgrade it systematically.
+
+==================================================
+1. CORE PRODUCT
+==================================================
+
+JEEJARVIS should feel like a real personal engineering/student AI assistant.
+
+It should not feel like:
+
+a generic ChatGPT clone
+a simple chatbot
+a school-project demo
+a static website
+
+The experience should be:
+
+VOICE-FIRST
+FAST
+INTELLIGENT
+MINIMAL
+TECHNICAL
+NATURAL
+RESPONSIVE
+
+The primary interface remains the central JARVIS orb.
+
+==================================================
+2. KEEP THE ORB UI
+==================================================
+
+The orb is the identity of JEEJARVIS.
+
+Do NOT replace it with a chat-window-first design.
+
+States:
+
+IDLE
+LISTENING
+THINKING
+SPEAKING
+ERROR
+OFFLINE
+PROCESSING
+
+Each state should have a distinct but subtle animation.
+
+IDLE:
+slow breathing/pulse
+
+LISTENING:
+orb reacts to microphone input
+
+THINKING:
+subtle rotating/ripple effect
+
+SPEAKING:
+orb reacts to response audio
+
+ERROR:
+clear but non-aggressive state
+
+OFFLINE:
+show service status
+
+==================================================
+3. VOICE-FIRST EXPERIENCE
+==================================================
+
+User should be able to speak naturally.
+
+Example:
+
+"JARVIS, explain Newton's second law."
+
+JARVIS:
+
+understands speech
+processes request
+generates answer
+speaks answer
+shows concise transcript
+
+Do not require the user to type.
+
+Text input should remain available as fallback.
+
+==================================================
+4. LANGUAGE INTELLIGENCE
+==================================================
+
+Automatically detect:
+
+English
+Tamil
+Tanglish
+mixed Tamil + English
+
+Examples:
+
+"Explain inertia"
+
+"Newton second law explain pannunga"
+
+"நிலைமம் என்றால் என்ன?"
+
+"Bro chemistry la periodic table explain pannu"
+
+Respond naturally in the user's language.
+
+If user speaks Tanglish:
+
+reply in Tanglish.
+
+If user speaks Tamil:
+
+reply in Tamil.
+
+If user speaks English:
+
+reply in English.
+
+Do NOT randomly switch languages.
+
+==================================================
+5. VOICE RESPONSE
+==================================================
+
+Make spoken responses natural.
+
+Avoid huge paragraphs.
+
+Instead:
+
+short explanation
+pause
+important point
+example
+
+For educational questions:
+
+definition
+simple explanation
+example
+exam point
+
+Do not speak unnecessary UI metadata.
+
+==================================================
+6. INTERRUPTION / BARGE-IN
+==================================================
+
+If JARVIS is speaking and the user starts speaking:
+
+STOP current speech.
+
+Immediately switch to listening.
+
+Do not continue speaking over the user.
+
+This should make the assistant feel conversational.
+
+==================================================
+7. TRANSCRIPT
+==================================================
+
+Show a small unobtrusive transcript area.
+
+When listening:
+
+USER:
+"Explain angular momentum"
+
+When processing:
+
+JARVIS is thinking...
+
+When responding:
+
+JARVIS:
+"Angular momentum is..."
+
+Do not turn this into a giant chat interface.
+
+==================================================
+8. REAL-TIME AUDIO VISUALIZER
+==================================================
+
+Add a subtle waveform around/inside the orb.
+
+Microphone input controls amplitude.
+
+Speaking output controls another animation.
+
+Keep it elegant.
+
+No excessive equalizer bars.
+
+==================================================
+9. AI BACKEND
+==================================================
+
+Inspect the existing backend.
+
+Current architecture includes:
+
+backend/server.js
+.env.example
+js/assistant.js
+js/app.js
+js/voice.js
+styles.css
+
+Do not blindly replace these.
+
+Find why:
+
+SERVICE DISCONNECTED
+AI service is not connected
+
+appears.
+
+Fix the actual connection problem.
+
+Do not simply hide the error message.
+
+==================================================
+10. API SECURITY
+==================================================
+
+NEVER expose API keys in frontend JavaScript.
+
+Never place:
+
+API_KEY
+GEMINI_API_KEY
+OPENAI_API_KEY
+
+inside public JS.
+
+Use environment variables on the server.
+
+Frontend:
+
+POST /api/assistant
+
+Backend:
+
+validate request
+call model
+return safe response
+
+==================================================
+11. SERVICE HEALTH SYSTEM
+==================================================
+
+Create:
+
+/api/health
+
+Response:
+
+{
+  "status": "ok",
+  "ai": true,
+  "voice": true,
+  "timestamp": "..."
+}
+
+Frontend should periodically check service health.
+
+If AI is unavailable:
+
+show:
+
+"AI service temporarily unavailable."
+
+with:
+
+Retry
+
+Do not falsely say:
+
+"Connected"
+
+when the backend is disconnected.
+
+==================================================
+12. ERROR HANDLING
+==================================================
+
+Handle:
+
+API timeout
+invalid API key
+rate limit
+network failure
+empty prompt
+voice recognition failure
+TTS failure
+server error
+
+Use friendly messages.
+
+Never expose:
+
+API keys
+stack traces
+internal server paths
+environment variables
+
+to the user.
+
+==================================================
+13. JEE / ENGINEERING KNOWLEDGE MODE
+==================================================
+
+JEEJARVIS should have a strong engineering education identity.
+
+Knowledge areas:
+
+Physics
+Chemistry
+Mathematics
+Computer Science
+Engineering branches
+Engineering careers
+Entrance exams
+College exploration
+
+For academic questions:
+
+explain step-by-step.
+
+For numerical problems:
+
+given
+formula
+substitution
+calculation
+answer
+concept
+
+For conceptual questions:
+
+simple explanation
+real-world analogy
+exam point
+
+==================================================
+14. 11TH / 12TH ACADEMIC MODE
+==================================================
+
+Recognize:
+
+Class 11
+Class 12
+JEE Main
+JEE Advanced
+NEET where relevant
+
+If user asks:
+
+"Explain inertia for 11th"
+
+give an appropriate level explanation.
+
+Do not overcomplicate simple questions.
+
+==================================================
+15. JEE MODE
+==================================================
+
+Create an internal mode:
+
+JEE MODE
+
+Capabilities:
+
+concept explanation
+formula recall
+question solving
+MCQ generation
+mistake explanation
+PYQ discussion
+difficulty classification
+
+Example:
+
+"Give me a JEE Main level question from circular motion."
+
+JARVIS generates:
+
+question
+4 options
+answer
+explanation
+
+Do not fabricate a question as an actual previous-year question.
+
+If it is generated:
+
+label:
+
+AI-GENERATED PRACTICE QUESTION
+
+==================================================
+16. PYQ MODE
+==================================================
+
+If a question is genuinely from a previous-year paper:
+
+show:
+
+Exam
+Year
+Session/shift if known
+Subject
+Chapter
+
+If source is unavailable:
+
+do not pretend it is an official PYQ.
+
+Say:
+
+"Here is a JEE-style practice question."
+
+==================================================
+17. ENGINEERING CAREER MODE
+==================================================
+
+JARVIS should answer:
+
+"What is ECE?"
+
+"Mechanical engineering scope?"
+
+"Which engineering branches involve coding?"
+
+"What does aerospace engineering involve?"
+
+"What can I do after B.Tech?"
+
+Answers should be neutral.
+
+Do NOT say:
+
+"This is the best branch."
+
+Instead:
+
+"This branch may suit students interested in..."
+
+==================================================
+18. COLLEGE MODE
+==================================================
+
+Allow:
+
+"What colleges offer aerospace engineering?"
+
+"How does TNEA work?"
+
+"What is JoSAA?"
+
+"Difference between IIT and NIT?"
+
+Use verified/current information where applicable.
+
+For current admission information:
+
+prefer official sources.
+
+Do not invent:
+
+cutoffs
+fees
+placement packages
+admission dates
+
+==================================================
+19. TAMIL NADU MODE
+==================================================
+
+Create strong support for:
+
+TNEA
+Tamil Nadu engineering colleges
+state counselling
+government engineering colleges
+engineering branches
+
+User can ask:
+
+"TNEA na enna?"
+
+"How TNEA works?"
+
+"Mechanical engineering colleges in Tamil Nadu?"
+
+Keep current-year information separate from permanent explanations.
+
+==================================================
+20. WEB-AWARE MODE
+==================================================
+
+For questions requiring current information:
+
+latest exam dates
+current admission notifications
+current college announcements
+current engineering news
+
+use the available web/search layer if the backend supports it.
+
+Do not hallucinate current information.
+
+Clearly distinguish:
+
+CURRENT INFORMATION
+
+from:
+
+GENERAL KNOWLEDGE.
+
+==================================================
+21. MEMORY
+==================================================
+
+Create lightweight conversational memory.
+
+Remember within the session:
+
+current subject
+current topic
+current question
+conversation context
+
+Example:
+
+USER:
+"Explain inertia."
+
+JARVIS:
+explanation
+
+USER:
+"Give example."
+
+JARVIS should understand that "it" refers to inertia.
+
+Do not store sensitive personal information unnecessarily.
+
+==================================================
+22. STUDY CONTEXT
+==================================================
+
+Allow users to say:
+
+"I'm studying 11th Physics."
+
+Then future explanations in that session can adapt to that level.
+
+Do not make assumptions beyond what the user says.
+
+==================================================
+23. SMART RESPONSE LENGTH
+==================================================
+
+Simple question:
+
+short answer.
+
+Complex question:
+
+structured answer.
+
+Study question:
+
+step-by-step.
+
+Casual question:
+
+natural conversational answer.
+
+Do not give 1000-word answers to simple questions.
+
+==================================================
+24. QUICK ACTIONS
+==================================================
+
+Add subtle quick actions around the orb:
+
+Explain
+Solve
+Quiz
+JEE
+Career
+College
+Search
+
+These should not dominate the screen.
+
+==================================================
+25. VOICE COMMANDS
+==================================================
+
+Support commands such as:
+
+"JARVIS, explain..."
+
+"JARVIS, solve..."
+
+"JARVIS, quiz me..."
+
+"JARVIS, search..."
+
+"JARVIS, open..."
+
+"JARVIS, repeat..."
+
+"JARVIS, stop..."
+
+"JARVIS, speak slower."
+
+"JARVIS, switch to Tamil."
+
+==================================================
+26. STOP COMMAND
+==================================================
+
+If user says:
+
+stop
+cancel
+enough
+wait
+
+immediately stop TTS where technically possible.
+
+==================================================
+27. REPEAT COMMAND
+==================================================
+
+If user says:
+
+"repeat"
+
+JARVIS repeats the last answer.
+
+If:
+
+"shorter"
+
+JARVIS summarizes.
+
+If:
+
+"more detail"
+
+JARVIS expands.
+
+==================================================
+28. EXAM MODE
+==================================================
+
+Add:
+
+EXAM MODE
+
+In this mode:
+
+answers become concise
+important formulas highlighted
+common mistakes highlighted
+exam-oriented explanation
+
+Modes:
+
+JEE MAIN
+JEE ADVANCED
+SCHOOL
+CONCEPT
+REVISION
+
+==================================================
+29. QUIZ MODE
+==================================================
+
+Voice-based quiz.
+
+Example:
+
+"Quiz me on laws of motion."
+
+JARVIS asks:
+
+Question 1
+
+Then listens to answer.
+
+Respond:
+
+Correct / Incorrect
+
+Then explain.
+
+Track:
+
+score
+correct
+incorrect
+accuracy
+
+==================================================
+30. DIFFICULTY
+==================================================
+
+Support:
+
+EASY
+MEDIUM
+HARD
+JEE MAIN
+JEE ADVANCED
+
+User can say:
+
+"Make it harder."
+
+JARVIS adjusts difficulty.
+
+==================================================
+31. SESSION SCORE
+==================================================
+
+During quiz:
+
+SCORE 6/10
+ACCURACY 60%
+
+At end:
+
+Topics to improve
+Mistakes
+Strong areas
+
+Do not present scores as permanent academic rankings.
+
+==================================================
+32. ORB PERSONALITY
+==================================================
+
+JARVIS should sound:
+
+calm
+confident
+helpful
+slightly futuristic
+natural
+
+Not:
+
+robotic
+overdramatic
+sarcastic
+childish
+
+Avoid repetitive phrases like:
+
+"Certainly, sir."
+"Affirmative."
+"Processing."
+
+Use natural speech.
+
+==================================================
+33. TAMIL PERSONALITY
+==================================================
+
+Tanglish should feel natural.
+
+Example:
+
+"Okay bro, inertia-na oru object oda motion state-a change panna oppose panra property."
+
+Not:
+
+machine-translated Tamil.
+
+==================================================
+34. SPEECH SPEED
+==================================================
+
+Settings:
+
+Slow
+Normal
+Fast
+
+Default:
+
+Normal.
+
+Store preference locally.
+
+==================================================
+35. VOICE SETTINGS
+==================================================
+
+Create settings for:
+
+voice
+language
+speed
+volume
+
+Do not expose unnecessary technical settings.
+
+==================================================
+36. ACCESSIBILITY
+==================================================
+
+Support:
+
+keyboard input
+screen reader labels
+large enough text
+high contrast
+reduced motion
+
+Voice should not be the ONLY way to use the assistant.
+
+==================================================
+37. MOBILE
+==================================================
+
+The orb must work beautifully on:
+
+Android browser
+iPhone browser
+desktop
+
+Mobile:
+
+orb centered
+large enough
+no clipping
+no unnecessary panels
+
+Landscape and portrait must work.
+
+==================================================
+38. DESKTOP
+==================================================
+
+Desktop layout:
+
+large orb
+small status information
+minimal transcript
+optional controls
+
+Do not fill the screen with unnecessary panels.
+
+==================================================
+39. OFFLINE STATE
+==================================================
+
+If backend is unavailable:
+
+orb becomes offline state.
+
+Show:
+
+JARVIS OFFLINE
+
+Retry connection
+
+Do not pretend AI is working.
+
+==================================================
+40. CONNECTION RECOVERY
+==================================================
+
+If connection fails:
+
+automatically retry with exponential backoff.
+
+Example:
+
+1 sec
+2 sec
+4 sec
+8 sec
+
+Then stop aggressive retries.
+
+Allow manual retry.
+
+==================================================
+41. REQUEST QUEUE
+==================================================
+
+Prevent duplicate API requests.
+
+If user clicks twice:
+
+do not send two identical requests.
+
+Disable duplicate submission while processing.
+
+==================================================
+42. ABORT CURRENT REQUEST
+==================================================
+
+Allow:
+
+Cancel
+
+to abort the current request where supported.
+
+==================================================
+43. LATENCY
+==================================================
+
+Display only when useful:
+
+Thinking...
+
+Do not expose technical latency unless enabled in developer/debug mode.
+
+==================================================
+44. DEBUG MODE
+==================================================
+
+Create a developer-only debug mode.
+
+Show:
+
+API status
+backend status
+voice status
+request duration
+model response status
+
+Never expose API keys.
+
+==================================================
+45. LOGGING
+==================================================
+
+Backend logs:
+
+request started
+request completed
+error type
+latency
+
+Do NOT log sensitive user content unnecessarily.
+
+==================================================
+46. FRONTEND ARCHITECTURE
+==================================================
+
+Keep modules separated:
+
+assistant.js
+voice.js
+app.js
+
+Do not create one 5000-line JavaScript file.
+
+Recommended responsibilities:
+
+app.js
+UI/state management
+
+assistant.js
+AI requests
+
+voice.js
+speech recognition + TTS
+
+==================================================
+47. BACKEND ARCHITECTURE
+==================================================
+
+server.js should handle:
+
+API routes
+authentication if applicable
+AI provider
+validation
+error handling
+health checks
+
+Keep provider logic modular.
+
+Example:
+
+services/
+  ai.js
+  voice.js
+  web.js
+
+Do not hardcode everything into server.js.
+
+==================================================
+48. AI PROVIDER ABSTRACTION
+==================================================
+
+Create an abstraction so the AI provider can be changed without rewriting the frontend.
+
+Example:
+
+generateResponse()
+
+instead of:
+
+frontend directly calling provider API.
+
+==================================================
+49. PROMPT ARCHITECTURE
+==================================================
+
+Create a strong system prompt for JARVIS.
+
+It should define:
+
+identity
+language behavior
+education behavior
+response length
+safety
+accuracy
+tool usage
+uncertainty
+
+Never instruct the model to invent information.
+
+==================================================
+50. HALLUCINATION CONTROL
+==================================================
+
+For uncertain factual information:
+
+say:
+
+"I'm not certain about that."
+
+For current information:
+
+verify if possible.
+
+Never fabricate:
+
+exam dates
+college cutoffs
+fees
+rankings
+official announcements
+PYQs
+
+==================================================
+51. EDUCATIONAL ACCURACY
+==================================================
+
+For academic answers:
+
+prefer textbook-aligned explanations.
+
+For JEE:
+
+go deeper when requested.
+
+If the user says:
+
+"basic explanation"
+
+do not jump to advanced mathematics.
+
+==================================================
+52. RESPONSE FORMATTER
+==================================================
+
+AI should return structured response data where possible.
+
+Example:
+
+{
+  "text": "...",
+  "language": "en",
+  "speak": true,
+  "mode": "education"
+}
+
+Do not make frontend parse random model prose to determine UI state.
+
+==================================================
+53. VOICE INPUT VALIDATION
+==================================================
+
+Ignore:
+
+empty transcripts
+very short accidental noise
+obvious microphone artifacts
+
+Ask for repetition only when necessary.
+
+==================================================
+54. MICROPHONE PERMISSION
+==================================================
+
+If permission denied:
+
+show:
+
+"Microphone access is blocked."
+
+Provide browser-appropriate instructions to enable microphone permission.
+
+Do not crash.
+
+==================================================
+55. TTS FAILURE
+==================================================
+
+If speech synthesis fails:
+
+still show the text answer.
+
+Never make the whole AI request fail because TTS failed.
+
+==================================================
+56. API FAILURE
+==================================================
+
+If AI API fails:
+
+show a clear error.
+
+Do not show:
+
+undefined
+null
+500
+fetch failed
+
+directly to the user.
+
+==================================================
+57. RATE LIMIT
+==================================================
+
+If provider returns rate limit:
+
+show:
+
+"JARVIS is temporarily busy. Please try again."
+
+Do not repeatedly hammer the API.
+
+==================================================
+58. SECURITY
+==================================================
+
+Validate:
+
+request size
+message length
+content type
+origin where appropriate
+
+Never trust frontend input.
+
+Never execute arbitrary user-provided code.
+
+Never expose secrets.
+
+==================================================
+59. TOOL SYSTEM
+==================================================
+
+If tools are implemented:
+
+tools should be explicit.
+
+Potential safe tools:
+
+calculator
+web search
+time
+weather
+engineering knowledge
+college information
+JEE resources
+
+Every tool should have:
+
+name
+description
+input schema
+output schema
+
+==================================================
+60. CALCULATOR
+==================================================
+
+Add reliable calculation capability.
+
+Examples:
+
+"Calculate 25 × 18."
+
+"Find acceleration if force is 20 N and mass is 5 kg."
+
+For calculations:
+
+show answer
+show steps when educational context requires it.
+
+Do not rely solely on LLM arithmetic for difficult calculations.
+
+==================================================
+61. ENGINEERING FORMULA MODE
+==================================================
+
+Allow:
+
+"Give me the formula for centripetal force."
+
+Response:
+
+formula
+symbols
+SI unit
+short meaning
+
+==================================================
+62. CONCEPT MODE
+==================================================
+
+User:
+
+"What is inertia?"
+
+JARVIS:
+
+Definition
+Simple explanation
+Example
+Exam point
+
+==================================================
+63. CAREER MODE
+==================================================
+
+User:
+
+"Mechanical engineering scope?"
+
+JARVIS:
+
+What it studies
+Industries
+career roles
+skills
+higher studies
+
+No exaggerated promises.
+
+==================================================
+64. COLLEGE MODE
+==================================================
+
+User:
+
+"Tell me about NITs."
+
+JARVIS should distinguish:
+
+general information
+
+from:
+
+current admission information.
+
+==================================================
+65. COMMAND ROUTER
+==================================================
+
+Create intent routing:
+
+EDUCATION
+CALCULATION
+CAREER
+COLLEGE
+EXAM
+SEARCH
+GENERAL CHAT
+VOICE CONTROL
+
+Do not send every request through the same unnecessarily expensive flow.
+
+==================================================
+66. FAST PATH
+==================================================
+
+Simple commands should be fast.
+
+Example:
+
+"What is 2 + 2?"
+
+Do not perform unnecessary web calls.
+
+==================================================
+67. DEEP PATH
+==================================================
+
+Complex requests can use:
+
+planning
+tool calls
+retrieval
+answer synthesis
+
+Example:
+
+"Compare CSE and ECE for someone interested in electronics but also coding."
+
+==================================================
+68. CONVERSATION CONTINUITY
+==================================================
+
+Support:
+
+User:
+"Explain Newton's second law."
+
+JARVIS:
+answer
+
+User:
+"Give a JEE question."
+
+JARVIS understands:
+
+JEE question based on Newton's second law.
+
+==================================================
+69. CONTEXT WINDOW MANAGEMENT
+==================================================
+
+Do not send the entire conversation forever.
+
+Use:
+
+recent messages
+summary
+relevant context
+
+to control token usage.
+
+==================================================
+70. RESPONSE CACHING
+==================================================
+
+Cache safe repeated static requests where useful.
+
+Example:
+
+"What is inertia?"
+
+Do not cache personalized or current information incorrectly.
+
+==================================================
+71. UI MICROCOPY
+==================================================
+
+Use professional labels:
+
+LISTENING
+THINKING
+SPEAKING
+READY
+OFFLINE
+
+Avoid:
+
+"OMG"
+"LOL"
+"AI MAGIC"
+
+==================================================
+72. DESIGN
+==================================================
+
+Maintain:
+
+dark premium interface
+central orb
+subtle technical elements
+minimal UI
+high contrast
+smooth animation
+
+Use:
+
+black
+deep navy
+cyan
+white
+
+Do not use excessive neon.
+
+==================================================
+73. NO GENERIC AI CHAT UI
+==================================================
+
+Do NOT transform the interface into:
+
+left sidebar
+chat bubbles
+giant message history
+typing box dominating the screen
+
+JEEJARVIS is a voice assistant.
+
+The orb remains the hero.
+
+==================================================
+74. RESPONSIVE ANIMATION
+==================================================
+
+Animation should be:
+
+GPU-friendly
+smooth
+low CPU
+
+Avoid expensive continuous DOM animations.
+
+Prefer:
+
+CSS transforms
+opacity
+requestAnimationFrame only where necessary
+
+==================================================
+75. PERFORMANCE
+==================================================
+
+Optimize:
+
+JavaScript
+CSS
+audio
+network requests
+API calls
+
+Avoid unnecessary libraries.
+
+==================================================
+76. BROWSER COMPATIBILITY
+==================================================
+
+Test:
+
+Chrome
+Edge
+Firefox
+Android Chrome
+
+Voice features should degrade gracefully if unsupported.
+
+==================================================
+77. PERSISTENT SETTINGS
+==================================================
+
+Save:
+
+language
+voice
+speed
+theme
+
+using localStorage.
+
+Do not store sensitive data.
+
+==================================================
+78. WELCOME EXPERIENCE
+==================================================
+
+First visit:
+
+orb appears.
+
+Status:
+
+"JARVIS READY"
+
+Small hint:
+
+"Try saying: Explain Newton's laws."
+
+After interaction:
+
+hint disappears.
+
+==================================================
+79. COMMAND SUGGESTIONS
+==================================================
+
+Rotating suggestions:
+
+"Explain a physics concept"
+"Quiz me on chemistry"
+"Solve this equation"
+"Explore engineering careers"
+"Explain JEE Main"
+"Compare CSE and ECE"
+
+Keep them subtle.
+
+==================================================
+80. NO FALSE CLAIMS
+==================================================
+
+Never claim:
+
+"I searched the web"
+
+unless a search actually occurred.
+
+Never claim:
+
+"I checked the official website"
+
+unless it actually did.
+
+Never claim:
+
+"This is an official PYQ"
+
+unless verified.
+
+==================================================
+81. FINAL TESTING
+==================================================
+
+Test:
+
+1. Open website
+2. Orb loads
+3. Microphone permission
+4. Speak command
+5. Speech recognition
+6. API request
+7. AI response
+8. TTS
+9. Stop
+10. Repeat
+11. Tamil
+12. Tanglish
+13. English
+14. JEE question
+15. Calculator
+16. Career question
+17. Current-information request
+18. API failure
+19. Offline state
+20. Mobile
+21. Desktop
+
+==================================================
+82. FIX EXISTING ERROR
+==================================================
+
+The existing:
+
+"SERVICE DISCONNECTED
+AI service is not connected"
+
+must be investigated and fixed at the actual architecture level.
+
+Check:
+
+frontend API URL
+backend availability
+CORS
+environment variables
+server route
+request body
+response format
+provider authentication
+deployment configuration
+network errors
+
+Do not simply modify the text of the error.
+
+==================================================
+83. DEPLOYMENT
+==================================================
+
+Make sure production configuration works.
+
+Development:
+
+localhost
+
+Production:
+
+deployed backend endpoint
+
+Frontend must not accidentally call localhost in production.
+
+Use environment configuration.
+
+==================================================
+84. API URL CONFIGURATION
+==================================================
+
+Do not hardcode:
+
+http://localhost:3000
+
+for production.
+
+Use:
+
+environment-based API URL.
+
+==================================================
+85. HEALTH MONITOR
+==================================================
+
+When website loads:
+
+check backend.
+
+If connected:
+
+JARVIS READY
+
+If disconnected:
+
+SERVICE OFFLINE
+
+Retry automatically.
+
+==================================================
+86. FALLBACK
+==================================================
+
+If AI backend temporarily fails:
+
+keep the UI functional.
+
+Allow:
+
+retry
+typed input
+local simple commands where possible
+
+Do not crash the page.
+
+==================================================
+87. FINAL QUALITY BAR
+==================================================
+
+JEEJARVIS should feel like:
+
+a serious engineering voice assistant
+
+not:
+
+a chatbot demo.
+
+It should be:
+
+FAST
+NATURAL
+VOICE-FIRST
+EDUCATIONAL
+ENGINEERING-FOCUSED
+MULTILINGUAL
+RELIABLE
+SECURE
+MODULAR
+
+==================================================
+88. IMPORTANT IMPLEMENTATION RULE
+==================================================
+
+DO NOT FINISH AFTER CHANGING THE UI.
+
+The primary goal is FUNCTIONALITY.
+
+If a button exists:
+
+make it work.
+
+If a filter exists:
+
+make it work.
+
+If voice exists:
+
+test it.
+
+If the backend exists:
+
+verify it.
+
+If an API fails:
+
+show the real reason in debug mode and a friendly message to the user.
+
+==================================================
+89. DO NOT DELETE
+==================================================
+
+Preserve:
+
+existing JEEJARVIS orb
+existing voice system
+existing backend
+existing routes
+existing working features
+existing styles where useful
+existing environment configuration
+
+Improve them instead of replacing them.
+
+==================================================
+90. FINAL RESPONSE AFTER IMPLEMENTATION
+==================================================
+
+After implementing, provide a concise technical report:
+
+FIXED:
+- AI connection
+- voice
+- TTS
+- language detection
+- orb states
+- error handling
+- backend
+- mobile
+- performance
+
+ADDED:
+- health endpoint
+- command router
+- JEE mode
+- quiz mode
+- calculator
+- career mode
+- conversation context
+- interruption
+- settings
+
+TESTED:
+list actual tested features.
+
+REMAINING:
+only genuine unresolved issues.
+
+DO NOT CLAIM SUCCESS FOR SOMETHING THAT WAS NOT TESTED.
+
+START NOW BY INSPECTING THE EXISTING JEEJARVIS PROJECT AND ITS CURRENT FILE STRUCTURE.
+
+THEN IMPLEMENT THE UPGRADES WITHOUT DESTROYING THE EXISTING PROJECT.

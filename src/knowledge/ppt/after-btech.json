@@ -1,0 +1,22 @@
+[
+  {
+    "id": "after-btech-pathways",
+    "title": "What After B.Tech / Engineering?",
+    "category": "after-btech",
+    "summary": "After completing B.Tech/B.E., engineers choose among Campus Placements (Industry), GATE for M.Tech/PSU jobs, MS abroad, MBA (CAT/GMAT), Government/IES/Civil Services, PhD/Research, Entrepreneurship, or Freelancing.",
+    "details": [
+      "If you want immediate industry experience → Campus Placements or off-campus technical roles (Software, VLSI, Core Design, Analytics).",
+      "If you want deep specialization in India or PSU jobs → GATE exam leads to M.Tech/MS at IITs/IISc/NITs (with AICTE/MoE stipend as notified) and direct PSU recruitment (ONGC, NTPC, IOCL, BHEL, PowerGrid, BARC).",
+      "If you want global higher studies & research → MS or PhD abroad (USA, Germany, Singapore, UK) via GRE/IELTS/TOEFL + strong projects/publications.",
+      "If you want management & product strategy → MBA via CAT, XAT, or GMAT (IIMs and global B-schools).",
+      "If you want public service → UPSC Civil Services (IAS/IPS/IFS), Engineering Services Examination (IES), ISRO/DRDO scientist exams, Defence.",
+      "If you want independence → Technology Startups (college incubators) or specialized Technical Freelancing."
+    ],
+    "keywords": ["after btech", "what after btech", "what can i do after btech", "gate", "mtech", "ms abroad", "can i go abroad after engineering", "psu", "mba", "phd", "entrepreneurship"],
+    "relatedTopics": ["GATE & PSUs", "Research & PhD", "Skills to Learn"],
+    "focusPoints": ["Industry Placements", "GATE → M.Tech & PSUs", "MS / PhD Abroad & Research", "MBA, UPSC / IES & Startups"],
+    "careers": ["Software / Core Specialist", "PSU Executive Engineer", "Global MS/PhD Researcher", "Product Manager / Founder"],
+    "sources": [{ "name": "Presentation Domain P: After B.Tech Pathways", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  }
+]

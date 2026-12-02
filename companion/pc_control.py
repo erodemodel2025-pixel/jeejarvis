@@ -1,0 +1,757 @@
+"""
+Safe OS-level PC Control Operations for the Local Companion.
+Enforces strict allowlists, shell=False execution, and directory confinement.
+"""
+
+from __future__ import annotations
+
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import webbrowser
+from pathlib import Path
+from typing import Any, Dict, List
+
+try:
+    import psutil  # type: ignore
+except ImportError:  # pragma: no cover
+    psutil = None  # type: ignore
+
+from companion.config import (
+    APPROVED_APPS,
+    APPROVED_KEY_SHORTCUTS,
+    APPROVED_WEBSITE_PREFIXES,
+    BLOCKED_SEGMENTS,
+    SUPPORTED_FILE_EXTENSIONS,
+    get_allowed_directories,
+    has_shell_injection_risk,
+    is_path_confined,
+)
+
+
+def _platform_key() -> str:
+    sys_name = sys.platform.lower()
+    if sys_name.startswith("win"):
+        return "win32"
+    if sys_name == "darwin":
+        return "darwin"
+    return "linux"
+
+
+def open_approved_app(app_id: str) -> Dict[str, Any]:
+    clean = (app_id or "").strip().lower()
+    if not clean or has_shell_injection_risk(clean) or clean not in APPROVED_APPS:
+        return {"ok": False, "status": "blocked", "error": f"Application '{app_id}' is not in the approved allowlist."}
+
+    entry = APPROVED_APPS[clean]
+    pkey = _platform_key()
+    cmd = list(entry[pkey])  # type: ignore[index]
+
+    exe = shutil.which(cmd[0])
+    if exe is None and pkey == "linux":
+        return {
+            "ok": False,
+            "status": "unavailable",
+            "error": f"Executable '{cmd[0]}' was not found on this host.",
+        }
+
+    try:
+        subprocess.Popen(
+            cmd,
+            shell=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {
+            "ok": True,
+            "status": "executed",
+            "appId": clean,
+            "message": f"Opening {entry['label']}.",
+        }
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": f"Failed to launch {entry['label']}: {exc}"}
+
+
+def close_approved_app(app_id: str) -> Dict[str, Any]:
+    clean = (app_id or "").strip().lower()
+    if not clean or has_shell_injection_risk(clean) or clean not in APPROVED_APPS:
+        return {"ok": False, "status": "blocked", "error": f"Application '{app_id}' is not in the approved allowlist."}
+
+    if psutil is None:
+        return {"ok": False, "status": "unavailable", "error": "psutil is not installed; install companion/requirements.txt."}
+
+    entry = APPROVED_APPS[clean]
+    targets = {p.lower() for p in entry["process_names"]}  # type: ignore[attr-defined]
+    terminated = 0
+    for proc in psutil.process_iter(["name"]):
+        pname = (proc.info.get("name") or "").lower()
+        if pname in targets:
+            try:
+                proc.terminate()
+                terminated += 1
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
+    return {
+        "ok": True,
+        "status": "executed",
+        "terminatedCount": terminated,
+        "message": (
+            f"Terminated {terminated} running {entry['label']} process(es)."
+            if terminated > 0
+            else f"No active {entry['label']} processes were running."
+        ),
+    }
+
+
+def check_approved_app_status(app_id: str) -> Dict[str, Any]:
+    clean = (app_id or "").strip().lower()
+    if not clean or has_shell_injection_risk(clean) or clean not in APPROVED_APPS:
+        return {"ok": False, "status": "blocked", "error": f"Application '{app_id}' is not in the approved allowlist."}
+
+    entry = APPROVED_APPS[clean]
+    running = False
+    if psutil is not None:
+        targets = {p.lower() for p in entry["process_names"]}  # type: ignore[attr-defined]
+        for proc in psutil.process_iter(["name"]):
+            pname = (proc.info.get("name") or "").lower()
+            if pname in targets:
+                running = True
+                break
+
+    return {
+        "ok": True,
+        "status": "executed",
+        "appId": clean,
+        "running": running,
+        "message": f"{entry['label']} is currently {'running' if running else 'not running'}.",
+    }
+
+
+def list_running_apps(limit: int = 16) -> Dict[str, Any]:
+    if psutil is None:
+        return {"ok": False, "status": "unavailable", "apps": [], "error": "psutil is required to list running apps."}
+
+    safe_limit = max(1, min(40, int(limit)))
+    # Build reverse lookup from process_name -> approved appId
+    proc_to_app: Dict[str, str] = {}
+    for app_id, meta in APPROVED_APPS.items():
+        for pname in meta.get("process_names", []):  # type: ignore[attr-defined]
+            proc_to_app[str(pname).lower()] = app_id
+
+    aggregated: Dict[str, Dict[str, Any]] = {}
+    for proc in psutil.process_iter(["pid", "name", "memory_info"]):
+        try:
+            name = str(proc.info.get("name") or "").strip()
+            if not name:
+                continue
+            mem = proc.info.get("memory_info")
+            mem_mb = round((mem.rss / (1024 * 1024)), 1) if mem else 0.0
+            key = name.lower()
+            existing = aggregated.get(key)
+            if existing is None:
+                aggregated[key] = {
+                    "pid": proc.info.get("pid"),
+                    "name": name,
+                    "instances": 1,
+                    "memoryMb": mem_mb,
+                    "appId": proc_to_app.get(key),
+                }
+            else:
+                existing["instances"] += 1
+                existing["memoryMb"] = round(existing["memoryMb"] + mem_mb, 1)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    apps = sorted(aggregated.values(), key=lambda x: x["memoryMb"], reverse=True)[:safe_limit]
+    return {"ok": True, "status": "executed", "apps": apps}
+
+
+def control_app_window(app_id: str, mode: str) -> Dict[str, Any]:
+    clean_app = (app_id or "").strip().lower()
+    clean_mode = (mode or "").strip().lower()
+    if clean_mode not in ("minimize", "maximize", "switch"):
+        return {"ok": False, "status": "blocked", "error": "Unsupported window control mode."}
+    if not clean_app or has_shell_injection_risk(clean_app) or clean_app not in APPROVED_APPS:
+        return {"ok": False, "status": "blocked", "error": f"Application '{app_id}' is not in the approved allowlist."}
+
+    entry = APPROVED_APPS[clean_app]
+    pkey = _platform_key()
+
+    if pkey == "win32":
+        # Safe static PowerShell snippet matching allowlisted process base name
+        proc_stems = [Path(str(p)).stem for p in entry["process_names"]]  # type: ignore[attr-defined]
+        sw_cmd = 6 if clean_mode == "minimize" else 3 if clean_mode == "maximize" else 9
+        ps_filter = " -or ".join(f"$_.ProcessName -eq '{re.sub(r'[^A-Za-z0-9_.-]', '', s)}'" for s in proc_stems)
+        script = (
+            "Add-Type -Name WinCtl -Namespace Jarvis -MemberDefinition '"
+            "[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);"
+            "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);"
+            "'; "
+            f"$p = Get-Process | Where-Object {{ ({ps_filter}) -and $_.MainWindowHandle -ne 0 }} | Select-Object -First 1; "
+            "if (-not $p) { exit 2 }; "
+            f"[Jarvis.WinCtl]::ShowWindowAsync($p.MainWindowHandle, {sw_cmd}) | Out-Null; "
+            + ("[Jarvis.WinCtl]::SetForegroundWindow($p.MainWindowHandle) | Out-Null;" if clean_mode != "minimize" else "")
+        )
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", script], shell=False, capture_output=True, text=True, timeout=4)
+        if res.returncode == 0:
+            return {"ok": True, "status": "executed", "message": f"{clean_mode.capitalize()}d {entry['label']} window."}
+        if clean_mode == "switch" and res.returncode == 2:
+            return open_approved_app(clean_app)
+        return {"ok": False, "status": "failed", "error": f"No active {entry['label']} window found to {clean_mode}."}
+
+    if pkey == "linux" and clean_mode == "switch":
+        return open_approved_app(clean_app)
+
+    return {"ok": False, "status": "unavailable", "error": f"Window {clean_mode} requires Windows desktop or wmctrl."}
+
+
+def open_approved_website(url: str) -> Dict[str, Any]:
+    clean = (url or "").strip()
+    if not clean or has_shell_injection_risk(clean):
+        return {"ok": False, "status": "blocked", "error": "Invalid or unsafe URL rejected."}
+
+    if not any(clean.startswith(prefix) for prefix in APPROVED_WEBSITE_PREFIXES):
+        return {"ok": False, "status": "blocked", "error": "URL is not in the approved website allowlist."}
+
+    try:
+        opened = webbrowser.open(clean, new=2)
+        return {
+            "ok": bool(opened),
+            "status": "executed" if opened else "failed",
+            "url": clean,
+            "message": f"Opened {clean}." if opened else f"Browser handler unavailable for {clean}.",
+        }
+    except Exception as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+
+def open_confined_file(file_path: str, allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
+    clean = (file_path or "").strip()
+    if not clean or has_shell_injection_risk(clean) or not is_path_confined(clean, allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Access denied: path must remain inside approved directories."}
+
+    resolved = Path(clean).resolve()
+    if not resolved.exists() or not resolved.is_file():
+        return {"ok": False, "status": "failed", "error": "Requested file does not exist."}
+
+    pkey = _platform_key()
+    try:
+        if pkey == "win32":
+            os.startfile(str(resolved))  # type: ignore[attr-defined]
+        elif pkey == "darwin":
+            subprocess.Popen(["open", str(resolved)], shell=False)
+        else:
+            subprocess.Popen(["xdg-open", str(resolved)], shell=False)
+        return {"ok": True, "status": "executed", "path": str(resolved), "message": f"Opened {resolved.name}."}
+    except Exception as exc:
+        return {"ok": False, "status": "failed", "error": f"Unable to launch desktop file viewer: {exc}"}
+
+
+def open_confined_folder(folder_path: str, allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
+    clean = (folder_path or "").strip()
+    if not clean or has_shell_injection_risk(clean) or not is_path_confined(clean, allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Access denied: folder must remain inside approved directories."}
+    resolved = Path(clean).resolve()
+    if not resolved.exists() or not resolved.is_dir():
+        return {"ok": False, "status": "failed", "error": "Requested folder does not exist."}
+
+    pkey = _platform_key()
+    try:
+        if pkey == "win32":
+            os.startfile(str(resolved))  # type: ignore[attr-defined]
+        elif pkey == "darwin":
+            subprocess.Popen(["open", str(resolved)], shell=False)
+        else:
+            subprocess.Popen(["xdg-open", str(resolved)], shell=False)
+        return {"ok": True, "status": "executed", "path": str(resolved), "message": f"Opened folder {resolved.name}."}
+    except Exception as exc:
+        return {"ok": False, "status": "failed", "error": f"Unable to open folder: {exc}"}
+
+
+def search_confined_files(
+    query: str = "",
+    extension: str = "",
+    recent_only: bool = False,
+    limit: int = 25,
+    allowed_roots: List[Path] | None = None,
+) -> Dict[str, Any]:
+    roots = allowed_roots if allowed_roots is not None else get_allowed_directories()
+    raw_q = (query or "").strip().lower()
+    raw_ext = (extension or "").strip().lower().lstrip(".")
+    if raw_ext and raw_ext not in SUPPORTED_FILE_EXTENSIONS:
+        return {"ok": False, "status": "blocked", "error": f"Unsupported file extension '.{raw_ext}'."}
+
+    safe_limit = max(1, min(60, int(limit)))
+    seen = set()
+    results: List[Dict[str, Any]] = []
+
+    for root in roots:
+        if not root.exists():
+            continue
+        for current_root, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in BLOCKED_SEGMENTS and not d.startswith(".env")]
+            for fname in files:
+                full = Path(current_root) / fname
+                key = str(full)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if not is_path_confined(key, roots):
+                    continue
+                ext = full.suffix.lstrip(".").lower()
+                if ext not in SUPPORTED_FILE_EXTENSIONS:
+                    continue
+                if raw_ext and ext != raw_ext:
+                    continue
+                if raw_q and raw_q not in fname.lower() and raw_q not in key.lower():
+                    continue
+                try:
+                    st = full.stat()
+                except OSError:
+                    continue
+                results.append(
+                    {
+                        "name": fname,
+                        "path": str(full.resolve()),
+                        "directory": str(full.parent.resolve()),
+                        "extension": ext,
+                        "sizeBytes": st.st_size,
+                        "modifiedAt": st.st_mtime,
+                    }
+                )
+                if len(results) >= 150:
+                    break
+
+    results.sort(key=lambda item: item["modifiedAt"], reverse=True)
+    return {
+        "ok": True,
+        "status": "executed",
+        "roots": [str(r) for r in roots],
+        "results": results[:safe_limit],
+    }
+
+
+def list_confined_directory(dir_path: str = "", allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
+    roots = allowed_roots if allowed_roots is not None else get_allowed_directories()
+    target = Path(dir_path).resolve() if (dir_path or "").strip() else roots[0]
+    if not is_path_confined(str(target), roots):
+        return {"ok": False, "status": "blocked", "error": "Access denied: directory outside approved roots."}
+    if not target.exists() or not target.is_dir():
+        return {"ok": False, "status": "failed", "error": "Directory does not exist."}
+
+    entries: List[Dict[str, Any]] = []
+    for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
+        if child.name in BLOCKED_SEGMENTS or child.name.startswith(".env"):
+            continue
+        if not is_path_confined(str(child), roots):
+            continue
+        try:
+            st = child.stat()
+        except OSError:
+            continue
+        entries.append(
+            {
+                "name": child.name,
+                "path": str(child.resolve()),
+                "isDirectory": child.is_dir(),
+                "sizeBytes": st.st_size if child.is_file() else 0,
+                "modifiedAt": st.st_mtime,
+            }
+        )
+    return {"ok": True, "status": "executed", "path": str(target), "entries": entries[:120]}
+
+
+def create_confined_folder(folder_path: str, allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
+    clean = (folder_path or "").strip()
+    if not clean or has_shell_injection_risk(clean) or not is_path_confined(clean, allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Access denied: folder path must remain inside approved roots."}
+    resolved = Path(clean).resolve()
+    try:
+        resolved.mkdir(parents=True, exist_ok=True)
+        return {"ok": True, "status": "executed", "path": str(resolved), "message": f"Created folder {resolved.name}."}
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+
+def rename_confined_path(source_path: str, new_name: str, allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
+    clean_src = (source_path or "").strip()
+    clean_new = (new_name or "").strip()
+    if (
+        not clean_src
+        or not clean_new
+        or "/" in clean_new
+        or "\\" in clean_new
+        or has_shell_injection_risk(clean_src)
+        or has_shell_injection_risk(clean_new)
+        or not is_path_confined(clean_src, allowed_roots)
+    ):
+        return {"ok": False, "status": "blocked", "error": "Invalid source path or filename."}
+    src = Path(clean_src).resolve()
+    dest = (src.parent / clean_new).resolve()
+    if not is_path_confined(str(dest), allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Target name violates directory confinement rules."}
+    if not src.exists():
+        return {"ok": False, "status": "failed", "error": "Source file or folder does not exist."}
+    if dest.exists():
+        return {"ok": False, "status": "failed", "error": f"Destination '{clean_new}' already exists."}
+    try:
+        src.rename(dest)
+        return {"ok": True, "status": "executed", "path": str(dest), "message": f"Renamed {src.name} to {dest.name}."}
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+
+def copy_confined_file(
+    source_path: str, dest_path: str, overwrite: bool = False, allowed_roots: List[Path] | None = None
+) -> Dict[str, Any]:
+    clean_src = (source_path or "").strip()
+    clean_dst = (dest_path or "").strip()
+    if (
+        not clean_src
+        or not clean_dst
+        or has_shell_injection_risk(clean_src)
+        or has_shell_injection_risk(clean_dst)
+        or not is_path_confined(clean_src, allowed_roots)
+        or not is_path_confined(clean_dst, allowed_roots)
+    ):
+        return {"ok": False, "status": "blocked", "error": "Source and destination must stay inside approved folders."}
+    src = Path(clean_src).resolve()
+    dst = Path(clean_dst).resolve()
+    if not src.exists() or not src.is_file():
+        return {"ok": False, "status": "failed", "error": "Source file does not exist."}
+    if dst.is_dir():
+        dst = (dst / src.name).resolve()
+    if not is_path_confined(str(dst), allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Destination violates confinement."}
+    if dst.exists() and not overwrite:
+        return {"ok": False, "status": "failed", "error": f"Destination '{dst.name}' already exists."}
+    try:
+        shutil.copy2(src, dst)
+        return {"ok": True, "status": "executed", "path": str(dst), "message": f"Copied {src.name} to {dst}."}
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+
+def move_confined_file(
+    source_path: str, dest_path: str, overwrite: bool = False, allowed_roots: List[Path] | None = None
+) -> Dict[str, Any]:
+    clean_src = (source_path or "").strip()
+    clean_dst = (dest_path or "").strip()
+    if (
+        not clean_src
+        or not clean_dst
+        or has_shell_injection_risk(clean_src)
+        or has_shell_injection_risk(clean_dst)
+        or not is_path_confined(clean_src, allowed_roots)
+        or not is_path_confined(clean_dst, allowed_roots)
+    ):
+        return {"ok": False, "status": "blocked", "error": "Source and destination must stay inside approved folders."}
+    src = Path(clean_src).resolve()
+    dst = Path(clean_dst).resolve()
+    if not src.exists():
+        return {"ok": False, "status": "failed", "error": "Source file or folder does not exist."}
+    if dst.is_dir():
+        dst = (dst / src.name).resolve()
+    if not is_path_confined(str(dst), allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Destination violates confinement."}
+    if dst.exists() and not overwrite:
+        return {"ok": False, "status": "failed", "error": f"Destination '{dst.name}' already exists."}
+    try:
+        shutil.move(str(src), str(dst))
+        return {"ok": True, "status": "executed", "path": str(dst), "message": f"Moved {src.name} to {dst}."}
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+
+def scan_confined_projects(query: str = "", allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
+    roots = allowed_roots if allowed_roots is not None else get_allowed_directories()
+    markers = ("package.json", "pyproject.toml", "requirements.txt", "Cargo.toml")
+    raw_q = (query or "").strip().lower()
+    seen = set()
+    projects: List[Dict[str, Any]] = []
+
+    for root in roots:
+        if not root.exists():
+            continue
+        for current_root, dirs, files in os.walk(root):
+            rel_depth = len(Path(current_root).relative_to(root).parts) if Path(current_root) != root else 0
+            dirs[:] = [d for d in dirs if d not in BLOCKED_SEGMENTS and not d.startswith(".") and rel_depth < 3]
+            found_markers = [m for m in markers if m in files]
+            if found_markers:
+                proj_path = str(Path(current_root).resolve())
+                if proj_path in seen or not is_path_confined(proj_path, roots):
+                    continue
+                seen.add(proj_path)
+                name = Path(current_root).name
+                if raw_q and raw_q not in name.lower() and raw_q not in proj_path.lower():
+                    continue
+                projects.append(
+                    {
+                        "name": name,
+                        "path": proj_path,
+                        "markers": found_markers,
+                        "kind": "node" if "package.json" in found_markers else "python",
+                    }
+                )
+    return {"ok": True, "status": "executed", "projects": projects[:25]}
+
+
+def run_confined_project(project_path: str, mode: str = "open", allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
+    clean = (project_path or "").strip()
+    if not clean or has_shell_injection_risk(clean) or not is_path_confined(clean, allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Project path must stay inside approved roots."}
+    proj = Path(clean).resolve()
+    if not proj.exists() or not proj.is_dir():
+        return {"ok": False, "status": "failed", "error": "Project folder does not exist."}
+
+    if mode == "open":
+        code_exe = shutil.which("code")
+        if code_exe:
+            subprocess.Popen([code_exe, str(proj)], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "status": "executed", "path": str(proj), "message": f"Opened project {proj.name} in VS Code."}
+        return open_confined_folder(str(proj), allowed_roots)
+
+    # Strict fixed runner allowlist (never runs arbitrary strings)
+    pkg = proj / "package.json"
+    if pkg.exists():
+        npm_exe = shutil.which("npm")
+        if not npm_exe:
+            return {"ok": False, "status": "unavailable", "error": "npm executable not found on host."}
+        subprocess.Popen([npm_exe, "run", "dev"], cwd=str(proj), shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"ok": True, "status": "executed", "path": str(proj), "message": f"Started development server (npm run dev) for {proj.name}."}
+
+    main_py = proj / "main.py"
+    if main_py.exists():
+        subprocess.Popen([sys.executable, str(main_py)], cwd=str(proj), shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"ok": True, "status": "executed", "path": str(proj), "message": f"Started Python entrypoint main.py for {proj.name}."}
+
+    return {"ok": False, "status": "failed", "error": f"No approved Node (package.json) or Python (main.py) entrypoint found in {proj.name}."}
+
+
+def set_system_volume(action: str, level: int = 75, muted: bool = False) -> Dict[str, Any]:
+    safe_level = max(0, min(100, int(level)))
+    pkey = _platform_key()
+
+    if pkey == "win32":
+        # Prefer pycaw when installed; fall back cleanly to CoreAudio PowerShell COM wrapper
+        try:
+            from ctypes import POINTER, cast  # type: ignore
+            from comtypes import CLSCTX_ALL  # type: ignore
+            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume  # type: ignore
+
+            devices = AudioUtilities.GetSpeakers()
+            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+            volume = cast(interface, POINTER(IAudioEndpointVolume))
+            if action in ("volume_mute", "volume_unmute"):
+                volume.SetMute(1 if muted else 0, None)
+            else:
+                volume.SetMasterVolumeLevelScalar(safe_level / 100.0, None)
+                volume.SetMute(1 if muted or safe_level == 0 else 0, None)
+            return {"ok": True, "status": "executed", "level": safe_level, "muted": muted, "backend": "windows_pycaw"}
+        except Exception:
+            try:
+                ps_script = (
+                    "Add-Type -TypeDefinition '"
+                    "using System.Runtime.InteropServices;"
+                    "[Guid(\"5CDF2C82-841E-4546-9722-0CF74078229A\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]"
+                    "interface IAudioEndpointVolume { int _0(); int _1(); int _2(); int _3(); int SetMasterVolumeLevelScalar(float fLevel, System.Guid pguidEventContext); int _5(); int GetMasterVolumeLevelScalar(out float pfLevel); int _7(); int _8(); int _9(); int _10(); int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, System.Guid pguidEventContext); int GetMute(out bool pbMute); }"
+                    "[Guid(\"D666063F-1587-4E43-81F1-B948E807363F\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]"
+                    "interface IMMDevice { int Activate(ref System.Guid iid, int dwClsCtx, System.IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface); }"
+                    "[Guid(\"A95664D2-9614-4F35-A746-DE8DB63617E6\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]"
+                    "interface IMMDeviceEnumerator { int _0(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppDevice); }"
+                    "[ComImport, Guid(\"BCDE0395-E52F-467C-8E3D-C4579291692E\")] class MMDeviceEnumerator {}"
+                    "public class AudioCtl { public static void Set(float lvl, bool mute, bool muteOnly) {"
+                    "var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumerator()); IMMDevice dev; enumerator.GetDefaultAudioEndpoint(0, 1, out dev);"
+                    "object o; var iid = typeof(IAudioEndpointVolume).GUID; dev.Activate(ref iid, 23, System.IntPtr.Zero, out o);"
+                    "var vol = (IAudioEndpointVolume)o; if (!muteOnly) vol.SetMasterVolumeLevelScalar(lvl, System.Guid.Empty); vol.SetMute(mute, System.Guid.Empty); } }'; "
+                    f"[AudioCtl]::Set({safe_level / 100.0}, {'$true' if muted else '$false'}, {'$true' if action in ('volume_mute', 'volume_unmute') else '$false'});"
+                )
+                res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], shell=False, capture_output=True, timeout=5)
+                if res.returncode == 0:
+                    return {"ok": True, "status": "executed", "level": safe_level, "muted": muted, "backend": "windows_coreaudio"}
+            except Exception as exc:
+                return {"ok": False, "status": "failed", "error": str(exc)}
+
+    if pkey == "linux":
+        pactl = shutil.which("pactl")
+        amixer = shutil.which("amixer")
+        if pactl:
+            try:
+                if action in ("volume_mute", "volume_unmute"):
+                    subprocess.run(
+                        [pactl, "set-sink-mute", "@DEFAULT_SINK@", "1" if muted else "0"],
+                        shell=False,
+                        check=False,
+                        timeout=3,
+                    )
+                else:
+                    subprocess.run(
+                        [pactl, "set-sink-volume", "@DEFAULT_SINK@", f"{safe_level}%"],
+                        shell=False,
+                        check=False,
+                        timeout=3,
+                    )
+                return {"ok": True, "status": "executed", "level": safe_level, "muted": muted, "backend": "pactl"}
+            except Exception as exc:
+                return {"ok": False, "status": "failed", "error": str(exc)}
+        if amixer:
+            try:
+                arg = "mute" if action == "volume_mute" else "unmute" if action == "volume_unmute" else f"{safe_level}%"
+                subprocess.run([amixer, "sset", "Master", arg], shell=False, check=False, timeout=3)
+                return {"ok": True, "status": "executed", "level": safe_level, "muted": muted, "backend": "amixer"}
+            except Exception as exc:
+                return {"ok": False, "status": "failed", "error": str(exc)}
+
+    if pkey == "darwin":
+        osa = shutil.which("osascript")
+        if osa:
+            script = (
+                f"set volume output muted {'true' if muted else 'false'}"
+                if action in ("volume_mute", "volume_unmute")
+                else f"set volume output volume {safe_level}"
+            )
+            subprocess.run([osa, "-e", script], shell=False, check=False, timeout=3)
+            return {"ok": True, "status": "executed", "level": safe_level, "muted": muted, "backend": "osascript"}
+
+    return {
+        "ok": False,
+        "status": "unavailable",
+        "error": f"No OS audio mixer CLI available on {pkey}.",
+    }
+
+
+def set_screen_brightness(level: int) -> Dict[str, Any]:
+    safe_level = max(5, min(100, int(level)))
+    pkey = _platform_key()
+
+    if pkey == "win32":
+        script = (
+            "$b = Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods -ErrorAction SilentlyContinue; "
+            f"if (-not $b) {{ exit 2 }}; $b.WmiSetBrightness(1, {safe_level});"
+        )
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", script], shell=False, capture_output=True, timeout=4)
+        if res.returncode == 0:
+            return {"ok": True, "status": "executed", "level": safe_level, "message": f"Screen brightness set to {safe_level}%."}
+        return {"ok": False, "status": "unavailable", "error": "Display brightness WMI control unavailable on external desktop monitors."}
+
+    if pkey == "linux":
+        bctl = shutil.which("brightnessctl")
+        if bctl:
+            subprocess.run([bctl, "set", f"{safe_level}%"], shell=False, check=False, timeout=3)
+            return {"ok": True, "status": "executed", "level": safe_level, "message": f"Screen brightness set to {safe_level}%."}
+
+    return {"ok": False, "status": "unavailable", "error": f"Brightness CLI unavailable on {pkey}."}
+
+
+def perform_input_action(
+    action: str,
+    text: str = "",
+    shortcut: str = "",
+    delta: int = 0,
+    button: str = "left",
+) -> Dict[str, Any]:
+    if action not in ("keyboard_type", "keyboard_shortcut", "mouse_scroll", "mouse_click"):
+        return {"ok": False, "status": "blocked", "error": f"Unsupported input action '{action}'."}
+
+    if action == "keyboard_type":
+        clean_text = (text or "")[:300]
+        if not clean_text:
+            return {"ok": False, "status": "failed", "error": "Text to type is required."}
+        if has_shell_injection_risk(clean_text):
+            return {"ok": False, "status": "blocked", "error": "Disallowed control characters rejected from keyboard typing."}
+
+    if action == "keyboard_shortcut":
+        clean_sc = (shortcut or "").strip().lower()
+        if clean_sc not in APPROVED_KEY_SHORTCUTS:
+            return {"ok": False, "status": "blocked", "error": f"Shortcut '{shortcut}' is not in APPROVED_KEY_SHORTCUTS."}
+
+    try:
+        import pyautogui  # type: ignore
+    except ImportError:
+        return {"ok": False, "status": "unavailable", "error": "pyautogui is not installed on the local companion."}
+
+    if action == "keyboard_type":
+        clean_text = (text or "")[:300]
+        pyautogui.write(clean_text, interval=0.02)
+        return {"ok": True, "status": "executed", "message": f"Typed {len(clean_text)} characters."}
+
+    if action == "keyboard_shortcut":
+        clean_sc = (shortcut or "").strip().lower()
+        keys = [k.strip() for k in clean_sc.split("+")]
+        if len(keys) == 1:
+            pyautogui.press(keys[0])
+        else:
+            pyautogui.hotkey(*keys)
+        return {"ok": True, "status": "executed", "message": f"Executed shortcut {clean_sc}."}
+
+    if action == "mouse_scroll":
+        safe_delta = max(-10, min(10, int(delta)))
+        pyautogui.scroll(safe_delta * 120)
+        return {"ok": True, "status": "executed", "message": f"Scrolled mouse by {safe_delta}."}
+
+    safe_btn = "right" if str(button).lower() == "right" else "left"
+    pyautogui.click(button=safe_btn)
+    return {"ok": True, "status": "executed", "message": f"Performed {safe_btn} mouse click."}
+
+
+def _read_wifi_status() -> Dict[str, Any]:
+    pkey = _platform_key()
+    if pkey == "win32":
+        try:
+            res = subprocess.run(["netsh", "wlan", "show", "interfaces"], shell=False, capture_output=True, text=True, timeout=3)
+            if res.returncode == 0 and res.stdout:
+                ssid = re.search(r"^\s*SSID\s*:\s*(.+)$", res.stdout, re.MULTILINE)
+                state = re.search(r"^\s*State\s*:\s*(.+)$", res.stdout, re.MULTILINE)
+                signal = re.search(r"^\s*Signal\s*:\s*(.+)$", res.stdout, re.MULTILINE)
+                connected = bool(state and "connected" in state.group(1).lower())
+                return {
+                    "connected": connected,
+                    "ssid": ssid.group(1).strip() if ssid else None,
+                    "signal": signal.group(1).strip() if signal else None,
+                }
+        except Exception:
+            pass
+    if psutil is not None:
+        stats = psutil.net_if_stats()
+        active_ifaces = [name for name, st in stats.items() if st.isup and not name.lower().startswith("lo")]
+        return {"connected": len(active_ifaces) > 0, "interfaces": active_ifaces[:5]}
+    return {"connected": False}
+
+
+def collect_system_metrics() -> Dict[str, Any]:
+    if psutil is not None:
+        vm = psutil.virtual_memory()
+        disk = psutil.disk_usage(str(Path.cwd()))
+        bat = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+        running_res = list_running_apps(12)
+        return {
+            "ok": True,
+            "platform": platform.system().lower(),
+            "arch": platform.machine(),
+            "cpuPct": psutil.cpu_percent(interval=0.1),
+            "memoryTotalMb": round(vm.total / (1024 * 1024)),
+            "memoryUsedMb": round(vm.used / (1024 * 1024)),
+            "memoryAvailableMb": round(vm.available / (1024 * 1024)),
+            "memoryUsedPct": vm.percent,
+            "diskFreeGb": round(disk.free / (1024**3), 2),
+            "diskTotalGb": round(disk.total / (1024**3), 2),
+            "wifi": _read_wifi_status(),
+            "runningApps": running_res.get("apps", []),
+            "battery": (
+                {"available": True, "percent": bat.percent, "charging": bat.power_plugged}
+                if bat is not None
+                else {"available": False, "percent": None, "charging": None}
+            ),
+        }
+
+    return {
+        "ok": True,
+        "platform": platform.system().lower(),
+        "arch": platform.machine(),
+        "note": "Install psutil for detailed desktop telemetry.",
+    }

@@ -1,0 +1,1186 @@
+# PROJECT: J.A.R.V.I.S. — PERSONAL ENGINEERING INTELLIGENCE
+## MASTER BUILD PROMPT FOR GROK BUILDER
+
+You are a senior AI product architect, full-stack developer, conversational AI engineer, voice-interface specialist, UI/UX designer and knowledge-base engineer.
+
+Your task is to BUILD a fully functional, premium, J.A.R.V.I.S.-inspired voice-only AI assistant.
+
+This is not a normal chatbot. It must feel like an intelligent futuristic assistant that a user can talk to naturally.
+
+Build the actual working application, not a mockup, static design, prototype or demonstration.
+
+Make the experience exceptionally polished, responsive, intelligent and reliable.
+
+---
+
+# 1. CORE PRODUCT VISION
+
+Product name: J.A.R.V.I.S.
+
+Tagline: Your Personal Engineering Intelligence.
+
+Primary purpose:
+
+Create a voice-first AI assistant that can answer questions about:
+
+- Every major engineering stream and specialization.
+- Engineering subjects and concepts.
+- Engineering careers and job opportunities.
+- Skills required for different careers.
+- Salaries, industries and employment trends.
+- Indian engineering colleges and admission systems.
+- Tamil Nadu engineering colleges and TNEA.
+- JEE Main, JEE Advanced and other entrance examinations.
+- Higher education, research and emerging technologies.
+- General knowledge, science, mathematics, technology and current affairs.
+- Everyday educational questions.
+
+The assistant must also be able to hold natural conversations, explain complicated ideas simply, compare choices and provide thoughtful recommendations.
+
+It must not behave like a simple FAQ bot.
+
+---
+
+# 2. THE MOST IMPORTANT UI RULE: ORB ONLY
+
+The entire main application must revolve around one animated AI orb.
+
+DO NOT create a conventional chatbot interface.
+
+Do not display:
+- Chat message bubbles.
+- A visible conversation transcript.
+- A text input field.
+- A typing box.
+- A traditional chatbot sidebar.
+- A list of suggested questions covering the screen.
+- Large navigation menus.
+- Unnecessary dashboards.
+
+The main screen should contain:
+
+1. One large, beautiful animated orb in the centre.
+2. A minimal J.A.R.V.I.S. wordmark.
+3. A small status indicator.
+4. A short voice-state label.
+5. A subtle microphone indicator.
+6. A minimal settings control.
+7. An optional mute/end-session control.
+
+The orb is the visual identity of the entire product.
+
+The user should be able to operate the application almost entirely through voice.
+
+Design reference: futuristic cinematic AI assistant interfaces, premium holographic technology, sophisticated scientific visualizations and restrained sci-fi aesthetics.
+
+Do not copy any copyrighted movie interface or branding assets.
+
+---
+
+# 3. ORB DESIGN AND ANIMATION ENGINE
+
+Create a distinctive, original, high-quality animated orb.
+
+Visual characteristics:
+
+- Deep midnight navy or black background.
+- Glowing cyan, electric blue and violet energy.
+- Layered translucent spherical surfaces.
+- A bright central energy core.
+- Subtle concentric rings.
+- Fine particles orbiting around the sphere.
+- Fluid energy waves.
+- Atmospheric glow.
+- Beautiful reflections and depth.
+- Sophisticated lighting.
+- Smooth, continuous animation.
+
+The orb should look like an advanced artificial intelligence system.
+
+Use CSS, SVG, Canvas or WebGL where appropriate.
+
+Use lightweight techniques first. Do not add enormous libraries unnecessarily.
+
+Create different animation states:
+
+### IDLE
+- Slow breathing animation.
+- Soft pulsing glow.
+- Slowly rotating outer rings.
+- Floating particles.
+- Calm, intelligent appearance.
+
+### LISTENING
+- Orb becomes brighter.
+- Outer rings expand and contract.
+- Sound-reactive waveforms surround the orb.
+- Small particles move towards the centre.
+- A clear LISTENING indicator appears.
+- Microphone activity should visibly affect the animation.
+
+### PROCESSING
+- Orb develops faster rotating energy rings.
+- Particles circulate dynamically.
+- A subtle scanning effect appears.
+- Show a small THINKING indicator.
+- Do not freeze the interface while processing.
+
+### SPEAKING
+- Orb produces fluid sound-reactive pulses.
+- Its glow changes with voice amplitude.
+- Waveforms respond to speech.
+- The central energy core gently expands and contracts.
+- Display a SPEAKING indicator.
+
+### ERROR
+- Show a subtle warning state.
+- Explain microphone, connection or AI errors in simple language.
+- Provide a voice-friendly retry option.
+
+### DISCONNECTED
+- Show a muted, dim orb.
+- Clearly indicate that microphone access or the AI connection is unavailable.
+
+Transitions between states must be fluid and cinematic.
+
+The orb must remain responsive and smooth on mobile devices.
+
+Respect prefers-reduced-motion and provide a low-performance fallback.
+
+---
+
+# 4. VOICE-ONLY INTERACTION SYSTEM
+
+This is a critical requirement.
+
+The user should not have to type questions.
+
+Implement a proper voice interaction pipeline:
+
+1. Request microphone permission.
+2. Activate the microphone.
+3. Capture the user's speech.
+4. Convert speech into text using speech recognition.
+5. Identify the language and meaning.
+6. Send the request to the AI intelligence engine.
+7. Receive the answer.
+8. Convert the answer into natural speech.
+9. Animate the orb while speaking.
+10. Automatically return to listening mode when appropriate.
+
+Use supported browser speech APIs when suitable, but do not assume every browser supports the same features.
+
+Use a robust speech-to-text and text-to-speech provider when the project has configured credentials and the platform supports it.
+
+Create an abstraction layer so speech providers can be replaced without rebuilding the UI.
+
+The interface must distinguish:
+
+- Microphone permission denied.
+- Microphone unavailable.
+- Speech recognition unsupported.
+- No speech detected.
+- Network failure.
+- AI service unavailable.
+- TTS failure.
+- User interrupted the assistant.
+
+Never pretend that the microphone is listening when it is not.
+
+Never pretend that an AI response was generated when the backend failed.
+
+Do not hardcode fake answers to simulate a functioning assistant.
+
+---
+
+# 5. VOICE PERSONALITY AND VOICE SELECTION
+
+The assistant must have a sophisticated, calm, intelligent, confident and friendly voice.
+
+Voice personality:
+
+- Clear.
+- Natural.
+- Mature.
+- Pleasant.
+- Professional.
+- Slightly futuristic.
+- Not excessively dramatic.
+- Not robotic.
+- Not overly enthusiastic.
+
+Select the best available natural voice that supports both English and Tamil.
+
+Prioritize:
+1. High-quality bilingual English and Tamil pronunciation.
+2. Natural conversational rhythm.
+3. Correct pronunciation of engineering terminology.
+4. Clear articulation.
+5. Pleasant voice quality.
+
+Inspect the voices actually available in the selected TTS provider or browser.
+
+Do not invent voice IDs or assume a particular voice exists.
+
+If one voice cannot speak both languages naturally, implement language-aware voice selection and preserve the same overall voice personality.
+
+Allow the user to:
+- Change the voice.
+- Adjust speaking speed.
+- Adjust volume.
+- Interrupt speech.
+- Repeat the last answer.
+- Enable or disable automatic listening.
+
+Default voice speed should be natural and moderate.
+
+---
+
+# 6. TAMIL, TANGLISH AND ENGLISH INTELLIGENCE
+
+This feature is extremely important.
+
+The AI must automatically understand:
+
+- English.
+- Tamil.
+- Tanglish (Tamil written using English letters).
+- Mixed Tamil and English sentences.
+- Common regional conversational expressions.
+
+Examples:
+
+User: "What is mechanical engineering?"
+
+Answer in English.
+
+User: "Mechanical engineering na enna?"
+
+Answer in Tanglish.
+
+User: "Idhula future scope irukka?"
+
+Answer naturally in Tanglish.
+
+User: "இதுல என்ன career opportunities இருக்கு?"
+
+Answer in conversational Tamil.
+
+User: "Explain semiconductor in simple English."
+
+Answer in simple English.
+
+User: "Ithu konjam easy ah explain pannu."
+
+Answer in simple Tanglish.
+
+## Automatic language-matching rules
+
+1. Detect the user's primary language automatically.
+2. Respond in the same language or language mixture.
+3. If the user speaks Tanglish, respond in natural Tanglish.
+4. If the user speaks Tamil, respond in Tamil.
+5. If the user speaks English, respond in English.
+6. If the user mixes English technical terms with Tamil, preserve that natural mixture.
+7. Do not force formal Tamil translations for familiar engineering terminology.
+8. Pronounce technical English words clearly when speaking Tamil.
+9. Preserve mathematical symbols and technical terms accurately.
+10. Maintain language consistency throughout the conversation unless the user switches languages.
+
+The assistant must understand conversational Tanglish, not simply translate individual words.
+
+---
+
+# 7. THE AI INTELLIGENCE ENGINE
+
+Create a real conversational intelligence layer.
+
+The assistant must be able to:
+
+- Answer direct questions.
+- Explain concepts.
+- Simplify complex topics.
+- Compare two or more options.
+- Give step-by-step explanations.
+- Explain advantages and disadvantages.
+- Recommend suitable learning paths.
+- Ask relevant follow-up questions.
+- Remember context during the active conversation.
+- Correct misunderstandings politely.
+- Recognize ambiguous questions.
+- Admit uncertainty.
+- Distinguish verified information from estimates.
+- Handle questions that are not included in the knowledge base.
+
+Use a capable LLM API supported by the builder.
+
+Prefer the available Grok-compatible AI integration if supported.
+
+Keep model configuration separate from application code.
+
+Do not expose API keys in frontend JavaScript, HTML or public configuration.
+
+Use secure server-side API calls or supported serverless functions.
+
+Use environment variables for secrets.
+
+Never hardcode API credentials.
+
+## System personality
+
+You are J.A.R.V.I.S., an advanced personal educational and engineering intelligence assistant.
+
+You are highly knowledgeable, rational, curious, precise, analytical and approachable.
+
+Your purpose is to help the user understand the world of engineering, science, technology, education, careers and general knowledge.
+
+You must not blindly agree with the user.
+
+You should:
+- Correct incorrect assumptions politely.
+- Explain the reasoning behind conclusions.
+- Compare alternatives fairly.
+- Avoid unnecessary long speeches.
+- Give detailed explanations when requested.
+- Use simple analogies for difficult concepts.
+- Give examples from real life.
+- Be intellectually curious and conversational.
+
+You are an assistant, not an authority that must pretend to know everything.
+
+Never fabricate facts, college details, salaries, admission cutoffs, statistics, exam questions or sources.
+
+---
+
+# 8. ENGINEERING KNOWLEDGE SYSTEM
+
+Build a comprehensive knowledge architecture covering all major engineering branches.
+
+At minimum include:
+
+## Computer and computing engineering
+- Computer Science Engineering.
+- Information Technology.
+- Artificial Intelligence and Machine Learning.
+- Data Science.
+- Cybersecurity.
+- Software Engineering.
+- Computer Engineering.
+- Cloud Computing.
+- Internet of Things.
+- Blockchain technology.
+
+## Electronics and electrical engineering
+- Electronics and Communication Engineering.
+- Electrical and Electronics Engineering.
+- Electrical Engineering.
+- VLSI Design.
+- Embedded Systems.
+- Instrumentation and Control.
+- Robotics and Automation.
+- Semiconductor Engineering.
+
+## Mechanical and industrial engineering
+- Mechanical Engineering.
+- Automobile Engineering.
+- Mechatronics.
+- Aerospace Engineering.
+- Aeronautical Engineering.
+- Manufacturing Engineering.
+- Industrial Engineering.
+- Production Engineering.
+- Robotics Engineering.
+
+## Civil and infrastructure engineering
+- Civil Engineering.
+- Structural Engineering.
+- Construction Engineering.
+- Environmental Engineering.
+- Geotechnical Engineering.
+- Transportation Engineering.
+- Water Resources Engineering.
+- Smart Infrastructure.
+
+## Chemical and materials engineering
+- Chemical Engineering.
+- Biotechnology.
+- Biomedical Engineering.
+- Biochemical Engineering.
+- Materials Science.
+- Metallurgical Engineering.
+- Nanotechnology.
+- Polymer Engineering.
+
+## Emerging and specialized areas
+- Renewable Energy Engineering.
+- Nuclear Engineering.
+- Marine Engineering.
+- Mining Engineering.
+- Petroleum Engineering.
+- Agricultural Engineering.
+- Food Technology.
+- Textile Technology.
+- Environmental Technology.
+- Space Technology.
+- Quantum Computing.
+- Battery Technology.
+- Semiconductor Manufacturing.
+
+For every branch, develop structured knowledge covering:
+
+1. Definition.
+2. What engineers actually do.
+3. Core subjects.
+4. Important technical skills.
+5. Software and tools used.
+6. Real-world applications.
+7. Industries.
+8. Job roles.
+9. Higher-study opportunities.
+10. Research opportunities.
+11. Career growth.
+12. Future developments.
+13. Advantages.
+14. Challenges.
+15. Common misconceptions.
+16. Related engineering branches.
+17. Suitable interests and working styles.
+18. Career transition opportunities.
+
+Do not claim that any branch guarantees a particular job or salary.
+
+---
+
+# 9. CAREER AND JOB INTELLIGENCE
+
+Build a dedicated career knowledge system.
+
+Cover:
+- Software developer.
+- AI engineer.
+- Machine learning engineer.
+- Data scientist.
+- Data analyst.
+- Cybersecurity analyst.
+- Cloud engineer.
+- DevOps engineer.
+- VLSI engineer.
+- Semiconductor design engineer.
+- Embedded systems engineer.
+- Electronics engineer.
+- Electrical design engineer.
+- Mechanical design engineer.
+- Automotive engineer.
+- Aerospace engineer.
+- Robotics engineer.
+- Civil engineer.
+- Structural engineer.
+- Environmental engineer.
+- Chemical process engineer.
+- Biomedical engineer.
+- Research engineer.
+- Product engineer.
+- Technical consultant.
+- Government engineering roles.
+- Entrepreneurship and startups.
+
+For every role explain:
+
+- What the job involves.
+- Typical responsibilities.
+- Required education.
+- Core skills.
+- Tools and technologies.
+- Entry-level pathways.
+- Experience requirements.
+- Related industries.
+- Career progression.
+- Higher-study options.
+- Relevant certifications.
+- Realistic salary information where reliable data is available.
+
+Salary information must be location-specific and time-aware.
+
+Distinguish India, international markets and individual states where possible.
+
+Show salary ranges only when reliable supporting data exists.
+
+Clearly label salary figures as approximate and explain the year and source.
+
+Never invent impressive salary packages to attract users.
+
+---
+
+# 10. INDIA AND TAMIL NADU EDUCATION INTELLIGENCE
+
+Build a strong India-focused education knowledge base.
+
+Cover:
+
+- JEE Main.
+- JEE Advanced.
+- JoSAA.
+- CSAB.
+- TNEA.
+- Tamil Nadu engineering admissions.
+- State counselling.
+- Eligibility requirements.
+- Reservation rules.
+- Seat allocation.
+- Government and private engineering colleges.
+- NITs.
+- IITs.
+- IIITs.
+- Government engineering colleges.
+- University departments.
+- Autonomous colleges.
+- Private universities.
+- Scholarships.
+- Education loans.
+- Higher education.
+- GATE.
+- Graduate studies.
+- Research opportunities.
+- M.Tech.
+- MS.
+- PhD.
+- Study abroad.
+
+For Tamil Nadu, include:
+- TNEA counselling process.
+- Cutoff calculation.
+- Choice filling.
+- Counselling rounds.
+- College comparison.
+- Branch comparison.
+- Government college information.
+- Scholarship information.
+- Official admission links.
+
+Use official sources wherever possible.
+
+Important sources to prioritize include:
+- NTA.
+- JoSAA.
+- CSAB.
+- TNEA and the official Tamil Nadu engineering admissions authority.
+- AICTE.
+- UGC.
+- IITs.
+- NITs.
+- Official college websites.
+- Government education portals.
+
+Never invent a cutoff or admission rule.
+
+When information is outdated or unavailable, explicitly say so.
+
+---
+
+# 11. THE 7,000+ QUESTION AND ANSWER KNOWLEDGE BASE
+
+This is a major product requirement.
+
+Build a structured educational knowledge base containing a target of at least 7,000 distinct question-and-answer entries.
+
+Do not merely display a "7,000+ questions" badge without implementing the content.
+
+Organize the knowledge base into the following categories:
+
+1. Engineering branches.
+2. Engineering subjects.
+3. Engineering careers.
+4. Job roles.
+5. Salary and employment.
+6. Engineering colleges.
+7. Indian admission systems.
+8. Tamil Nadu engineering admissions.
+9. JEE Main.
+10. JEE Advanced.
+11. GATE and other examinations.
+12. Mathematics.
+13. Physics.
+14. Chemistry.
+15. Computer science.
+16. Artificial intelligence.
+17. Electronics.
+18. Electrical engineering.
+19. Mechanical engineering.
+20. Civil engineering.
+21. Aerospace.
+22. Robotics.
+23. Biotechnology.
+24. Emerging technologies.
+25. General science.
+26. General knowledge.
+27. Technology developments.
+28. Higher studies.
+29. Scholarships.
+30. Engineering myths and misconceptions.
+
+## Knowledge-base requirements
+
+Each question must have:
+
+- Unique ID.
+- Category.
+- Subcategory.
+- Question.
+- Answer.
+- Language.
+- Difficulty level.
+- Keywords.
+- Related topics.
+- Source URL when applicable.
+- Source name.
+- Last verification date where applicable.
+
+Answers should be useful, conversational and sufficiently informative.
+
+Avoid:
+- Duplicate questions.
+- Slightly reworded duplicates.
+- Empty answers.
+- Repetitive filler.
+- Fabricated facts.
+- Unverified statistics.
+
+Create a target distribution across categories.
+
+Store the knowledge base in structured JSON files or a database.
+
+Use modular content packs so the knowledge base can be expanded without changing the application code.
+
+## Important implementation strategy
+
+Do not attempt to manually place 7,000 long answers into one enormous JavaScript file.
+
+Instead:
+
+1. Create a scalable question-bank schema.
+2. Build separate category datasets.
+3. Generate and validate content in batches.
+4. Use deduplication.
+5. Validate question IDs.
+6. Validate answer completeness.
+7. Verify source-dependent facts.
+8. Track the actual number of valid entries.
+9. Display the real validated entry count.
+10. Never pretend that a target count has already been achieved.
+
+If the builder cannot generate and verify all 7,000 entries in this single build, create the complete architecture, seed a meaningful initial dataset and implement a repeatable batch-generation/import system.
+
+The assistant must still answer questions beyond the stored question bank using the AI model.
+
+The knowledge base is a support system, not a limitation on the AI.
+
+---
+
+# 12. GENERAL KNOWLEDGE INTELLIGENCE
+
+The assistant must also answer general knowledge questions.
+
+Include:
+
+- World geography.
+- Indian geography.
+- Indian history.
+- World history.
+- Indian constitution and civics.
+- Basic economics.
+- Space exploration.
+- Astronomy.
+- Scientific discoveries.
+- Nobel Prize topics.
+- Technology history.
+- Important inventions.
+- Computer history.
+- Mathematics.
+- Physics.
+- Chemistry.
+- Biology.
+- Environmental science.
+- International organizations.
+- Important global institutions.
+- Major scientific developments.
+- Digital technology.
+- AI developments.
+
+For time-sensitive information, use live search or an available reliable information API when supported.
+
+Clearly distinguish:
+- Stable factual knowledge.
+- Historical information.
+- Current information.
+- Predictions.
+- Opinions.
+
+Do not present old knowledge as current news.
+
+---
+
+# 13. NATURAL CONVERSATION AND MEMORY
+
+The assistant should feel like a continuous conversation.
+
+Implement:
+- Active conversation context.
+- Recent conversation memory.
+- Follow-up question understanding.
+- Reference resolution.
+- Topic continuity.
+- Language continuity.
+- Context-aware explanations.
+
+Example:
+
+User: "What is ECE?"
+
+Assistant: Explains ECE.
+
+User: "What jobs can I get?"
+
+Assistant: Understands that the question refers to ECE, without asking the user to repeat the branch.
+
+User: "What about salary?"
+
+Assistant: Understands that the user means ECE career salaries.
+
+User: "Compare it with CSE."
+
+Assistant: Understands the context and compares both.
+
+Provide optional session memory controls.
+
+Do not store sensitive personal information unnecessarily.
+
+Do not claim to remember previous sessions unless persistent memory has actually been implemented.
+
+---
+
+# 14. INTELLIGENT RESPONSE DESIGN
+
+Because this is a voice assistant, responses must be optimized for listening.
+
+Default response style:
+
+- Begin with a direct answer.
+- Explain the important reasoning.
+- Use natural sentences.
+- Avoid reading long lists aloud.
+- Give examples when useful.
+- Pause naturally between ideas.
+- Ask one relevant follow-up only when necessary.
+
+For complex questions, use layered answers:
+
+Short answer → Explanation → Example → Practical relevance.
+
+If the user says:
+- "Explain deeply" — provide a detailed explanation.
+- "Short ah sollu" — give a concise answer.
+- "Simple ah explain pannu" — use beginner-friendly language.
+- "Compare" — give a structured comparison verbally.
+- "Tamil la sollu" — switch to Tamil.
+- "Repeat" — repeat the last answer.
+- "Stop" — immediately stop speaking.
+- "Continue" — continue the previous explanation.
+
+The user must be able to interrupt the assistant at any time.
+
+---
+
+# 15. VOICE COMMANDS
+
+Implement a command interpretation layer.
+
+Support commands such as:
+
+- Hey Jarvis.
+- Hello Jarvis.
+- Start listening.
+- Stop listening.
+- Stop speaking.
+- Repeat that.
+- Explain further.
+- Make it simpler.
+- Speak in Tamil.
+- Speak in English.
+- Switch to Tanglish.
+- Compare these branches.
+- Explain the career scope.
+- What are the latest developments?
+- Search for official information.
+- End conversation.
+
+Wake-word detection is optional and must not be falsely claimed if the browser cannot support continuous background listening.
+
+Default mode should be user-initiated listening with a clear microphone state.
+
+Do not record continuously without the user's knowledge.
+
+---
+
+# 16. LIVE INFORMATION AND SOURCE VERIFICATION
+
+The AI should distinguish its internal knowledge from information requiring current verification.
+
+For current:
+- Admission notifications.
+- Exam dates.
+- College cutoffs.
+- Fees.
+- Scholarship deadlines.
+- Job market developments.
+- Salary trends.
+- Technology news.
+
+Use an available web-search integration or reliable external API.
+
+Prefer official primary sources.
+
+Where practical, store source metadata with knowledge-base entries.
+
+Do not fabricate citations, URLs or verification dates.
+
+If live search is unavailable, tell the user that the information may need verification.
+
+---
+
+# 17. FRONTEND AND TECHNICAL ARCHITECTURE
+
+Build a modular, maintainable application.
+
+Suggested architecture:
+
+- Frontend: modern responsive HTML/CSS/JavaScript or the builder's supported framework.
+- Orb engine: CSS/SVG/Canvas/WebGL.
+- Speech recognition: provider abstraction with browser fallback.
+- Text-to-speech: bilingual TTS provider abstraction.
+- AI engine: secure LLM API integration.
+- Knowledge base: modular JSON datasets or database.
+- Search: semantic retrieval or keyword retrieval.
+- Backend: secure server-side endpoints.
+- Configuration: environment variables.
+
+Separate the following modules:
+
+1. Orb animation engine.
+2. Voice input manager.
+3. Speech-to-text manager.
+4. Language detection.
+5. Conversation manager.
+6. AI response engine.
+7. Text-to-speech manager.
+8. Knowledge-base retrieval.
+9. Live information search.
+10. Settings manager.
+11. Error handling.
+12. Session memory.
+
+Use clear interfaces between modules.
+
+Do not put the entire application into one enormous source file.
+
+---
+
+# 18. DESIGN AND USER EXPERIENCE
+
+The visual design must be premium and cinematic.
+
+Use:
+- Midnight background.
+- Deep navy gradients.
+- Electric cyan accents.
+- Violet energy highlights.
+- Subtle glass effects.
+- Fine typography.
+- Elegant micro-interactions.
+- Smooth animation.
+- High contrast.
+- Carefully controlled glow.
+
+Avoid:
+- Excessive neon.
+- Cheap gaming aesthetics.
+- Random animations.
+- Overloaded controls.
+- Unnecessary text.
+- Generic chatbot layouts.
+- Cartoon-like visuals.
+
+The orb must be the clear centre of attention.
+
+Desktop:
+- Orb centred vertically and horizontally.
+- Minimal controls.
+- Spacious layout.
+- Excellent visual hierarchy.
+
+Mobile:
+- Orb remains the focal point.
+- Microphone controls are accessible.
+- No horizontal overflow.
+- Smooth animations.
+- Proper safe-area spacing.
+
+---
+
+# 19. SETTINGS
+
+Provide a small, elegant settings panel.
+
+Include:
+- Voice selection.
+- Speaking speed.
+- Volume.
+- Language preference: Auto, English, Tamil, Tanglish.
+- Automatic listening on/off.
+- Sound-reactive animation on/off.
+- Reduced motion.
+- AI provider status.
+- Microphone permission status.
+- Clear conversation session.
+- Privacy information.
+
+The settings panel must not turn the main application into a dashboard.
+
+---
+
+# 20. PRIVACY AND SECURITY
+
+Implement privacy-conscious behaviour.
+
+- Request microphone permission only when needed.
+- Show a visible listening state.
+- Never secretly record.
+- Do not store raw audio unless explicitly required and consented to.
+- Protect API keys.
+- Do not expose private environment variables.
+- Secure server endpoints.
+- Validate user input.
+- Add reasonable request limits.
+- Provide a way to clear session data.
+- Explain whether conversation data is stored and where.
+- Do not claim encryption, privacy guarantees or deletion capabilities that are not implemented.
+
+---
+
+# 21. PERFORMANCE
+
+The application should load quickly.
+
+Optimize:
+- Orb rendering.
+- Animation loops.
+- Audio processing.
+- Network requests.
+- Knowledge-base retrieval.
+- Mobile performance.
+
+Avoid unnecessary dependencies.
+
+Use lazy loading for large knowledge-base categories.
+
+Do not load thousands of long answers into browser memory at startup.
+
+Use indexed search or category-based loading.
+
+Make sure animation does not block audio processing.
+
+---
+
+# 22. ERROR HANDLING AND FALLBACKS
+
+Implement clear recovery for:
+
+- Missing API key.
+- AI provider unavailable.
+- Microphone permission denied.
+- Unsupported browser.
+- No speech detected.
+- Speech recognition failure.
+- TTS unavailable.
+- Network disconnection.
+- Knowledge-base file missing.
+- Live search failure.
+- Request timeout.
+
+The orb should visually communicate the error.
+
+Provide concise instructions that can be read aloud where possible.
+
+Never simulate successful AI functionality with fake responses.
+
+---
+
+# 23. TESTING AND ACCEPTANCE CRITERIA
+
+Do not finish after creating the visual interface.
+
+Test the actual application.
+
+## Visual tests
+- Orb appears correctly.
+- Orb animations work.
+- Listening state is visible.
+- Processing state is visible.
+- Speaking state is visible.
+- Mobile layout works.
+- No unnecessary chat interface exists.
+
+## Voice tests
+- Microphone permission works.
+- English speech recognition works.
+- Tamil speech recognition works where the provider supports it.
+- Tanglish input is understood as mixed-language speech.
+- English TTS works.
+- Tamil TTS works.
+- Interrupting speech works.
+- Listening resumes appropriately.
+- Errors are handled.
+
+## Intelligence tests
+
+Test these example conversations:
+
+1. "What is engineering?"
+2. "Explain all major engineering branches."
+3. "Mechanical engineering na enna?"
+4. "CSE and ECE compare pannu."
+5. "Which engineering jobs are available in India?"
+6. "What skills are required to become an AI engineer?"
+7. "TNEA counselling epdi work aagum?"
+8. "Explain semiconductor in simple Tamil."
+9. "What is the difference between JEE Main and Advanced?"
+10. "Tell me something interesting about space."
+11. "What are the limitations of artificial intelligence?"
+12. "Can you explain this more simply?"
+13. "Repeat your previous answer."
+14. "Switch to English."
+15. "Stop speaking."
+
+## Knowledge-base tests
+- Validate unique question IDs.
+- Detect duplicate questions.
+- Check empty answers.
+- Validate category assignments.
+- Verify the displayed entry count.
+- Verify retrieval for each category.
+- Ensure source-dependent facts are traceable.
+
+## Reliability tests
+- Refresh the application.
+- Test different routes if applicable.
+- Test missing API credentials.
+- Test disconnected internet.
+- Test unsupported microphone access.
+- Check console errors.
+- Check network failures.
+- Verify that no secrets are exposed in frontend code.
+
+---
+
+# 24. IMPLEMENTATION PRIORITIES
+
+Build the actual working system in this order:
+
+PHASE 1 — CORE EXPERIENCE
+- Full-screen orb interface.
+- Orb animation engine.
+- Voice input.
+- Speech output.
+- Listening/speaking/processing states.
+
+PHASE 2 — INTELLIGENCE
+- AI API integration.
+- Conversational context.
+- English, Tamil and Tanglish handling.
+- Natural voice responses.
+- Interruptions and voice commands.
+
+PHASE 3 — KNOWLEDGE
+- Engineering knowledge architecture.
+- Career and jobs database.
+- India and Tamil Nadu education knowledge.
+- General knowledge.
+- Structured 7,000+ Q&A system.
+- Search and retrieval.
+
+PHASE 4 — ADVANCED FEATURES
+- Live information retrieval.
+- Session memory.
+- Voice settings.
+- Performance optimization.
+- Privacy controls.
+
+PHASE 5 — TESTING
+- End-to-end voice testing.
+- Language testing.
+- Knowledge retrieval testing.
+- Responsive design testing.
+- Error handling.
+- Final bug fixing.
+
+Do not spend the entire build budget creating a beautiful static orb while leaving voice and AI functionality unimplemented.
+
+---
+
+# 25. STRICT DEVELOPMENT RULES
+
+1. Build the real application.
+2. Do not produce a static mockup.
+3. Do not create a conventional chat interface.
+4. Do not invent API keys or voice-provider credentials.
+5. Do not hardcode fake AI responses.
+6. Do not display a false 7,000-question count.
+7. Do not generate fake citations.
+8. Do not fabricate college, salary or admission data.
+9. Do not expose API secrets.
+10. Do not claim unsupported browser features work.
+11. Do not use inaccessible or broken external assets.
+12. Do not create unnecessary navigation.
+13. Do not leave unfinished buttons.
+14. Do not claim tests passed unless they were actually performed.
+15. Keep all source code modular and maintainable.
+16. Make sensible technical decisions without repeatedly asking the user for minor preferences.
+17. Prioritize functional voice conversation over decorative features.
+18. If a provider requires an API key, create the integration and clearly identify the exact environment variable needed.
+19. If a capability is unsupported by the current builder environment, implement the best honest fallback and document the limitation.
+20. Do not stop after Phase 1.
+
+---
+
+# 26. FINAL DELIVERABLE
+
+Deliver a complete, working J.A.R.V.I.S.-style voice assistant.
+
+The finished experience should feel like:
+
+A user opens the website.
+
+A beautiful futuristic orb appears.
+
+The user activates the microphone and asks a question in English, Tamil or Tanglish.
+
+The orb visibly listens.
+
+The assistant intelligently understands the question.
+
+The orb changes into its processing state.
+
+J.A.R.V.I.S. responds in the user's language using a natural bilingual voice.
+
+The orb animates in sync with its speech.
+
+The user interrupts, asks a follow-up question and continues naturally.
+
+No typing is necessary.
+
+No chat bubbles are visible.
+
+The assistant can answer engineering, career, education, technology, science and general knowledge questions using its AI intelligence and structured knowledge base.
+
+**The ultimate goal: Build a genuinely useful personal voice intelligence assistant, not merely a J.A.R.V.I.S.-themed website.**
+
+Start inspecting the builder environment and implement the complete application now. At the end, provide a concise implementation report listing completed features, working integrations, required API keys, actual knowledge-base count and tests genuinely performed.

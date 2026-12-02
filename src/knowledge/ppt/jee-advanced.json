@@ -1,0 +1,21 @@
+[
+  {
+    "id": "jee-advanced-overview",
+    "title": "JEE Advanced Examination",
+    "category": "jee-advanced",
+    "summary": "JEE Advanced is the national entrance examination for admission to the 23 Indian Institutes of Technology (IITs), testing deep conceptual mastery and multi-step analytical problem solving.",
+    "details": [
+      "Qualification: Candidates must rank among the top ~2,50,000 qualifiers in JEE Main (including category allocations) and meet Board/attempt criteria.",
+      "Structure: Two mandatory 3-hour papers (Paper 1 & Paper 2) covering Physics, Chemistry, and Mathematics on the same day.",
+      "Question Types: Single-correct MCQs, Multiple-correct (partial/negative marking), Numerical/Integer types, and Matrix/Paragraph matching—exact marking scheme varies each year and is revealed in instructions.",
+      "Difficulty: Demands deep integration of concepts across multiple chapters rather than plug-and-play formulas."
+    ],
+    "keywords": ["jee advanced", "what is jee advanced", "jee main vs jee advanced", "iit entrance", "difference between jee main and advanced"],
+    "relatedTopics": ["IITs", "JEE Main", "JoSAA Counselling"],
+    "focusPoints": ["Top 2.5L JEE Main Qualifiers", "Two 3-Hour Analytical Papers", "Multi-Concept Physics/Chem/Math", "Gateway to 23 IITs"],
+    "careers": ["B.Tech / Dual Degree at IITs", "IISc / IISER / IIST Pathways"],
+    "sources": [{ "name": "JEE Advanced Organizing IIT & Joint Admission Board", "url": "https://jeeadv.ac.in", "type": "official" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Total marks and paper marking schemes vary annually—always verify the official JEE Advanced Organizing Institute brochure."
+  }
+]

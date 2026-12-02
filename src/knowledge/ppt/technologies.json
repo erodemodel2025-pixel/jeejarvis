@@ -1,0 +1,83 @@
+[
+  {
+    "id": "tech-ai-ml-ds",
+    "title": "AI, Machine Learning & Data Science",
+    "category": "future-technology",
+    "summary": "Artificial Intelligence builds systems that reason and perceive; Machine Learning trains algorithms from data patterns; Data Science turns noisy data into measurable predictions and decisions.",
+    "details": [
+      "Connected Branches: CSE, AI & DS, Mathematics & Computing, ECE (Edge AI).",
+      "Real Applications: Medical diagnostics, autonomous driving perception, language translation (including Tamil/multilingual AI), fraud detection, scientific protein folding."
+    ],
+    "keywords": ["ai", "machine learning", "data science", "future tech", "deep learning"],
+    "relatedTopics": ["AI & Data Science", "CSE", "Skills to Learn"],
+    "focusPoints": ["Neural Networks & LLMs", "Computer Vision & Speech", "Statistical Modeling", "Real-Time Inference"],
+    "careers": ["AI Engineer", "ML Research Scientist", "Data Scientist"],
+    "sources": [{ "name": "Presentation Domain E: Future Technologies", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "tech-cybersecurity-cloud",
+    "title": "Cybersecurity & Cloud Computing",
+    "category": "future-technology",
+    "summary": "Cloud Computing powers elastic global software servers and storage on demand, while Cybersecurity defends networks, applications, identity systems, and critical infrastructure from digital threats.",
+    "details": [
+      "Connected Branches: CSE, IT, ECE (Network & hardware security).",
+      "Core Topics: Cryptography, Zero-Trust Architecture, Penetration Testing, AWS/GCP/Azure, Kubernetes, DevSecOps."
+    ],
+    "keywords": ["cybersecurity", "cloud", "cloud computing", "ethical hacking", "network security"],
+    "relatedTopics": ["CSE", "Software Engineer"],
+    "focusPoints": ["Cryptography & Network Defense", "Ethical Hacking & Forensics", "Distributed Cloud Infrastructure", "DevSecOps & Containers"],
+    "careers": ["Cybersecurity Engineer", "Cloud Solutions Architect", "Site Reliability Engineer"],
+    "sources": [{ "name": "Presentation Domain E: Future Technologies", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "tech-robotics-iot",
+    "title": "Robotics, Mechatronics & IoT",
+    "category": "future-technology",
+    "summary": "Robotics combines mechanical motion, sensors, actuators, and AI perception to automate physical work; Internet of Things (IoT) connects smart sensors and embedded chips to cloud intelligence.",
+    "details": [
+      "Connected Branches: Mechanical, ECE, EEE, Mechatronics, CSE.",
+      "Applications: Warehouse & surgical robots, smart agriculture irrigation, drones, smart factories (Industry 4.0)."
+    ],
+    "keywords": ["robotics", "iot", "internet of things", "mechatronics", "drones", "automation"],
+    "relatedTopics": ["Mechanical Engineering", "ECE", "Embedded Systems"],
+    "focusPoints": ["Kinematics & Control Loops", "ROS & Computer Vision", "Embedded Sensors & Firmware", "Edge-to-Cloud IoT"],
+    "careers": ["Robotics Engineer", "IoT Systems Architect", "Automation Controls Lead"],
+    "sources": [{ "name": "Presentation Domain E: Future Technologies", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "tech-semiconductors-vlsi",
+    "title": "Semiconductors & VLSI Chip Design",
+    "category": "future-technology",
+    "summary": "Semiconductor engineering fabricates and designs silicon microchips packing billions of nanoscale transistors that power smartphones, AI GPUs, electric vehicles, and satellites.",
+    "details": [
+      "Connected Branches: ECE, EEE, Materials Science, Physics, CSE (Architecture).",
+      "Why It Matters: Rapid growth under India Semiconductor Mission across chip design (RTL/Verification) and OSAT/fabrication ecosystems."
+    ],
+    "keywords": ["vlsi", "semiconductors", "microchips", "silicon", "chip design", "india semiconductor mission"],
+    "relatedTopics": ["ECE", "VLSI Engineer"],
+    "focusPoints": ["RTL & Logic Design", "CMOS Physics & Nanometer Nodes", "Chip Verification (UVM)", "AI Accelerators & SoCs"],
+    "careers": ["VLSI Design Engineer", "Verification Engineer", "Semiconductor Process Engineer"],
+    "sources": [{ "name": "India Semiconductor Mission & Presentation Domain E", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "tech-quantum-green-ev-space",
+    "title": "Quantum Computing, Green Tech, EVs & Space Tech",
+    "category": "future-technology",
+    "summary": "Frontier engineering spans Quantum qubits for exponential molecular/optimization computing, Green Energy & Electric Vehicles for clean mobility, Blockchain security, and private SpaceTech launches.",
+    "details": [
+      "Quantum Tech: Superposition & entanglement qubits applied in chemistry, materials discovery, and post-quantum cryptography.",
+      "Green Tech & EVs: Solar/wind smart grids, Battery Management Systems (BMS), green hydrogen, and carbon-neutral civil materials.",
+      "Space Tech: Small satellites, reusable rockets, Earth observation analytics (ISRO & Indian NewSpace startups)."
+    ],
+    "keywords": ["quantum", "green technology", "renewable energy", "ev", "electric vehicle", "blockchain", "space technology"],
+    "relatedTopics": ["Aerospace", "EEE", "Chemical", "ECE"],
+    "focusPoints": ["Quantum Qubits & Algorithms", "EV Batteries & Renewables", "Private Space & Satellites", "Sustainable Materials"],
+    "careers": ["Quantum Software Researcher", "EV Battery / BMS Engineer", "Spacecraft Systems Engineer", "Clean Energy Lead"],
+    "sources": [{ "name": "Presentation Domain E: Future Technologies", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  }
+]

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "nit-overview",
+    "title": "National Institutes of Technology (NITs)",
+    "category": "nit",
+    "summary": "NITs are 31 premier centrally funded engineering institutes across India admitting students via JEE Main scores and JoSAA/CSAB counselling, with 50% Home State and 50% Other State quotas.",
+    "details": [
+      "How Many NITs: 31 campuses nationwide—including NIT Tiruchirappalli (NIT Trichy in Tamil Nadu), NIT Surathkal, NIT Warangal, NIT Rourkela, and NIT Calicut.",
+      "Admission Pathway: JEE Main CRL/Category Rank → JoSAA Counselling (followed by CSAB special rounds for remaining seats).",
+      "Quota Structure: 50% Home State (HS) quota based on where you completed Class 12, and 50% Other State (OS) quota.",
+      "IIT vs NIT: IITs admit via JEE Advanced and have deeper research funding; top NITs (like NIT Trichy, Surathkal, Warangal) offer comparable industry placements and strong peer cohorts via JEE Main."
+    ],
+    "keywords": ["nit", "what is nit", "how many nits", "how to join nit", "nit epdi pogalam", "nit trichy", "home state quota", "iit vs nit"],
+    "relatedTopics": ["JEE Main", "IITs", "JoSAA Counselling", "IIITs & GFTIs"],
+    "focusPoints": ["31 Centrally Funded Campuses", "Admission via JEE Main", "50% Home State / 50% Other State", "NIT Trichy Top Campus in TN"],
+    "careers": ["Top Campus Placements", "PSUs & GATE", "Core Semiconductor & Software", "MS / MBA / Research"],
+    "sources": [{ "name": "NITSER Council & JoSAA Information Bulletin", "url": "https://josaa.nic.in", "type": "official" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Exact NIT Trichy or branch-wise cutoffs and placement figures change each batch—verify from official JoSAA/institute reports."
+  }
+]

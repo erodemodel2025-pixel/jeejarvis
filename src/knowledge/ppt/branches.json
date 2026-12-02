@@ -1,0 +1,155 @@
+[
+  {
+    "id": "cse",
+    "title": "Computer Science & Engineering (CSE)",
+    "category": "engineering-branch",
+    "summary": "CSE focuses on programming, data structures, algorithms, databases, operating systems, computer networks, and building reliable software and AI systems.",
+    "details": [
+      "Core Subjects: Programming (C/C++/Python/Java), Data Structures & Algorithms, DBMS, Operating Systems, Computer Networks, Compiler Design.",
+      "Key Tools: Git, Linux, SQL/NoSQL, Cloud platforms, Docker, modern web & ML frameworks.",
+      "Industries: Software product companies, AI startups, Cloud/SaaS, FinTech, Cybersecurity, Semiconductors."
+    ],
+    "keywords": ["cse", "computer science", "computer science engineering", "software", "coding", "computers", "which branch deals with computers"],
+    "relatedTopics": ["AI & Data Science", "ECE", "Cybersecurity", "Software Engineer"],
+    "focusPoints": ["Programming & Algorithms", "Databases & OS", "Networks & Cloud", "Software Architecture"],
+    "careers": ["Software Engineer", "AI / ML Engineer", "Cloud Architect", "Cybersecurity Engineer"],
+    "sources": [{ "name": "AICTE CSE Curriculum & Presentation Domain C", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "ece",
+    "title": "Electronics & Communication Engineering (ECE)",
+    "category": "engineering-branch",
+    "summary": "ECE bridges hardware and computing—covering electronic circuits, semiconductor devices, VLSI chip design, embedded systems, signals, IoT, and wireless telecommunications.",
+    "details": [
+      "Core Subjects: Analog & Digital Electronics, Signals & Systems, Microprocessors, VLSI Design, Embedded Systems, Electromagnetic Waves, RF & Telecom.",
+      "Dual Advantage: Eligibility for high-paying semiconductor/hardware core jobs (Qualcomm, Intel, TI, Nvidia) as well as software roles.",
+      "Which branch deals with chips: ECE (and VLSI specializations) is the primary branch for silicon chip design."
+    ],
+    "keywords": ["ece", "electronics", "communication", "chips", "chip design", "vlsi", "embedded", "signals", "which branch deals with chips"],
+    "relatedTopics": ["VLSI & Semiconductors", "EEE", "CSE", "Embedded Engineer"],
+    "focusPoints": ["Electronic Circuits & Signals", "VLSI & Semiconductor Chips", "Embedded Systems & IoT", "5G / RF Communications"],
+    "careers": ["VLSI Design Engineer", "Embedded Systems Engineer", "IoT Architect", "Telecom / RF Engineer"],
+    "sources": [{ "name": "IEEE Communications Society & Presentation Domain C", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "mechanical",
+    "title": "Mechanical Engineering",
+    "category": "engineering-branch",
+    "summary": "Mechanical Engineering applies physics and materials science to design, analyze, manufacture, and test machines, vehicles, engines, robotics, thermal systems, and industrial equipment.",
+    "details": [
+      "Core Subjects: Engineering Mechanics, Thermodynamics, Fluid Mechanics, Strength of Materials, Kinematics of Machines, CAD/CAM, Manufacturing.",
+      "Modern Domains: Electric Vehicles (EVs), industrial robotics, 3D additive manufacturing, HVAC, and thermal power.",
+      "Which branch deals with cars & machines: Mechanical Engineering (along with Automobile/Mechatronics) is the core foundation."
+    ],
+    "keywords": ["mechanical", "mechanical engineering", "cars", "engines", "machines", "thermodynamics", "cad", "which branch deals with cars"],
+    "relatedTopics": ["Aerospace Engineering", "Robotics", "EV Technology", "GATE & PSUs"],
+    "focusPoints": ["Mechanics & Machine Design", "Thermodynamics & Fluids", "CAD/CAM & Manufacturing", "EVs & Robotics"],
+    "careers": ["Mechanical Design Engineer", "EV Powertrain Engineer", "Robotics Engineer", "PSU Executive Engineer (GATE)"],
+    "sources": [{ "name": "ASME & Presentation Domain C", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "eee",
+    "title": "Electrical & Electronics Engineering (EEE)",
+    "category": "engineering-branch",
+    "summary": "EEE focuses on power generation, transmission, smart grids, electric machines, power electronics, motor drives, renewable energy systems, and control automation.",
+    "details": [
+      "Core Subjects: Circuit Theory, Electrical Machines, Power Systems, Control Systems, Power Electronics, High-Voltage Engineering.",
+      "Future Relevance: Backbone of solar/wind grid integration, Electric Vehicle motor inverters, and industrial automation.",
+      "Government & PSU Pathway: One of the strongest branches for GATE-based PSU recruitment (NTPC, PowerGrid, BHEL) and IES."
+    ],
+    "keywords": ["eee", "electrical", "electrical engineering", "power", "motor", "ev drives", "smart grid"],
+    "relatedTopics": ["ECE", "Green Technology", "PSU Opportunities", "EV Engineering"],
+    "focusPoints": ["Power Generation & Smart Grids", "Motors & EV Power Electronics", "Control & Automation", "Renewable Energy Systems"],
+    "careers": ["Electrical Systems Engineer", "Power Electronics / EV Engineer", "Grid Automation Engineer", "PSU Engineer"],
+    "sources": [{ "name": "IEEE Power & Energy Society", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "civil",
+    "title": "Civil Engineering",
+    "category": "engineering-branch",
+    "summary": "Civil Engineering focuses on planning, structural design, construction, and sustainability of physical infrastructure including bridges, buildings, metro rails, dams, highways, and smart cities.",
+    "details": [
+      "Core Subjects: Structural Analysis, Concrete & Steel Design, Geotechnical Engineering, Surveying, Fluid & Hydrology Engineering, Transportation.",
+      "Modern Tools: AutoCAD, STAAD.Pro, ETABS, BIM (Building Information Modeling), GIS geospatial mapping.",
+      "Which branch deals with buildings & bridges: Civil Engineering."
+    ],
+    "keywords": ["civil", "civil engineering", "buildings", "bridges", "construction", "structures", "which branch deals with buildings"],
+    "relatedTopics": ["Green Infrastructure", "Government Engineering Jobs", "GATE Civil"],
+    "focusPoints": ["Structural & Earthquake Design", "BIM & Smart Cities", "Transportation & Metro Systems", "Water & Environmental Systems"],
+    "careers": ["Structural Engineer", "Construction Project Manager", "BIM Coordinator", "PWD / IES Civil Officer"],
+    "sources": [{ "name": "ASCE & Presentation Domain C", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "chemical",
+    "title": "Chemical Engineering",
+    "category": "engineering-branch",
+    "summary": "Chemical Engineering scales laboratory chemistry and physics into industrial processes for manufacturing fuels, batteries, pharmaceuticals, semiconductors, polymers, and clean chemicals safely.",
+    "details": [
+      "Core Subjects: Chemical Reaction Engineering, Thermodynamics, Mass & Heat Transfer, Fluid Operations, Process Control.",
+      "Key Industries: Petrochemicals, EV battery cell manufacturing, pharma/bioprocess, semiconductor materials, green hydrogen.",
+      "Strong PSU opportunities in IOCL, ONGC, BPCL, HPCL, and GAIL via GATE."
+    ],
+    "keywords": ["chemical", "chemical engineering", "refinery", "battery materials", "process engineering"],
+    "relatedTopics": ["Biotechnology", "Green Technology", "PSU Careers"],
+    "focusPoints": ["Reactors & Separation Units", "Process Simulation & Safety", "Battery & Clean Fuels", "Pharma & Materials Scale-Up"],
+    "careers": ["Process Design Engineer", "Battery Materials Engineer", "Petrochemical / PSU Engineer", "R&D Scientist"],
+    "sources": [{ "name": "AIChE & Presentation Domain C", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "biotechnology",
+    "title": "Biotechnology Engineering",
+    "category": "engineering-branch",
+    "summary": "Biotechnology merges biology, genetics, chemistry, and engineering to develop vaccines, biologics, diagnostics, bioinformatics pipelines, sustainable biofuels, and agricultural innovations.",
+    "details": [
+      "Core Subjects: Biochemistry, Genetics & Molecular Biology, Bioprocess Engineering, Bioinformatics, Bioreactor Design.",
+      "Growing Interdisciplinary Fields: Computational genomics, mRNA therapeutics, biomedical devices, and lab-grown materials.",
+      "Strong pathway into MS/PhD research globally and R&D in pharma & biotech firms."
+    ],
+    "keywords": ["biotech", "biotechnology", "biotech engineering", "biology engineering", "genetics", "bioinformatics"],
+    "relatedTopics": ["Biomedical Engineering", "Research & PhD", "Chemical Engineering"],
+    "focusPoints": ["Genetics & Molecular Biology", "Bioprocess & Bioreactors", "Bioinformatics & AI Biology", "Pharma & Diagnostics"],
+    "careers": ["Biotech Researcher", "Bioprocess Engineer", "Bioinformatics Analyst", "Clinical / Pharma Scientist"],
+    "sources": [{ "name": "Dept of Biotechnology (DBT) India", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "aerospace",
+    "title": "Aerospace Engineering",
+    "category": "engineering-branch",
+    "summary": "Aerospace Engineering designs and tests aircraft, rockets, satellites, drones, and spacecraft—combining aerodynamics, propulsion, flight structures, and orbital mechanics.",
+    "details": [
+      "Aeronautical focuses on atmospheric flight (planes, helicopters, UAVs); Aerospace spans both atmospheric flight and spaceflight (launch vehicles, satellites).",
+      "Core Subjects: Aerodynamics, Aircraft/Rocket Propulsion, Flight Mechanics, Aerospace Structures, Avionics & Guidance.",
+      "Which branch deals with rockets & space: Aerospace Engineering (Mechanical & ECE graduates also enter ISRO/space tech)."
+    ],
+    "keywords": ["aerospace", "aeronautical", "rockets", "space", "isro", "satellites", "aircraft", "which branch deals with rockets"],
+    "relatedTopics": ["Mechanical Engineering", "Space Technology", "IIT Aerospace"],
+    "focusPoints": ["Aerodynamics & CFD", "Jet & Rocket Propulsion", "Flight Control & Avionics", "Spacecraft & Satellites"],
+    "careers": ["Aerospace Propulsion Engineer", "ISRO / Space Systems Engineer", "UAV / Drone Architect", "Avionics Engineer"],
+    "sources": [{ "name": "AIAA & Presentation Domain C", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "ai-data-science",
+    "title": "Artificial Intelligence & Data Science (AI & DS)",
+    "category": "engineering-branch",
+    "summary": "AI & Data Science is a specialized computing branch focused on statistical modeling, machine learning, deep learning, computer vision, natural language processing, and scalable data pipelines.",
+    "details": [
+      "Core Subjects: Linear Algebra, Probability & Statistics, Python, Machine Learning, Deep Neural Networks, Big Data & MLOps.",
+      "Difference vs CSE: CSE covers broader systems (compilers, OS, hardware architecture); AI & DS goes deeper faster into math-heavy ML and data engineering.",
+      "Note: CSE students can also specialize in AI/ML careers—focus on math + coding fundamentals."
+    ],
+    "keywords": ["ai and data science", "ai & ds", "aids", "artificial intelligence branch", "data science", "which branch is good for ai"],
+    "relatedTopics": ["CSE", "AI / ML Technologies", "AI Engineer"],
+    "focusPoints": ["Probability & Linear Algebra", "Machine & Deep Learning", "Data Pipelines & Analytics", "LLMs & Computer Vision"],
+    "careers": ["AI / ML Engineer", "Data Scientist", "MLOps Engineer", "Applied AI Researcher"],
+    "sources": [{ "name": "AICTE Emerging Tech Curriculum", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  }
+]

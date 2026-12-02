@@ -1,0 +1,3207 @@
+# JEEJARVIS — MASSIVE AI + VOICE + UI + KNOWLEDGE BASE UPGRADE
+
+PROJECT:
+https://jeejarvis.ai.studio/
+
+IMPORTANT:
+
+This is an upgrade of the EXISTING JEEJARVIS project.
+
+DO NOT rebuild the application from scratch.
+
+DO NOT remove working features.
+
+DO NOT replace the existing voice assistant with a generic chatbot.
+
+DO NOT turn the orb interface into a normal ChatGPT-style chat page.
+
+The core identity of JEEJARVIS must remain:
+
+A futuristic engineering-focused AI voice assistant for students.
+
+However, the current system has several serious problems that must be fixed:
+
+1. The AI does not properly stop listening when the student finishes speaking.
+2. It continues picking up nearby people's voices and environmental noise.
+3. It sometimes remains in the listening state indefinitely.
+4. The microphone button near the search bar keeps activating/behaving incorrectly after being clicked.
+5. The school is using TABLETS, so the interface must be optimized for touch/tablet use.
+6. In tablet mode, the search toolbar/search bar is not visible correctly.
+7. The orb currently needs a major visual redesign.
+8. The overall UI needs to look significantly more premium, futuristic and polished.
+9. The AI needs to answer questions across the COMPLETE knowledge domain represented by the uploaded "After Class 12 IITs, NITs & Engineering" presentation.
+10. The PPT must become the BASE KNOWLEDGE STRUCTURE for JEEJARVIS.
+
+========================================================
+1. CORE PRODUCT IDENTITY
+========================================================
+
+JEEJARVIS should feel like:
+
+"Your Engineering Career AI."
+
+Not:
+
+"another generic AI chatbot."
+
+The assistant should be able to answer:
+
+"What after 12th?"
+
+"What is engineering?"
+
+"Which engineering branch should I choose?"
+
+"What does CSE mean?"
+
+"What can I do after mechanical engineering?"
+
+"What is ECE?"
+
+"What careers are available in ECE?"
+
+"What is JEE Main?"
+
+"What is JEE Advanced?"
+
+"What is the difference between JEE Main and Advanced?"
+
+"How can I get into NIT?"
+
+"How can I get into IIT?"
+
+"What is the difference between IIT and NIT?"
+
+"What are the engineering colleges in Tamil Nadu?"
+
+"What is TNEA?"
+
+"What can I do after B.Tech?"
+
+"What is GATE?"
+
+"What is M.Tech?"
+
+"Can I go abroad after engineering?"
+
+"What careers are available after B.Tech?"
+
+"What skills should I learn?"
+
+"What are future engineering technologies?"
+
+"What is AI and Data Science?"
+
+"What is aerospace engineering?"
+
+"What is biotechnology?"
+
+"What is chemical engineering?"
+
+"What is electrical engineering?"
+
+"What is mechanical engineering?"
+
+"What is civil engineering?"
+
+"What is CSE?"
+
+"What is ECE?"
+
+"What is VLSI?"
+
+"What is robotics?"
+
+"What is cybersecurity?"
+
+etc.
+
+========================================================
+2. PPT = BASE KNOWLEDGE DOMAIN
+========================================================
+
+The uploaded PPT:
+
+"After Class 12 IITs, NITs & Engineering"
+
+must be treated as the FOUNDATION CONTENT MODEL for JEEJARVIS.
+
+Do NOT simply dump the PPT text into one giant prompt.
+
+Instead, convert the PPT into a structured knowledge system.
+
+The PPT contains these major domains:
+
+A.
+AFTER CLASS 12
+
+Engineering
+Medicine
+Law
+Commerce
+Arts & Design
+Government careers
+
+B.
+ENGINEERING BASICS
+
+What is Engineering?
+Why Engineering?
+Engineering applications
+Science
+Mathematics
+Creativity
+Problem solving
+
+C.
+ENGINEERING BRANCHES
+
+Civil Engineering
+Mechanical Engineering
+Electrical Engineering
+Electronics & Communication Engineering
+Computer Science Engineering
+Chemical Engineering
+Biotechnology
+Aerospace Engineering
+AI & Data Science
+
+D.
+CAREERS
+
+Branch → Career
+Branch → Industry
+Branch → Skills
+Branch → Higher studies
+Branch → Government opportunities
+Branch → Research
+Branch → Entrepreneurship
+
+E.
+ENGINEERING TECHNOLOGIES
+
+AI
+Machine Learning
+Data Science
+Cybersecurity
+Cloud
+Robotics
+IoT
+Blockchain
+Quantum
+Green Technology
+Semiconductors
+etc.
+
+F.
+SALARY / CAREER GROWTH
+
+Entry level
+Mid career
+Senior
+Leadership
+
+G.
+BOARD VS JEE
+
+TN Board
+JEE Main
+JEE Advanced
+
+H.
+JEE MAIN
+
+Exam purpose
+Pattern
+Subjects
+Questions
+Marking
+Preparation
+NIT
+IIIT
+GFTI
+
+I.
+JEE ADVANCED
+
+Qualification
+Papers
+Question types
+Difficulty
+IIT admission
+
+J.
+JEE PREPARATION
+
+Concept learning
+Daily practice
+Revision
+Mock tests
+Analysis
+Consistency
+
+K.
+RESOURCES
+
+NCERT
+Reference books
+PYQs
+Mock tests
+Revision notes
+
+L.
+IIT
+
+What are IITs?
+IIT campuses
+IIT admission
+IIT branches
+IIT career pathways
+
+M.
+NIT
+
+What are NITs?
+NIT campuses
+NIT admission
+NIT branches
+NIT career pathways
+
+N.
+TAMIL NADU COLLEGES
+
+CEG
+PSG Tech
+SSN
+VIT
+TCE
+Other verified colleges
+
+O.
+COLLEGE COMPARISON
+
+Fees
+Average package
+Highest package
+Placement
+Admission pathway
+
+P.
+AFTER B.TECH
+
+Campus placement
+GATE
+M.Tech
+MS
+MBA
+Government
+PSU
+Research
+PhD
+Entrepreneurship
+Freelancing
+Higher studies
+
+The PPT is the conceptual base.
+
+========================================================
+3. DO NOT BLINDLY TRUST PPT NUMBERS
+========================================================
+
+VERY IMPORTANT:
+
+The PPT contains numerical claims about:
+
+salary
+placement
+rankings
+packages
+seats
+percentages
+exam statistics
+college data
+etc.
+
+These must NOT automatically become permanent factual claims.
+
+Use the PPT's concepts and terminology as the base.
+
+For time-sensitive numerical information:
+
+- use current verified data when available
+- store source
+- store year
+- store lastUpdated
+- distinguish estimated data from official data
+- never invent missing information
+
+For example:
+
+BAD:
+
+"NIT Trichy average salary is 9.5 LPA."
+
+BETTER:
+
+"Reported average package: ₹9.5 LPA
+Batch: 2024-25
+Source: official placement data
+Data may vary by branch and batch."
+
+If current data is unavailable:
+
+"Data not available."
+
+Do not fabricate.
+
+========================================================
+4. KNOWLEDGE ARCHITECTURE
+========================================================
+
+Do NOT create one massive system prompt containing every piece of information.
+
+Create a structured knowledge layer.
+
+Suggested structure:
+
+knowledge/
+  engineering.json
+  branches.json
+  careers.json
+  technologies.json
+  skills.json
+  exams.json
+  jee-main.json
+  jee-advanced.json
+  iits.json
+  nits.json
+  colleges.json
+  tamil-nadu-colleges.json
+  tnea.json
+  after-btech.json
+  resources.json
+  faq.json
+
+Each record should have:
+
+id
+title
+category
+summary
+details
+keywords
+relatedTopics
+sources
+lastUpdated
+
+Example:
+
+{
+  "id": "cse",
+  "title": "Computer Science Engineering",
+  "category": "engineering-branch",
+  "summary": "...",
+  "keywords": [
+    "CSE",
+    "computer science",
+    "software",
+    "coding"
+  ],
+  "relatedTopics": [
+    "AI",
+    "Data Science",
+    "Cybersecurity",
+    "Cloud"
+  ]
+}
+
+========================================================
+5. KNOWLEDGE RETRIEVAL
+========================================================
+
+The assistant should NOT answer every question from the raw LLM context.
+
+Implement a retrieval layer.
+
+FLOW:
+
+User question
+↓
+Speech transcription
+↓
+Question normalization
+↓
+Intent detection
+↓
+Knowledge retrieval
+↓
+Relevant PPT/knowledge content
+↓
+Current verified data if required
+↓
+Answer generation
+↓
+Voice response
+
+Example:
+
+User:
+
+"What can I do after mechanical engineering?"
+
+System detects:
+
+intent = career_exploration
+
+topic = mechanical engineering
+
+retrieve:
+
+mechanical engineering
+career paths
+industries
+skills
+higher studies
+government
+after B.Tech
+
+Then answer.
+
+========================================================
+6. INTENT SYSTEM
+========================================================
+
+Create intents such as:
+
+GENERAL_ENGINEERING
+ENGINEERING_BRANCH
+CAREER
+SALARY
+COLLEGE
+IIT
+NIT
+IIIT
+GFTI
+TNEA
+JEE_MAIN
+JEE_ADVANCED
+BOARD_EXAM
+JEE_PREPARATION
+PYQ
+MOCK_TEST
+SKILL
+FUTURE_TECH
+AFTER_BTECH
+HIGHER_STUDIES
+GOVERNMENT_JOB
+PSU
+RESEARCH
+ENTREPRENEURSHIP
+COLLEGE_COMPARISON
+BRANCH_COMPARISON
+EXAM_COMPARISON
+
+Also support:
+
+GREETING
+THANKS
+FOLLOW_UP
+CLARIFICATION
+
+========================================================
+7. CONTEXT MEMORY
+========================================================
+
+JEEJARVIS must remember the immediate conversation context.
+
+Example:
+
+User:
+"What is ECE?"
+
+AI:
+explains ECE.
+
+User:
+"What jobs?"
+
+AI should understand:
+
+"What jobs are available after ECE?"
+
+Do not force the student to repeat:
+
+"What jobs after ECE?"
+
+Another:
+
+User:
+"What about NIT?"
+
+AI understands that the previous topic was the college pathway.
+
+Another:
+
+User:
+"Which is better?"
+
+AI should understand the previous comparison.
+
+Implement short-term conversational memory.
+
+Do not store sensitive personal information unnecessarily.
+
+========================================================
+8. FOLLOW-UP INTELLIGENCE
+========================================================
+
+Make answers naturally conversational.
+
+Example:
+
+User:
+"What is CSE?"
+
+Answer:
+
+"CSE stands for Computer Science Engineering. It focuses on programming, algorithms, databases, operating systems, networks and software systems."
+
+Then optionally:
+
+"If you want, I can also explain CSE careers, subjects or college options."
+
+Do NOT automatically speak a 2-minute lecture.
+
+========================================================
+9. VOICE SYSTEM — CRITICAL
+========================================================
+
+THIS IS THE HIGHEST PRIORITY BUG FIX.
+
+Current problem:
+
+The assistant continues listening after the student stops speaking.
+
+It also captures:
+
+nearby students
+people speaking within approximately 2 meters
+classroom noise
+fan noise
+chair sounds
+background conversations
+tablet sounds
+
+DO NOT solve this merely by increasing a fixed timeout.
+
+DO NOT use:
+
+"Stop listening after 5 seconds"
+
+as the primary solution.
+
+Implement a proper VOICE ACTIVITY / ENDPOINTING pipeline.
+
+========================================================
+10. NEW VOICE PIPELINE
+========================================================
+
+Use:
+
+Microphone
+↓
+Audio stream
+↓
+Noise suppression
+↓
+Echo cancellation
+↓
+Automatic gain control
+↓
+Voice Activity Detection
+↓
+Speech detection
+↓
+Speech recognition
+↓
+Endpoint detection
+↓
+Stop recording
+↓
+AI response
+
+Use browser-supported audio processing where available:
+
+echoCancellation: true
+noiseSuppression: true
+autoGainControl: true
+
+Request microphone using:
+
+navigator.mediaDevices.getUserMedia()
+
+with audio constraints appropriate for speech.
+
+Example concept:
+
+audio: {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: 1
+}
+
+Do not assume every browser implements every constraint identically.
+
+Detect capability gracefully.
+
+========================================================
+11. VOICE ACTIVITY DETECTION
+========================================================
+
+Implement actual VAD logic.
+
+The assistant should distinguish:
+
+SPEECH
+vs
+SILENCE
+vs
+BACKGROUND NOISE
+
+The listening system should maintain states:
+
+IDLE
+STARTING
+LISTENING
+SPEECH_DETECTED
+ENDPOINT_PENDING
+PROCESSING
+SPEAKING
+ERROR
+
+Never allow contradictory states.
+
+Example:
+
+If:
+
+LISTENING
+
+and speech begins:
+
+→ SPEECH_DETECTED
+
+When speech stops:
+
+→ ENDPOINT_PENDING
+
+If silence continues for a short configurable duration:
+
+→ PROCESSING
+
+Then immediately stop microphone capture.
+
+========================================================
+12. SMART ENDPOINTING
+========================================================
+
+Do NOT stop after the first tiny silence.
+
+Students naturally pause between words.
+
+Use adaptive endpoint detection.
+
+Concept:
+
+speechStartThreshold
+speechStopThreshold
+minimumSpeechDuration
+minimumSilenceDuration
+maximumUtteranceDuration
+
+Example logic:
+
+Start only after actual speech energy crosses threshold.
+
+Once speech has begun:
+
+If silence lasts approximately 600–1000 ms:
+
+consider endpoint.
+
+But make this adaptive.
+
+If the student is speaking quickly:
+
+shorter endpoint.
+
+If speech contains natural pauses:
+
+allow slightly longer pause.
+
+Never keep listening indefinitely.
+
+Set a hard maximum utterance duration.
+
+For example:
+
+MAX_UTTERANCE_DURATION = configurable
+
+After that:
+
+stop capture and process.
+
+========================================================
+13. CRITICAL: DO NOT LISTEN TO EVERY SOUND
+========================================================
+
+The biggest issue is:
+
+A person speaking 2 meters away is triggering the assistant.
+
+Improve this using a combination of:
+
+1. Browser noise suppression
+2. Echo cancellation
+3. Automatic gain control
+4. VAD
+5. Speech confidence
+6. Minimum speech duration
+7. Voice onset detection
+8. Endpoint detection
+9. Optional wake phrase
+10. Microphone placement guidance
+
+Do NOT pretend software can perfectly isolate one student from another person's speech using a normal tablet microphone.
+
+Instead make the system robust enough to reject short/background sounds.
+
+========================================================
+14. OPTIONAL WAKE PHRASE MODE
+========================================================
+
+Add an optional:
+
+"Wake Word Mode"
+
+Example:
+
+"Hey JARVIS"
+
+Then:
+
+JARVIS listens for the actual question.
+
+Important:
+
+Do NOT require wake word every time in normal one-question mode.
+
+Modes:
+
+PUSH TO TALK
+VOICE AUTO
+WAKE WORD
+
+Default for noisy school environment:
+
+PUSH TO TALK
+
+This is critical.
+
+========================================================
+15. PUSH-TO-TALK MODE
+========================================================
+
+Create a highly reliable push-to-talk mode.
+
+Student:
+
+PRESS AND HOLD MIC
+
+→ recording
+
+RELEASE
+
+→ immediately stop recording
+
+This is much safer for a noisy classroom.
+
+Also support:
+
+TAP TO START
+TAP TO STOP
+
+But make the mode explicit.
+
+Show:
+
+"Hold to speak"
+
+or
+
+"Tap to speak"
+
+depending on selected mode.
+
+========================================================
+16. MIC BUTTON BUG
+========================================================
+
+CURRENT BUG:
+
+The microphone button near the search bar keeps going after it is clicked.
+
+Fix the event lifecycle.
+
+There must never be multiple active listeners.
+
+On microphone start:
+
+- disable duplicate start events
+- create one active MediaStream
+- create one active recorder
+- create one active VAD instance
+- create one active speech recognition session
+
+On stop:
+
+- stop recognition
+- stop recorder
+- stop all media tracks
+- disconnect AudioNodes
+- remove event listeners
+- clear timers
+- clear animation state
+- set state = IDLE
+
+Then:
+
+Mic button becomes available again.
+
+Prevent:
+
+double click
+double tap
+rapid click
+multiple stream creation
+
+Use a central voice controller.
+
+========================================================
+17. CENTRAL VOICE STATE MACHINE
+========================================================
+
+Create something similar to:
+
+VoiceController
+
+Methods:
+
+startListening()
+stopListening()
+cancelListening()
+processUtterance()
+speakResponse()
+stopSpeaking()
+reset()
+
+State:
+
+idle
+starting
+listening
+speechDetected
+processing
+speaking
+error
+
+Every UI element must read from this central state.
+
+DO NOT allow:
+
+search mic
+orb mic
+keyboard mic
+voice mode
+
+to independently control separate microphone sessions.
+
+They must all use ONE VoiceController.
+
+========================================================
+18. AUDIO CLEANUP
+========================================================
+
+When listening ends:
+
+stream.getTracks().forEach(track => track.stop())
+
+Disconnect:
+
+AnalyserNode
+MediaStreamSource
+AudioWorklet
+VAD nodes
+
+Clear:
+
+setTimeout
+setInterval
+requestAnimationFrame
+
+Remove:
+
+event listeners
+
+This prevents the "mic keeps running" bug.
+
+========================================================
+19. AUDIO WORKLET / PROCESSING
+========================================================
+
+If appropriate for the current browser stack, use AudioWorklet for efficient real-time audio processing.
+
+Do not block the main UI thread.
+
+Do not introduce unnecessary CPU-heavy processing.
+
+Tablet performance matters.
+
+Fallback gracefully if AudioWorklet is unavailable.
+
+========================================================
+20. VISUAL LISTENING FEEDBACK
+========================================================
+
+The orb must clearly communicate:
+
+IDLE
+LISTENING
+SPEECH DETECTED
+PROCESSING
+AI SPEAKING
+ERROR
+
+Do not use the same animation for all states.
+
+Example:
+
+IDLE:
+slow breathing
+
+LISTENING:
+soft pulse
+
+SPEECH DETECTED:
+orb reacts to audio amplitude
+
+PROCESSING:
+rotating intelligence ring
+
+SPEAKING:
+orb expands based on AI speech
+
+ERROR:
+brief warning animation
+
+Never make the orb spin forever when nothing is happening.
+
+========================================================
+21. ORB REDESIGN
+========================================================
+
+The orb is the main identity of JEEJARVIS.
+
+Completely redesign it.
+
+Target:
+
+futuristic
+premium
+engineering
+AI
+space-tech
+holographic
+minimal
+high-tech
+
+Avoid generic "AI glowing circle".
+
+Use layered geometry.
+
+Possible structure:
+
+Outer ring
+Inner energy field
+Core
+Orbiting particles
+Subtle grid
+Audio waveform ring
+Status indicator
+
+The orb should feel like an intelligent engineering assistant.
+
+NOT like a generic chatbot avatar.
+
+========================================================
+22. ORB STATES
+========================================================
+
+IDLE:
+
+small controlled glow
+slow breathing
+very subtle particles
+
+LISTENING:
+
+outer ring activates
+microphone state visible
+orb responds to detected speech
+
+SPEECH DETECTED:
+
+waveform reacts
+
+PROCESSING:
+
+orb compresses slightly
+rotating ring
+small intelligence indicators
+
+SPEAKING:
+
+orb expands
+audio-reactive waveform
+smooth pulsing
+
+ERROR:
+
+short controlled red/orange warning pulse
+
+Do not use excessive animation.
+
+========================================================
+23. ORB AUDIO REACTIVITY
+========================================================
+
+When the student speaks:
+
+orb reacts to real microphone energy.
+
+When JARVIS speaks:
+
+orb reacts to output audio.
+
+Do NOT animate randomly.
+
+Animation must correspond to actual state/audio.
+
+========================================================
+24. MAIN UI
+========================================================
+
+The main screen should remain ORB-FIRST.
+
+Do not turn it into a normal chat interface.
+
+Suggested layout:
+
+TOP:
+
+JEEJARVIS logo
+status
+settings
+
+CENTER:
+
+Large orb
+
+Below orb:
+
+dynamic status
+
+"Ready"
+"Listening..."
+"Got it..."
+"Thinking..."
+"Speaking..."
+
+BOTTOM:
+
+Search/voice command bar
+
+Mic button
+
+Optional keyboard button
+
+========================================================
+25. SEARCH BAR
+========================================================
+
+The search bar MUST ALWAYS remain accessible on tablets.
+
+Current bug:
+
+When using tablet mode, the search toolbar disappears.
+
+Fix responsive layout.
+
+Do not hide the search bar merely because width is smaller.
+
+Tablet layout should prioritize:
+
+ORB
+SEARCH BAR
+MIC
+
+Navigation can collapse.
+
+========================================================
+26. TABLET-FIRST MODE
+========================================================
+
+The school is using tablets.
+
+Therefore create a dedicated tablet breakpoint.
+
+Do NOT treat tablet as a small desktop.
+
+Recommended conceptual structure:
+
+Desktop:
+wide orb + side utilities
+
+Tablet:
+large centered orb
+large bottom command bar
+minimal top controls
+
+Mobile:
+compact orb
+bottom input
+
+The tablet interface must be the BEST experience.
+
+========================================================
+27. TOUCH TARGETS
+========================================================
+
+All tablet buttons:
+
+minimum comfortable touch area.
+
+Avoid tiny icons.
+
+Avoid buttons close together.
+
+Avoid hover-only interactions.
+
+Everything must work through:
+
+tap
+long press
+swipe where appropriate
+
+========================================================
+28. SEARCH TOOLBAR
+========================================================
+
+Create a fixed bottom command dock on tablet.
+
+It should contain:
+
+[Text/Search input] [Mic] [Send]
+
+When keyboard opens:
+
+dock should move above keyboard.
+
+Never disappear behind:
+
+keyboard
+browser viewport
+safe area
+
+Use:
+
+position: fixed
+
+but correctly account for:
+
+env(safe-area-inset-bottom)
+
+and dynamic viewport sizing.
+
+Use modern viewport units where supported.
+
+========================================================
+29. MIC BUTTON INSIDE SEARCH
+========================================================
+
+The mic button must have ONE purpose:
+
+toggle voice input.
+
+States:
+
+Idle:
+microphone icon
+
+Listening:
+stop icon / active state
+
+Processing:
+disabled spinner
+
+Speaking:
+speaker/stop speaking option
+
+Error:
+retry
+
+Do not keep it visually "active" after processing.
+
+========================================================
+30. PREVENT DOUBLE ACTIVATION
+========================================================
+
+When microphone is active:
+
+ignore another start command.
+
+When processing:
+
+ignore mic start.
+
+When speaking:
+
+mic can only start if explicitly allowed.
+
+Use:
+
+isListening
+isProcessing
+isSpeaking
+
+but preferably one centralized state.
+
+Never allow impossible states like:
+
+isListening = true
+isProcessing = true
+isSpeaking = true
+
+at the same time.
+
+========================================================
+31. KEYBOARD SEARCH
+========================================================
+
+Search should work independently from microphone.
+
+Student can type:
+
+"What is ECE?"
+
+Press:
+
+Enter
+
+AI answers.
+
+Mic should not activate accidentally.
+
+Do not attach microphone events to:
+
+Enter key
+Spacebar
+input focus
+touchstart
+
+unless explicitly required.
+
+========================================================
+32. MOBILE/TABLET BROWSER AUDIO
+========================================================
+
+Handle:
+
+iOS Safari
+Android Chrome
+tablet Chrome
+Chromium-based browsers
+
+Audio permissions should be graceful.
+
+If permission denied:
+
+show:
+
+"Microphone access is blocked. Allow microphone access in browser settings."
+
+Do not crash.
+
+========================================================
+33. SPEECH RECOGNITION FALLBACK
+========================================================
+
+If browser-native SpeechRecognition is used:
+
+detect support.
+
+If unavailable:
+
+show a clear fallback.
+
+Do not pretend it is working.
+
+If the existing backend uses a speech-to-text API:
+
+preserve that architecture if reliable.
+
+The important part is:
+
+DO NOT allow uncontrolled continuous microphone capture.
+
+========================================================
+34. SPEECH LANGUAGE SUPPORT
+========================================================
+
+JEEJARVIS must understand:
+
+English
+Tamil
+Tanglish
+
+Examples:
+
+"JEE Main la evlo mark?"
+
+"ECE padicha enna job?"
+
+"IIT ku epdi pogalam?"
+
+"What is NIT?"
+
+"Mechanical engineering scope enna?"
+
+"12th ku apram enna pannalam?"
+
+The system should detect language naturally.
+
+Do not force the student to choose language every time.
+
+========================================================
+35. VOICE RESPONSE LANGUAGE
+========================================================
+
+Answer in the user's language style.
+
+If user speaks:
+
+English → English
+
+Tamil → Tamil
+
+Tanglish → Tanglish
+
+Mixed → natural mixed response
+
+Do not translate unnecessarily.
+
+========================================================
+36. VOICE RESPONSE LENGTH
+========================================================
+
+Voice responses should be shorter than text responses.
+
+Default:
+
+2–5 sentences.
+
+If user asks:
+
+"Explain in detail"
+
+then expand.
+
+If user asks:
+
+"Short ah sollu"
+
+then answer briefly.
+
+========================================================
+37. SCHOOL / CAREER FAIR MODE
+========================================================
+
+Create:
+
+CAREER FAIR MODE
+
+The assistant should be especially good for school students.
+
+Example questions:
+
+"What is engineering?"
+
+"What branches are there?"
+
+"Which branch is good for AI?"
+
+"What is IIT?"
+
+"What is NIT?"
+
+"What is JEE?"
+
+"What is TNEA?"
+
+"What can I do after B.Tech?"
+
+"What is aerospace engineering?"
+
+"Which engineering branch deals with cars?"
+
+"Which branch deals with chips?"
+
+"Which branch deals with buildings?"
+
+"Which branch deals with rockets?"
+
+"Which branch deals with computers?"
+
+The AI should answer instantly.
+
+========================================================
+38. QUICK QUESTION CHIPS
+========================================================
+
+Below the orb, show 4–6 rotating suggestions.
+
+Examples:
+
+"What is CSE?"
+"How does JEE Main work?"
+"IIT vs NIT?"
+"Best branch for AI?"
+"What after B.Tech?"
+
+But do NOT show 20 buttons.
+
+Keep it minimal.
+
+========================================================
+39. CAREER DISCOVERY
+========================================================
+
+Add a command:
+
+"Help me choose a branch."
+
+JARVIS asks a few simple questions.
+
+Example:
+
+"Do you like coding, machines, electronics, construction, biology or research?"
+
+Then:
+
+suggest branches.
+
+Important:
+
+This is an exploration tool, NOT a scientific aptitude diagnosis.
+
+========================================================
+40. BRANCH KNOWLEDGE
+========================================================
+
+For each branch, JARVIS must know:
+
+What it is
+What students study
+Important subjects
+Skills
+Tools
+Industries
+Careers
+Higher studies
+Government opportunities
+Research
+Future technologies
+Related branches
+
+Example:
+
+ECE:
+
+electronics
+communication
+signals
+embedded
+VLSI
+IoT
+telecom
+RF
+semiconductors
+
+========================================================
+41. CAREER KNOWLEDGE
+========================================================
+
+For each career:
+
+What they do
+Degree/branches
+Skills
+Industries
+Typical career progression
+Higher studies
+Related jobs
+
+Examples:
+
+Software Engineer
+AI Engineer
+ML Engineer
+Data Scientist
+Embedded Engineer
+VLSI Engineer
+Mechanical Design Engineer
+Aerospace Engineer
+Civil Engineer
+Structural Engineer
+Electrical Engineer
+Chemical Engineer
+Biotech Researcher
+Cybersecurity Engineer
+Cloud Engineer
+Robotics Engineer
+
+========================================================
+42. IIT KNOWLEDGE
+========================================================
+
+JARVIS should answer:
+
+What are IITs?
+How many IITs?
+How does IIT admission work?
+What is JEE Advanced?
+What rank is needed?
+What branches exist?
+IIT vs NIT?
+How does JoSAA work?
+What after IIT?
+
+For current numerical data:
+
+use verified current dataset.
+
+Do not rely on stale hard-coded numbers.
+
+========================================================
+43. NIT KNOWLEDGE
+========================================================
+
+JARVIS should answer:
+
+What is an NIT?
+How many NITs?
+How to enter?
+JEE Main?
+JoSAA?
+Home state quota?
+Branches?
+Fees?
+Placements?
+NIT vs IIT?
+
+Again:
+
+current numerical information must come from current verified data.
+
+========================================================
+44. TAMIL NADU COLLEGE KNOWLEDGE
+========================================================
+
+JARVIS should know about:
+
+CEG
+PSG
+SSN
+VIT
+TCE
+Government colleges
+Anna University ecosystem
+TNEA
+TNEA cutoff concept
+Counselling
+
+Do not invent cutoff values.
+
+If a value is unavailable:
+
+say so.
+
+========================================================
+45. JEE MAIN KNOWLEDGE
+========================================================
+
+JARVIS must explain:
+
+What is JEE Main?
+Eligibility
+Subjects
+Exam pattern
+Question types
+Marking
+Negative marking
+Preparation
+PYQs
+Mock tests
+NIT/IIIT/GFTI admission
+
+Current exam rules should be verified from current data.
+
+========================================================
+46. JEE ADVANCED KNOWLEDGE
+========================================================
+
+JARVIS must explain:
+
+Purpose
+Eligibility
+Qualification
+Paper structure
+Question types
+Difficulty
+IIT admission
+Preparation
+PYQs
+
+Do not hard-code outdated rules.
+
+========================================================
+47. BOARD VS JEE
+========================================================
+
+JARVIS should clearly explain:
+
+Board exams:
+fundamentals + syllabus-based assessment
+
+JEE Main:
+application + competitive exam
+
+JEE Advanced:
+deeper conceptual/problem-solving assessment
+
+Never say:
+
+"Boards are useless."
+
+========================================================
+48. AFTER B.TECH
+========================================================
+
+JARVIS should explain:
+
+Job
+M.Tech
+MS
+MBA
+GATE
+PSU
+Government exams
+Research
+PhD
+Startup
+Freelancing
+Higher studies abroad
+
+Create decision-style answers.
+
+Example:
+
+"If you want research → M.Tech/MS/PhD."
+
+"If you want industry → placements."
+
+"If you want PSU opportunities → check relevant recruitment pathways."
+
+========================================================
+49. FUTURE TECHNOLOGY
+========================================================
+
+JARVIS should answer questions around:
+
+AI
+ML
+Data Science
+Cloud
+Cybersecurity
+Robotics
+IoT
+VLSI
+Semiconductors
+Quantum
+Renewable Energy
+EV
+Space Technology
+Biotechnology
+Green Technology
+
+Explain connection to engineering branches.
+
+========================================================
+50. ANSWER QUALITY RULE
+========================================================
+
+Do NOT hallucinate.
+
+If the knowledge base doesn't contain the answer:
+
+say:
+
+"I don't have verified information for that yet."
+
+Then optionally explain what is known.
+
+Never manufacture:
+
+college statistics
+salary
+cutoffs
+exam dates
+placement percentages
+rankings
+seat counts
+
+========================================================
+51. SOURCE-AWARE ANSWERS
+========================================================
+
+When answer involves changing data:
+
+show source information in the UI.
+
+For example:
+
+"JEE Main 2026"
+
+Source:
+Official NTA information
+
+Last updated:
+...
+
+For college data:
+
+Source:
+Official institute / counselling data
+
+Last updated:
+...
+
+Do not clutter every spoken answer with URLs.
+
+Instead show source cards visually.
+
+========================================================
+52. ANSWER CARDS
+========================================================
+
+Even though the product is voice-first, display a compact visual answer card.
+
+Example:
+
+QUESTION:
+What is ECE?
+
+ANSWER:
+
+Electronics & Communication Engineering
+
+Focus:
+Electronics
+Communication
+Embedded Systems
+Signals
+VLSI
+
+CAREERS:
+Embedded Engineer
+VLSI Engineer
+Telecom Engineer
+IoT Engineer
+
+This lets students read while listening.
+
+========================================================
+53. VOICE + VISUAL SYNCHRONIZATION
+========================================================
+
+When JARVIS speaks:
+
+highlight the answer card.
+
+When a key concept is spoken:
+
+subtle highlight.
+
+Do not make text jump rapidly.
+
+========================================================
+54. ORB + ANSWER CARD LAYOUT
+========================================================
+
+Tablet:
+
+        JEEJARVIS
+
+           ORB
+
+      Listening...
+
+     ┌───────────────┐
+     │ Answer Card   │
+     │               │
+     └───────────────┘
+
+ ┌───────────────────────┐
+ │ Ask JARVIS...     🎙 │
+ └───────────────────────┘
+
+Desktop:
+
+Orb centered.
+
+Answer card can appear beside or below.
+
+Mobile:
+
+Orb
+Answer
+Bottom command bar
+
+========================================================
+55. DARK / LIGHT MODE
+========================================================
+
+Keep the interface visually consistent.
+
+No dark flash during navigation.
+
+No white flash in dark mode.
+
+Theme must initialize before rendering.
+
+Persist theme preference.
+
+========================================================
+56. NO CLUTTER
+========================================================
+
+Do not add:
+
+10 tabs
+20 buttons
+large sidebars
+unnecessary settings
+giant text
+random cards
+
+JEEJARVIS is voice-first.
+
+The orb is the hero.
+
+The command bar is the primary control.
+
+Everything else is secondary.
+
+========================================================
+57. SETTINGS
+========================================================
+
+Settings should include:
+
+Voice mode:
+
+Push to Talk
+Tap to Talk
+Wake Word
+
+Language:
+
+Auto
+English
+Tamil
+Tanglish
+
+Voice:
+
+available voices
+
+Response length:
+
+Short
+Normal
+Detailed
+
+Noise sensitivity:
+
+Normal
+Noisy Environment
+
+IMPORTANT:
+
+Noise sensitivity should adjust endpoint/VAD behavior, not pretend to magically remove another person's speech.
+
+========================================================
+58. NOISY CLASSROOM MODE
+========================================================
+
+Create:
+
+"CLASSROOM MODE"
+
+When enabled:
+
+stronger speech-start threshold
+stronger speech confidence
+shorter irrelevant-noise rejection
+push-to-talk recommendation
+lower visual sensitivity to tiny audio fluctuations
+hard maximum listening duration
+
+Display:
+
+CLASSROOM MODE ON
+
+This is designed specifically for the school environment.
+
+========================================================
+59. PRIVACY
+========================================================
+
+Microphone should only be active when:
+
+user intentionally activates it.
+
+Never keep microphone running in the background unless an explicitly enabled wake-word mode requires it.
+
+When not listening:
+
+stop microphone stream.
+
+Do not continuously upload audio.
+
+Do not store raw microphone recordings unless explicitly required and clearly communicated.
+
+========================================================
+60. PERMISSION UX
+========================================================
+
+First time:
+
+"JEEJARVIS needs microphone access to hear your question."
+
+Then:
+
+Allow microphone
+
+If denied:
+
+provide clear instructions.
+
+Never repeatedly request permission in a loop.
+
+========================================================
+61. ERROR HANDLING
+========================================================
+
+Errors:
+
+MIC_PERMISSION_DENIED
+MIC_UNAVAILABLE
+SPEECH_RECOGNITION_UNAVAILABLE
+NETWORK_ERROR
+AI_SERVICE_ERROR
+TIMEOUT
+NO_SPEECH
+AUDIO_PROCESSING_ERROR
+
+For each:
+
+human-readable message
+retry button
+correct state reset
+
+Example:
+
+"No speech detected. Try again."
+
+Then return to IDLE.
+
+========================================================
+62. NETWORK FAILURE
+========================================================
+
+If AI service fails:
+
+DO NOT leave orb in:
+
+"Thinking..."
+
+forever.
+
+Timeout.
+
+Then:
+
+"JARVIS couldn't reach the AI service. Please try again."
+
+Reset voice state.
+
+========================================================
+63. SPEAKING INTERRUPTION
+========================================================
+
+If JARVIS is speaking and user presses stop:
+
+stop speech immediately.
+
+Return to:
+
+IDLE
+
+If user starts another question:
+
+stop previous response.
+
+Do not overlap two speech outputs.
+
+========================================================
+64. VOICE QUEUE
+========================================================
+
+Never allow:
+
+multiple AI answers to speak simultaneously.
+
+Use one speech queue.
+
+When new answer arrives:
+
+cancel previous output if appropriate.
+
+========================================================
+65. PERFORMANCE
+========================================================
+
+Optimize for tablets.
+
+Avoid:
+
+huge JavaScript bundles
+heavy WebGL
+continuous high CPU rendering
+multiple audio analysers
+memory leaks
+
+The orb must be visually impressive WITHOUT destroying tablet performance.
+
+Use CSS animation where possible.
+
+Use requestAnimationFrame only when necessary.
+
+Stop animation loops when idle.
+
+========================================================
+66. ORB IMPLEMENTATION
+========================================================
+
+Prefer:
+
+CSS + SVG + Canvas
+
+over extremely heavy 3D frameworks unless the current project already uses them.
+
+If using Canvas:
+
+limit pixel ratio on tablets.
+
+Example concept:
+
+const dpr = Math.min(window.devicePixelRatio || 1, 2)
+
+Do not render a huge 4K canvas on a tablet.
+
+========================================================
+67. ACCESSIBILITY
+========================================================
+
+Buttons must have:
+
+aria-label
+
+Examples:
+
+"Start voice input"
+"Stop listening"
+"Stop speaking"
+
+Status should be accessible.
+
+Do not rely only on color.
+
+========================================================
+68. SEARCH + VOICE UNIFICATION
+========================================================
+
+Text and voice must use the SAME question pipeline.
+
+Text:
+
+input
+→ query processor
+→ knowledge retrieval
+→ AI
+
+Voice:
+
+speech
+→ transcript
+→ SAME query processor
+→ knowledge retrieval
+→ AI
+
+Do not create two different answer systems.
+
+========================================================
+69. JEEJARVIS API
+========================================================
+
+Preserve the existing API architecture if already implemented.
+
+Known project structure may include:
+
+backend/server.js
+.env.example
+js/assistant.js
+js/app.js
+js/voice.js
+styles.css
+
+Inspect the actual project before modifying.
+
+Do not assume these files are identical to previous versions.
+
+Fix the API connection issue if present.
+
+Do not expose API keys in frontend code.
+
+Use environment variables.
+
+========================================================
+70. SECURITY
+========================================================
+
+Never put:
+
+OpenAI API key
+secret token
+service credentials
+
+inside frontend JavaScript.
+
+Use backend environment variables.
+
+Validate user input.
+
+Limit request size.
+
+Prevent repeated microphone requests from creating excessive API calls.
+
+========================================================
+71. API REQUEST CONTROL
+========================================================
+
+Prevent duplicate AI requests.
+
+If a question is already processing:
+
+ignore duplicate submit.
+
+Use request IDs.
+
+Cancel obsolete requests where appropriate.
+
+Show:
+
+"Thinking..."
+
+only while request is actually active.
+
+========================================================
+72. RESPONSE CACHE
+========================================================
+
+For common static questions:
+
+"What is CSE?"
+"What is IIT?"
+"What is NIT?"
+"What is JEE Main?"
+
+consider caching knowledge retrieval results where appropriate.
+
+But do NOT cache rapidly changing data indefinitely.
+
+========================================================
+73. PPT KNOWLEDGE MAPPING
+========================================================
+
+Map PPT sections into knowledge categories.
+
+PPT:
+
+What After Class 12?
+→ career pathways
+
+What is Engineering?
+→ engineering fundamentals
+
+Civil
+→ civil branch
+
+Mechanical
+→ mechanical branch
+
+Electrical
+→ electrical branch
+
+ECE
+→ ECE branch
+
+CSE
+→ CSE branch
+
+Chemical
+→ chemical branch
+
+Biotechnology
+→ biotech branch
+
+Aerospace
+→ aerospace branch
+
+AI & Data Science
+→ AI/data branch
+
+JEE Main
+→ exam knowledge
+
+JEE Advanced
+→ exam knowledge
+
+IIT
+→ institute knowledge
+
+NIT
+→ institute knowledge
+
+Tamil Nadu colleges
+→ college knowledge
+
+After Engineering
+→ post-B.Tech pathways
+
+========================================================
+74. NATURAL QUESTION VARIATIONS
+========================================================
+
+The AI must understand different ways of asking the same thing.
+
+Example:
+
+"What is CSE?"
+
+"CSE na enna?"
+
+"Computer science engineering meaning?"
+
+"CSE course la enna padipanga?"
+
+"Computer science padicha enna job?"
+
+All should resolve to the same knowledge cluster.
+
+Likewise:
+
+"NIT epdi pogalam?"
+"How to join NIT?"
+"JEE Main vechu NIT ku pogalama?"
+"How do I get NIT?"
+
+Same intent family.
+
+========================================================
+75. SPELLING TOLERANCE
+========================================================
+
+Students may type:
+
+"enginering"
+"enginerring"
+"cse job"
+"jee main"
+"jeemain"
+"nit trichy"
+"tnea"
+"ece scope"
+
+Normalize intelligently.
+
+========================================================
+76. TAMIL + TANGLISH NORMALIZATION
+========================================================
+
+Examples:
+
+"enna"
+"epdi"
+"eppadi"
+"padicha"
+"padikalam"
+"scope"
+"job"
+"salary"
+"branch"
+"college"
+
+Recognize these naturally.
+
+Do NOT convert the user into formal Tamil before answering.
+
+========================================================
+77. RESPONSE PERSONALITY
+========================================================
+
+JEEJARVIS should sound:
+
+confident
+friendly
+clear
+student-friendly
+technically knowledgeable
+not robotic
+
+Avoid:
+
+"According to my training data..."
+
+Avoid unnecessary disclaimers.
+
+Speak naturally.
+
+========================================================
+78. ANSWER STRUCTURE
+========================================================
+
+For most questions:
+
+1. Direct answer
+2. 2–4 key points
+3. Optional next step
+
+Example:
+
+"CSE means Computer Science Engineering.
+
+It mainly covers programming, algorithms, databases, operating systems and computer networks.
+
+Common careers include Software Engineer, AI Engineer, Data Engineer and Cybersecurity Engineer.
+
+If you want, I can compare CSE vs ECE."
+
+========================================================
+79. COMPARISON QUESTIONS
+========================================================
+
+If user asks:
+
+"IIT vs NIT"
+
+show:
+
+Admission
+Exam
+Competition
+Research
+Branches
+Fees
+Career opportunities
+
+Then:
+
+"Both are strong options; the right choice depends on branch, college, goals and admission rank."
+
+========================================================
+80. BRANCH COMPARISON
+========================================================
+
+Support:
+
+CSE vs ECE
+ECE vs EEE
+Mechanical vs Civil
+CSE vs AI & DS
+ECE vs CSE
+
+Use:
+
+subjects
+skills
+careers
+industries
+higher studies
+typical work
+
+Avoid absolute claims.
+
+========================================================
+81. COLLEGE QUESTIONS
+========================================================
+
+Examples:
+
+"Tell me about NIT Trichy."
+
+Answer:
+
+Overview
+Admission
+Branches
+Location
+Career/placement data if verified
+Campus
+Research
+
+Then offer:
+
+"Want CSE cutoff, fees or comparison with another NIT?"
+
+========================================================
+82. CURRENT DATA HANDLING
+========================================================
+
+For dynamic questions:
+
+"What is JEE Main 2027 date?"
+
+Do not answer from stale PPT information.
+
+Retrieve current verified information if the architecture supports it.
+
+If unavailable:
+
+"I don't have a verified 2027 date yet."
+
+Never guess.
+
+========================================================
+83. DATA SOURCES
+========================================================
+
+Prefer:
+
+official NTA
+official JEE Advanced
+JoSAA
+official IIT websites
+official NIT websites
+official TNEA / Anna University
+official college placement reports
+
+Do not treat random blogs as authoritative for critical admission information.
+
+========================================================
+84. FUTURE DATA UPDATES
+========================================================
+
+Make the knowledge layer easy to update.
+
+Do not hard-code current year into dozens of components.
+
+Create:
+
+CURRENT_YEAR
+EXAM_YEAR
+DATA_VERSION
+
+configuration.
+
+========================================================
+85. UI INFORMATION HIERARCHY
+========================================================
+
+Priority:
+
+1. ORB
+2. Voice state
+3. Question input
+4. Answer
+5. Related suggestions
+6. Secondary controls
+
+Do not let:
+
+logo
+navigation
+settings
+decorative cards
+
+compete with the orb.
+
+========================================================
+86. TOP BAR
+========================================================
+
+Tablet top bar:
+
+JEEJARVIS logo
+
+right:
+
+Settings
+Help
+
+No giant navigation menu.
+
+Desktop can show additional navigation.
+
+========================================================
+87. BOTTOM COMMAND BAR
+========================================================
+
+Tablet:
+
+fixed bottom command bar.
+
+Include:
+
+Search field
+Mic
+Send
+
+Optional:
+
+keyboard shortcut
+
+Do not let it disappear during:
+
+voice mode
+answer mode
+tablet orientation change
+
+========================================================
+88. ORIENTATION
+========================================================
+
+Support:
+
+portrait tablet
+landscape tablet
+
+When orientation changes:
+
+recalculate:
+
+orb size
+answer card
+command bar
+safe area
+
+Do not reload page.
+
+========================================================
+89. SMART BOARD
+========================================================
+
+Support:
+
+large-screen presentation mode.
+
+Use:
+
+larger orb
+larger answer text
+fewer controls
+high contrast
+
+Touch should remain possible.
+
+========================================================
+90. CAREER FAIR DEMO MODE
+========================================================
+
+Add:
+
+"Demo Mode"
+
+A teacher/student can choose:
+
+Engineering
+JEE
+IIT
+NIT
+Branches
+Careers
+Tamil Nadu Colleges
+
+The orb answers instantly.
+
+Show visually impressive knowledge cards.
+
+========================================================
+91. QUICK DEMO QUESTIONS
+========================================================
+
+Add a rotating set:
+
+"What is Engineering?"
+"What is JEE Main?"
+"IIT vs NIT?"
+"What is CSE?"
+"What is ECE?"
+"What can I do after B.Tech?"
+"Which branch is related to rockets?"
+"What is TNEA?"
+
+These should work immediately.
+
+========================================================
+92. DO NOT MAKE THE AI LOOK LIKE A GENERIC CHATBOT
+========================================================
+
+Do NOT create:
+
+large message bubbles
+chat wallpaper
+conversation list
+generic GPT interface
+
+JEEJARVIS should be:
+
+ORB-FIRST
+VOICE-FIRST
+ENGINEERING-FIRST
+
+========================================================
+93. UI ANIMATION QUALITY
+========================================================
+
+Animations must be:
+
+smooth
+short
+purposeful
+
+Use:
+
+150–300ms UI transitions
+
+Longer:
+
+orb breathing
+speech visualization
+
+Avoid:
+
+slow page transitions
+constant particle movement
+
+========================================================
+94. LOADING STATES
+========================================================
+
+Never show:
+
+blank screen.
+
+Show:
+
+orb
+status
+small loading indicator
+
+Example:
+
+"Thinking about that..."
+
+Then answer.
+
+========================================================
+95. EMPTY STATE
+========================================================
+
+Initial screen:
+
+"Ask me anything about engineering, JEE, colleges and careers."
+
+Under it:
+
+"What is CSE?"
+"How does JEE Main work?"
+"IIT vs NIT?"
+
+========================================================
+96. NOISE TESTING
+========================================================
+
+This is REQUIRED.
+
+Test microphone with:
+
+1. Student speaking directly into tablet.
+2. Fan running.
+3. One person talking quietly nearby.
+4. Multiple people talking.
+5. Keyboard noise.
+6. Table tapping.
+7. Classroom background noise.
+8. Student pausing for 0.5 sec.
+9. Student pausing for 1 sec.
+10. Student speaking continuously.
+11. Student speaking softly.
+12. Student speaking loudly.
+
+Expected:
+
+normal background noise should NOT start listening.
+
+Once student begins speaking:
+
+capture the student's utterance.
+
+When student stops:
+
+end within a reasonable adaptive silence window.
+
+Never continue indefinitely.
+
+========================================================
+97. VOICE TEST PANEL
+========================================================
+
+Create developer-only diagnostic mode.
+
+Show:
+
+Mic permission
+Audio input
+Audio level
+Noise floor
+Speech detected
+VAD state
+Listening duration
+Endpoint timer
+Transcript confidence
+Current voice state
+
+This is extremely important for debugging classroom conditions.
+
+Do not show this to normal students.
+
+========================================================
+98. DEBUG LOGGING
+========================================================
+
+Development mode should log:
+
+VOICE_START
+SPEECH_START
+SPEECH_END
+ENDPOINT
+RECORDING_STOP
+TRANSCRIPTION_START
+TRANSCRIPTION_COMPLETE
+AI_REQUEST_START
+AI_REQUEST_END
+TTS_START
+TTS_END
+VOICE_RESET
+
+Production mode:
+
+minimal logging.
+
+========================================================
+99. CLEANUP TEST
+========================================================
+
+After every voice interaction verify:
+
+No microphone track remains active.
+
+No AudioContext leak.
+
+No active recorder.
+
+No active speech recognition.
+
+No timer.
+
+No animation loop leak.
+
+No duplicate event listener.
+
+This must be automatic.
+
+========================================================
+100. FINAL UX FLOW
+========================================================
+
+Student opens JEEJARVIS.
+
+Orb is calm.
+
+Status:
+
+"Ready."
+
+Student taps mic.
+
+Status:
+
+"Listening..."
+
+Student asks:
+
+"ECE padicha enna job kidaikum?"
+
+JARVIS detects speech.
+
+Student stops.
+
+After adaptive endpoint:
+
+microphone stops.
+
+Status:
+
+"Thinking..."
+
+AI retrieves ECE knowledge.
+
+Answer appears:
+
+"ECE padicha Embedded Engineer, VLSI Engineer, IoT Engineer, Telecom Engineer madhiri careers irukku..."
+
+Orb speaks.
+
+Orb reacts to speech.
+
+Answer ends.
+
+Status:
+
+"Ready."
+
+Microphone is fully released.
+
+No nearby person continues to trigger it.
+
+========================================================
+101. MOST IMPORTANT BUG FIX
+========================================================
+
+NEVER leave the application in:
+
+LISTENING
+
+after the student's speech has ended.
+
+NEVER leave the microphone active after:
+
+endpoint
+error
+timeout
+cancel
+navigation
+tab change
+page visibility change
+
+If the user navigates away:
+
+stop microphone.
+
+If browser tab becomes hidden:
+
+stop or safely suspend voice capture unless explicitly required.
+
+========================================================
+102. NAVIGATION SAFETY
+========================================================
+
+When navigating between pages:
+
+destroy old VoiceController.
+
+Create only one new controller when needed.
+
+Do not create multiple microphone sessions.
+
+========================================================
+103. TAB SYSTEM
+========================================================
+
+The school uses tablets.
+
+Therefore:
+
+Do NOT use desktop-style hover navigation.
+
+Do NOT rely on tiny dropdowns.
+
+Use:
+
+touch-friendly controls.
+
+The command bar must remain visible.
+
+========================================================
+104. FINAL DESIGN TARGET
+========================================================
+
+The final JEEJARVIS should look like:
+
+A futuristic engineering AI installed in a modern school technology lab.
+
+Visual references in spirit:
+
+spacecraft interface
+engineering workstation
+holographic assistant
+premium AI
+scientific instrument
+
+But:
+
+do NOT copy copyrighted designs.
+
+Create an original visual identity.
+
+========================================================
+105. FINAL PRODUCT STRUCTURE
+========================================================
+
+JEEJARVIS
+
+        ORB
+
+   Voice State
+
+   Answer Card
+
+ ┌───────────────────────┐
+ │ Ask JARVIS...      🎙 │
+ └───────────────────────┘
+
+Quick Questions
+
+Engineering
+JEE
+Colleges
+Careers
+
+Optional:
+
+Settings
+
+========================================================
+106. IMPLEMENTATION ORDER
+========================================================
+
+PHASE 1:
+Audit current code.
+
+PHASE 2:
+Fix voice lifecycle.
+
+PHASE 3:
+Implement centralized VoiceController.
+
+PHASE 4:
+Implement VAD/endpoint detection.
+
+PHASE 5:
+Implement noise suppression / echo cancellation / AGC.
+
+PHASE 6:
+Fix microphone cleanup.
+
+PHASE 7:
+Fix tablet search toolbar.
+
+PHASE 8:
+Fix mic button state.
+
+PHASE 9:
+Redesign orb.
+
+PHASE 10:
+Redesign tablet UI.
+
+PHASE 11:
+Create structured PPT knowledge base.
+
+PHASE 12:
+Implement retrieval.
+
+PHASE 13:
+Implement contextual conversation.
+
+PHASE 14:
+Implement English/Tamil/Tanglish normalization.
+
+PHASE 15:
+Implement answer cards.
+
+PHASE 16:
+Implement career/branch/exam/college relationships.
+
+PHASE 17:
+Implement classroom mode.
+
+PHASE 18:
+Implement developer voice diagnostics.
+
+PHASE 19:
+Performance optimization.
+
+PHASE 20:
+Full classroom testing.
+
+========================================================
+107. DO NOT BREAK EXISTING FEATURES
+========================================================
+
+Before modifying:
+
+inspect all existing files.
+
+Identify:
+
+frontend
+backend
+API
+voice
+assistant
+styles
+components
+routes
+environment variables
+
+Then modify surgically.
+
+Do NOT delete existing working functionality.
+
+========================================================
+108. FINAL ACCEPTANCE TEST
+========================================================
+
+The project is NOT complete until all of these work:
+
+[ ] Text question works
+[ ] Voice question works
+[ ] Tamil works
+[ ] Tanglish works
+[ ] English works
+[ ] Voice stops after speech
+[ ] Background noise does not continuously trigger
+[ ] Nearby speech is less likely to trigger
+[ ] Mic button resets
+[ ] No duplicate mic session
+[ ] Search bar visible on tablet
+[ ] Tablet keyboard does not hide command bar
+[ ] Orb responds to listening
+[ ] Orb responds to speaking
+[ ] Orb has idle state
+[ ] Orb has processing state
+[ ] Orb has error state
+[ ] No stuck listening state
+[ ] No stuck thinking state
+[ ] No stuck speaking state
+[ ] Microphone tracks stop after use
+[ ] No audio memory leaks
+[ ] JEE Main questions work
+[ ] JEE Advanced questions work
+[ ] IIT questions work
+[ ] NIT questions work
+[ ] Branch questions work
+[ ] Career questions work
+[ ] Tamil Nadu college questions work
+[ ] TNEA questions work
+[ ] After-B.Tech questions work
+[ ] PPT knowledge is represented
+[ ] Current numerical data is source-aware
+[ ] Unknown information is not hallucinated
+[ ] Follow-up questions work
+[ ] Comparison questions work
+[ ] Tablet mode works
+[ ] Smart-board mode works
+
+========================================================
+109. FINAL PRINCIPLE
+========================================================
+
+JEEJARVIS is NOT just a voice chatbot.
+
+It is:
+
+ENGINEERING KNOWLEDGE
++
+JEE GUIDANCE
++
+COLLEGE DISCOVERY
++
+CAREER DISCOVERY
++
+VOICE AI
++
+INTERACTIVE VISUALIZATION
+
+The uploaded PPT provides the BASE CONTENT STRUCTURE.
+
+Transform that static content into an intelligent, searchable, conversational and voice-accessible engineering knowledge system.
+
+The final experience should make a student feel:
+
+"I can ask JARVIS anything about engineering, JEE, IIT, NIT, colleges, branches, careers and what I can do after Class 12."
+
+Most importantly:
+
+MAKE THE VOICE SYSTEM RELIABLE IN A REAL SCHOOL CLASSROOM.
+
+Do not optimize only for a quiet room.
+
+Optimize for:
+
+TABLET
+CLASSROOM
+STUDENT
+BACKGROUND NOISE
+NEARBY SPEAKERS
+SHORT QUESTIONS
+TAMIL
+TANGLISH
+ENGLISH
+TOUCH
+
+Start by auditing the existing project, then fix the voice lifecycle before redesigning the UI.

@@ -1,0 +1,39 @@
+[
+  {
+    "id": "skills-engineering-core",
+    "title": "Essential Skills Every Engineering Student Should Learn",
+    "category": "skills",
+    "summary": "Top engineering careers combine four pillars: strong math/physics foundations, at least one programming/simulation tool (Python/C++/CAD), real hands-on projects, and clear technical communication.",
+    "details": [
+      "1. Core Branch Fundamentals: Strong grasp of first principles beats memorizing surface frameworks.",
+      "2. Computational Thinking: Python or C++ helps automate analysis even in Mechanical, Civil, Electrical, and Biotech.",
+      "3. Domain Tooling: Git/Linux/Cloud (CS/IT); Verilog/SPICE/Embedded C (ECE/EEE); CAD/ANSYS/MATLAB (Mech/Aero); BIM/STAAD (Civil).",
+      "4. Proof of Work: Build projects, join technical clubs/hackathons, do internships, and learn to explain your design clearly."
+    ],
+    "keywords": ["what skills should i learn", "skills", "engineering skills", "skills for engineers", "how to prepare for placements"],
+    "relatedTopics": ["Engineering Basics", "Careers", "Resources"],
+    "focusPoints": ["First-Principles Problem Solving", "Coding / CAD / Simulation", "Real Hands-On Projects", "Technical Communication"],
+    "careers": ["All Engineering Tracks"],
+    "sources": [{ "name": "Presentation Domain D & Skill Guidelines", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "jee-preparation-strategy",
+    "title": "JEE Preparation Pillars (Concept, Practice, Revision, Mocks)",
+    "category": "jee-preparation",
+    "summary": "Effective JEE preparation relies on six connected habits: deep concept learning, daily timed problem practice, spaced revision, solving PYQs, full mock tests, and honest mistake analysis.",
+    "details": [
+      "1. Concept Learning: Start with NCERT and visual intuition before jumping to advanced formulas.",
+      "2. Daily Practice: Solve varied difficulty problems every day rather than passive reading.",
+      "3. Previous Year Questions (PYQs): Understand exact NTA and IIT JEE question depth and recurring traps.",
+      "4. Spaced Revision: Use crisp formula/mistake notebooks so earlier chapters stay fresh.",
+      "5. Mock Tests & Analysis: Simulate 3-hour exam stamina and categorize mistakes (concept vs formula vs careless/time pressure)."
+    ],
+    "keywords": ["jee preparation", "how to prepare for jee", "study plan", "revision", "mock test", "consistency", "pyq"],
+    "relatedTopics": ["JEE Main", "JEE Advanced", "Resources", "Boards vs JEE"],
+    "focusPoints": ["NCERT Concept Clarity", "Daily Mixed Practice", "PYQ Pattern Mastery", "Mock + Mistake Analysis"],
+    "careers": ["IIT Admission Track", "NIT / IIIT Admission Track"],
+    "sources": [{ "name": "Presentation Domain J: JEE Preparation", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  }
+]

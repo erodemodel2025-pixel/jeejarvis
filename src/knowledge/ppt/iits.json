@@ -1,0 +1,21 @@
+[
+  {
+    "id": "iit-overview",
+    "title": "Indian Institutes of Technology (IITs)",
+    "category": "iit",
+    "summary": "IITs are India's 23 premier autonomous engineering and research institutes established as Institutes of National Importance, admitting students through JEE Advanced and JoSAA counselling.",
+    "details": [
+      "How Many IITs: 23 campuses across India including older established IITs (Madras, Bombay, Delhi, Kanpur, Kharagpur, Roorkee, Guwahati) and newer campuses (Hyderabad, Indore, Gandhinagar, Tirupati, Palakkad, etc.).",
+      "Admission Pathway: Clear JEE Main (top ~2.5L rankers) → Qualify JEE Advanced → JoSAA centralized choice filling.",
+      "Why IITs Stand Out: Deep undergraduate research, flexible interdisciplinary minors, strong startup/alumni ecosystems, and global academic recognition.",
+      "Note: Seat counts, closing ranks (OR-CR), and placement statistics vary each year—check official JoSAA and respective IIT placement reports."
+    ],
+    "keywords": ["iit", "what is iit", "how many iits", "how to get into iit", "iit ku epdi pogalam", "jee advanced", "iit madras", "iit bombay", "iit vs nit"],
+    "relatedTopics": ["JEE Advanced", "NITs", "JoSAA Counselling", "After B.Tech"],
+    "focusPoints": ["23 National Campuses", "Admission via JEE Advanced", "JoSAA Rank Allocation", "Strong Research & Startup Ecosystem"],
+    "careers": ["Global R&D & Core Tech", "Top Product & AI Roles", "Higher Studies (MS/PhD)", "Tech Entrepreneurship"],
+    "sources": [{ "name": "IIT Council & JoSAA Official Guidelines", "url": "https://josaa.nic.in", "type": "official" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Closing ranks, fees, and placement stats vary yearly by branch and category; consult official JoSAA OR-CR portals."
+  }
+]

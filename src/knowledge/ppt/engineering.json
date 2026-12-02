@@ -1,0 +1,57 @@
+[
+  {
+    "id": "after-12th-overview",
+    "title": "What After Class 12?",
+    "category": "after-class-12",
+    "summary": "After Class 12, students can pursue Engineering (B.E./B.Tech), Medicine (MBBS/BDS/Allied Health), Law (5-year Integrated LLB), Commerce & Finance (B.Com, CA), Arts & Design (B.Des, Architecture), or Government & Defence careers (NDA, Civil Services foundation).",
+    "details": [
+      "Engineering & Technology (PCM): 4-year B.E./B.Tech via JEE Main, JEE Advanced, TNEA, or state/university entrances.",
+      "Medicine & Allied Sciences (PCB): MBBS, BDS, B.Pharm, Biotechnology, and Nursing via NEET.",
+      "Law & Policy: 5-year BA LLB / B.Tech LLB via CLAT and AILET.",
+      "Design, Architecture & Arts: B.Arch (NATA / JEE Paper 2), B.Des (UCEED / NID), Economics, and Liberal Arts.",
+      "Commerce & Management: B.Com, Chartered Accountancy (CA), BBA, and Integrated IIM IPM.",
+      "Government & Defence: NDA (National Defence Academy) after Class 12, plus graduation-entry Civil Services and PSUs later."
+    ],
+    "keywords": ["after 12th", "what after 12th", "12th ku apram", "after class 12", "career options after 12th", "streams after 12th"],
+    "relatedTopics": ["What is Engineering?", "JEE Main", "TNEA", "Engineering Branches"],
+    "focusPoints": ["Engineering (B.E./B.Tech)", "Medicine (MBBS/Biotech)", "Law & Design (CLAT/UCEED)", "Defence & Commerce (NDA/CA)"],
+    "careers": ["Software & Core Engineer", "Physician / Biotech Researcher", "Corporate Lawyer / Designer", "Defence Officer"],
+    "sources": [{ "name": "After Class 12 IITs, NITs & Engineering Curriculum", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "what-is-engineering",
+    "title": "What is Engineering?",
+    "category": "engineering-basics",
+    "summary": "Engineering is the practical application of Science, Mathematics, creativity, and structured problem-solving to design, build, test, and improve machines, software, electronics, infrastructure, and everyday technologies.",
+    "details": [
+      "Scientists discover how nature works; engineers apply scientific laws and math to solve real human problems safely and economically.",
+      "Core pillars: Physics & Science fundamentals, Mathematical modeling, Creativity & design thinking, and Iterative prototyping.",
+      "Real-world applications span smartphones, electric vehicles, medical scanners, rockets, bridges, clean water grids, and AI systems."
+    ],
+    "keywords": ["what is engineering", "why engineering", "engineering basics", "engineering meaning", "enginering", "enginerring", "engineering applications"],
+    "relatedTopics": ["Engineering Branches", "After B.Tech", "Future Technologies"],
+    "focusPoints": ["Science + Mathematics", "Applied Problem Solving", "Design & Prototyping", "Real-World Systems"],
+    "careers": ["Design Engineer", "Systems Architect", "R&D Engineer", "Technology Founder"],
+    "sources": [{ "name": "After Class 12 IITs, NITs & Engineering Curriculum", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "board-vs-jee",
+    "title": "TN / Class 12 Board vs JEE Main vs JEE Advanced",
+    "category": "engineering-basics",
+    "summary": "Board exams build conceptual clarity and textbook fundamentals needed for TNEA and eligibility; JEE Main tests speed and application for NITs/IIITs/GFTIs; JEE Advanced tests deep multi-concept problem solving for IITs.",
+    "details": [
+      "TN / Class 12 Boards: Focus on NCERT/Samacheer derivations, definitions, and steady fundamentals. Essential for TNEA admissions and 75% eligibility criteria.",
+      "JEE Main: Objective MCQs + Numerical questions testing speed, formula mastery, and syllabus breadth across Physics, Chemistry, and Maths.",
+      "JEE Advanced: Multi-concept analytical puzzles (single/multiple correct, integer, matrix match) selecting candidates for IITs.",
+      "Boards and JEE complement each other—strong board fundamentals make JEE application much faster."
+    ],
+    "keywords": ["board vs jee", "tn board vs jee", "12th board vs jee", "board exams useless", "tnea vs jee"],
+    "relatedTopics": ["JEE Main", "JEE Advanced", "TNEA"],
+    "focusPoints": ["Boards: Syllabus & TNEA Base", "JEE Main: Speed & Application", "JEE Advanced: Multi-Concept Depth"],
+    "careers": ["State Counselling (TNEA)", "NIT / IIIT Pathway", "IIT Pathway"],
+    "sources": [{ "name": "NTA JEE & DoTE Tamil Nadu Frameworks", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  }
+]

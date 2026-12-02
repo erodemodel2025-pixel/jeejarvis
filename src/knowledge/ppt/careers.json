@@ -1,0 +1,107 @@
+[
+  {
+    "id": "career-software-engineer",
+    "title": "Software Development Engineer (SDE)",
+    "category": "career",
+    "summary": "Software Engineers design, build, test, and scale applications, backend APIs, distributed cloud services, and developer tools used across nearly every modern industry.",
+    "details": [
+      "Common Branches: CSE, IT, AI & DS, ECE (and skilled coders from any branch).",
+      "Key Skills: Data Structures & Algorithms, System Design, Web/Cloud development, Databases, Version Control.",
+      "Growth Path: Junior SDE → SDE-II → Senior/Staff Engineer → Principal Architect or Engineering Manager."
+    ],
+    "keywords": ["software engineer", "sde", "developer", "coding job", "it career"],
+    "relatedTopics": ["CSE", "Skills to Learn", "Salary Growth"],
+    "focusPoints": ["DSA & System Design", "Backend & Frontend Stack", "Cloud & DevOps", "Open Source & Internships"],
+    "careers": ["Full-Stack Developer", "Backend Systems Engineer", "Staff / Principal Architect"],
+    "sources": [{ "name": "Presentation Domain D: Careers", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "career-ai-ml-engineer",
+    "title": "AI / ML Engineer & Data Scientist",
+    "category": "career",
+    "summary": "AI & ML Engineers train, evaluate, and deploy machine learning models, computer vision pipelines, and intelligent language applications; Data Scientists extract predictive insights from complex datasets.",
+    "details": [
+      "Recommended Branches: CSE, AI & Data Science, Mathematics & Computing, ECE.",
+      "Key Skills: Python, Linear Algebra, Probability, PyTorch/TensorFlow, SQL, model evaluation, MLOps.",
+      "Higher Studies Advantage: MS or M.Tech in AI/ML strengthens research-scientist opportunities."
+    ],
+    "keywords": ["ai engineer", "ml engineer", "data scientist", "ai jobs", "machine learning career"],
+    "relatedTopics": ["AI & Data Science", "CSE", "Future Technologies"],
+    "focusPoints": ["Math: Linear Algebra & Stats", "Deep Learning (PyTorch)", "Data Engineering & SQL", "Model Deployment (MLOps)"],
+    "careers": ["AI Engineer", "Machine Learning Engineer", "Data Scientist", "AI Research Scientist"],
+    "sources": [{ "name": "Presentation Domain D: Careers", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "career-vlsi-embedded",
+    "title": "VLSI & Embedded Systems Engineer",
+    "category": "career",
+    "summary": "VLSI Engineers design silicon microchips, processors, and SoCs using RTL/Verilog; Embedded Engineers write low-level firmware interfacing hardware sensors, microcontrollers, and RTOS.",
+    "details": [
+      "Recommended Branches: ECE, EEE, VLSI specialization.",
+      "Key Skills: Digital Logic, CMOS, Verilog/SystemVerilog, C/C++, ARM/RISC-V microcontrollers, Timing & FPGA verification.",
+      "Major Industries: Semiconductors, smartphone SoCs, Automotive ECUs, Aerospace avionics."
+    ],
+    "keywords": ["vlsi engineer", "embedded engineer", "chip engineer", "ece jobs", "careers in ece", "semiconductor career"],
+    "relatedTopics": ["ECE", "VLSI & Semiconductors", "EEE"],
+    "focusPoints": ["Digital Logic & Verilog", "Embedded C & Microcontrollers", "FPGA & Chip Verification", "Hardware-Software Co-Design"],
+    "careers": ["RTL / Physical Design Engineer", "Verification Engineer", "Embedded Firmware Engineer", "SoC Architect"],
+    "sources": [{ "name": "Presentation Domain D & IEEE Electron Devices", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "career-mechanical-aero-auto",
+    "title": "Mechanical, Automotive & Aerospace Careers",
+    "category": "career",
+    "summary": "Mechanical and Aerospace graduates design physical products, EV powertrains, robotics hardware, thermal plants, jet engines, and satellites across manufacturing, defence, space, and mobility sectors.",
+    "details": [
+      "Key Roles: Mechanical Design Engineer, CAE/FEA Simulation Engineer, Aerospace Propulsion Engineer, EV Battery/Thermal Engineer, Manufacturing Automation Lead.",
+      "Key Tools: SolidWorks, CATIA, ANSYS CFD/FEA, MATLAB/Simulink, Python automation.",
+      "Public & Higher Study Routes: GATE opens M.Tech at IITs/IISc plus PSU roles (ISRO, DRDO, BHEL, NTPC, ONGC)."
+    ],
+    "keywords": ["after mechanical engineering", "mechanical careers", "aerospace careers", "mechanical jobs", "ev careers"],
+    "relatedTopics": ["Mechanical Engineering", "Aerospace Engineering", "GATE & PSUs"],
+    "focusPoints": ["3D CAD & FEA/CFD Simulation", "EV Thermal & Powertrains", "ISRO / DRDO / PSU Pathways", "Robotics & Manufacturing"],
+    "careers": ["Mechanical Design Engineer", "Aerospace Systems Engineer", "EV Thermal Engineer", "Robotics Hardware Lead"],
+    "sources": [{ "name": "Presentation Domain D: Careers", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "career-civil-electrical-chem-biotech",
+    "title": "Core Engineering Careers (Civil, Electrical, Chemical & Biotech)",
+    "category": "career",
+    "summary": "Core non-CS branches lead to essential physical-world engineering careers in structural infrastructure, smart power grids, green energy, chemical/battery plants, pharmaceuticals, and biotechnology research.",
+    "details": [
+      "Civil: Structural Engineer, Urban Metro/Highway Planner, BIM Specialist, PWD/IES Civil Services.",
+      "Electrical: Power Grid Engineer, EV Motor Controls Engineer, Substation & Renewable Systems Designer, PSU Officer.",
+      "Chemical: Process Plant Engineer, Energy/Battery Cell Researcher, Pharma Manufacturing Lead.",
+      "Biotech: Bioprocess Engineer, Bioinformatics Specialist, Clinical/Genetic R&D Scientist."
+    ],
+    "keywords": ["civil careers", "electrical careers", "chemical careers", "biotech careers", "structural engineer", "core engineering jobs"],
+    "relatedTopics": ["Civil", "EEE", "Chemical", "Biotechnology"],
+    "focusPoints": ["Infrastructure & Smart Grids", "Clean Energy & EV Hardware", "Biopharma & Battery Tech", "Govt & PSU Engineering Services"],
+    "careers": ["Structural / BIM Engineer", "Power Grid / EV Engineer", "Process / Biotech Engineer", "IES / PSU Officer"],
+    "sources": [{ "name": "Presentation Domain D: Careers", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  },
+  {
+    "id": "career-salary-growth",
+    "title": "Engineering Salary & Career Growth Trajectory",
+    "category": "salary-growth",
+    "summary": "Engineering compensation grows strongly with skill depth rather than starting salary alone—moving from entry-level execution to mid-career ownership, senior architecture, and engineering leadership.",
+    "details": [
+      "Entry Level (0–2 yrs): Focus on learning core fundamentals, clean code/design habits, and production tooling. Packages vary widely across services, core manufacturing, startups, and top product/semiconductor firms.",
+      "Mid Career (3–6 yrs): Independent ownership of subsystems, team mentoring, and strong jump in compensation when paired with deep specialization (AI, VLSI, Cloud, EV, Structural).",
+      "Senior & Leadership (7+ yrs): Staff/Principal Engineer, Technical Architect, VP Engineering, or Startup Founder.",
+      "Provenance Note: Exact salaries depend heavily on company tier, branch specialization, location, and hiring year—verify specific institute placement reports rather than assuming a single number."
+    ],
+    "keywords": ["salary", "career growth", "package", "entry level", "mid career", "engineering salary"],
+    "relatedTopics": ["Skills to Learn", "College Comparison", "After B.Tech"],
+    "focusPoints": ["Entry: Foundation & Tooling", "Mid: Deep Specialization", "Senior: Architecture & Impact", "Leadership: Tech / Founder Track"],
+    "careers": ["Junior Engineer", "Senior Specialist", "Principal Architect", "Engineering Leader / Founder"],
+    "sources": [{ "name": "Presentation Domain F: Salary & Career Growth", "type": "conceptual" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Conceptual growth framework; exact CTC figures vary by branch, skills, and official yearly placement reports."
+  }
+]

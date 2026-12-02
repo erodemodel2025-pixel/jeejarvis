@@ -1,0 +1,21 @@
+[
+  {
+    "id": "tnea-counselling",
+    "title": "TNEA (Tamil Nadu Engineering Admissions)",
+    "category": "tnea",
+    "summary": "TNEA is the centralized single-window online counselling run by DoTE Tamil Nadu for B.E./B.Tech admissions across Anna University, government, aided, and self-financing engineering colleges using Class 12 PCM marks (out of 200).",
+    "details": [
+      "Cutoff Formula (Out of 200): Aggregate Cutoff = Mathematics (out of 100) + Physics / 2 (out of 50) + Chemistry / 2 (out of 50). No separate entrance exam is required for TNEA.",
+      "Counselling Stages: Registration → Certificate Verification → Random Number & Rank List → Round-wise Choice Filling → Tentative Allotment → Confirmation (Accept & Join / Upward Movement) → Final Allotment.",
+      "7.5% Government School Quota: Students who studied Classes 6–12 in TN Government Schools receive full tuition, hostel, and exam fee coverage under the 7.5% horizontal reservation.",
+      "Cutoff Note: Exact college/branch cutoff marks fluctuate annually based on board score distributions—always check official TNEA previous-year closing cutoff tables."
+    ],
+    "keywords": ["tnea", "what is tnea", "tnea cutoff", "anna university counselling", "upward movement", "choice filling"],
+    "relatedTopics": ["Tamil Nadu Colleges", "Board vs JEE", "TNEA Calculator"],
+    "focusPoints": ["200-Mark Formula: M + P/2 + C/2", "Zero Separate Entrance Exam", "Multi-Round Online Choice Filling", "7.5% Govt School Fee Waiver"],
+    "careers": ["CEG / MIT / PSG / SSN / TCE / GCT Entry"],
+    "sources": [{ "name": "Directorate of Technical Education (DoTE) Tamil Nadu", "url": "https://www.tneaonline.org", "type": "official" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "DoTE updates counselling schedule and closing cutoffs each academic year at tneaonline.org."
+  }
+]

@@ -1,0 +1,41 @@
+[
+  {
+    "id": "faq-branch-selection",
+    "title": "How to Choose an Engineering Branch (Interest Exploration)",
+    "category": "career-discovery",
+    "summary": "Choosing an engineering branch works best when you match your natural curiosity across coding/logic, machines/cars, electronics/chips, buildings/infrastructure, biology/health, or rockets/physics—this is an exploration guide, not a rigid aptitude test.",
+    "details": [
+      "Love Coding, Logic & AI → Explore CSE or AI & Data Science.",
+      "Love Hardware, Chips, Sensors & Circuits → Explore ECE or VLSI / EEE.",
+      "Love Machines, Engines, Cars & Robotics → Explore Mechanical or Mechatronics.",
+      "Love Aircraft, Rockets & Space Systems → Explore Aerospace Engineering.",
+      "Love Bridges, Buildings & Smart Cities → Explore Civil Engineering.",
+      "Love Chemistry, Batteries & Process Plants → Explore Chemical Engineering.",
+      "Love Biology, Genetics & Medical Devices → Explore Biotechnology or Biomedical Engineering."
+    ],
+    "keywords": ["help me choose a branch", "which branch should i choose", "which engineering branch", "best branch", "branch confusion", "branch comparison"],
+    "relatedTopics": ["CSE", "ECE", "Mechanical", "Aerospace", "After Class 12"],
+    "focusPoints": ["Coding & AI → CSE / AI&DS", "Chips & Electronics → ECE / EEE", "Machines & Cars → Mechanical", "Rockets / Buildings → Aero / Civil"],
+    "careers": ["Branch Exploration Guide"],
+    "sources": [{ "name": "After Class 12 Engineering Career Guide", "type": "conceptual" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Exploration guide only—use it to discover interests, then review actual college syllabi and career paths."
+  },
+  {
+    "id": "faq-quick-myths",
+    "title": "Common Myths About Engineering & Branches",
+    "category": "faq",
+    "summary": "CSE is not the only rewarding branch, Board exams are important alongside JEE, and skills plus projects matter more long-term than college tier alone.",
+    "details": [
+      "Myth 1: 'Only CSE has good jobs' → Reality: VLSI/semiconductor design, EVs, aerospace, power grids, and robotics offer strong demand and competitive compensation.",
+      "Myth 2: 'Boards are useless for JEE' → Reality: Boards build core NCERT fundamentals needed for Chemistry, eligibility, and TNEA.",
+      "Myth 3: 'Only college name decides your life' → Reality: Tier-1 campuses open first-job doors faster, but skills, projects, internships, and consistency drive long-term growth."
+    ],
+    "keywords": ["only cse has jobs", "college tier", "engineering myth", "boards useless"],
+    "relatedTopics": ["Boards vs JEE", "Skills to Learn", "Salary & Growth"],
+    "focusPoints": ["VLSI, EV & Core Branches Thrive", "Boards Build Core Eligibility", "Skills > First-Year Tag Long Term"],
+    "careers": ["Informed Engineering Decisions"],
+    "sources": [{ "name": "After Class 12 Curriculum & AICTE Guidance", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  }
+]

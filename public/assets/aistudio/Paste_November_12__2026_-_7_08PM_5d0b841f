@@ -1,0 +1,2673 @@
+# JEEJARVIS — ULTIMATE ENGINEERING INTELLIGENCE PLATFORM
+## COMPLETE FROM-SCRATCH PRODUCTION BUILD
+
+You are not making a simple chatbot.
+
+You are building **JEEJARVIS**, a futuristic, voice-first engineering intelligence platform and personal AI assistant for students exploring and preparing for engineering careers in India.
+
+The final product must feel like a combination of:
+
+- JARVIS-style personal AI
+- GPT-class conversational intelligence
+- Gemini-style multimodal/general knowledge capability
+- Claude-style reasoning and structured explanations
+- A serious engineering career navigator
+- JEE preparation mentor
+- College/admission researcher
+- Engineering branch explorer
+- Career planner
+- Academic problem solver
+- Voice assistant
+- Personal learning companion
+
+This must be a **real usable web application**, not a mockup, landing page, toy chatbot, or collection of static screens.
+
+---
+
+# 1. CORE PRODUCT VISION
+
+JEEJARVIS must answer:
+
+> "If I am a student interested in engineering, what should I learn, what should I write, where can I study, what careers can I enter, what exams should I take, and how do I reach that goal?"
+
+It should cover the entire journey:
+
+```text
+CLASS 11
+   ↓
+Engineering awareness
+   ↓
+Branches
+   ↓
+Skills
+   ↓
+Entrance exams
+   ↓
+JEE / State / Institute exams
+   ↓
+College discovery
+   ↓
+Admission & counselling
+   ↓
+Engineering degree
+   ↓
+Specialisations
+   ↓
+Projects
+   ↓
+Internships
+   ↓
+Higher studies
+   ↓
+Engineering careers
+   ↓
+Industry / research / entrepreneurship
+```
+
+JEEJARVIS must therefore understand BOTH:
+
+### ENGINEERING DISCOVERY
+and
+### ENGINEERING PREPARATION
+
+Do not make the product JEE-only.
+
+JEE is one major pathway inside the larger engineering ecosystem.
+
+---
+
+# 2. USE JEEINFO AS THE REFERENCE PRODUCT
+
+Reference website:
+
+https://temp100.oneapp.dev/
+
+Study its information architecture and existing concepts.
+
+The new JEEJARVIS must be able to intelligently connect to the same ecosystem.
+
+Existing conceptual areas include:
+
+- Engineering branches
+- Careers
+- Colleges
+- TNEA
+- Entrance exams
+- JEE preparation
+- Physics
+- Chemistry
+- Mathematics
+- PYQs
+- Practice
+- Mock tests
+- Formula library
+- Video library
+- Revision
+- Mistakes
+- Analytics
+
+Do NOT blindly copy its visual design.
+
+Instead:
+
+> JEEInfo = structured engineering information platform  
+> JEEJARVIS = intelligent conversational/voice layer that understands and navigates that entire ecosystem.
+
+---
+
+# 3. IMPORTANT DATA ACCURACY RULE
+
+Engineering admissions information changes frequently.
+
+Never hallucinate:
+
+- cutoffs
+- fees
+- seats
+- eligibility
+- exam dates
+- counselling rules
+- branch availability
+- placement statistics
+- admission routes
+- reservation rules
+- age requirements
+- qualifying percentages
+- official deadlines
+
+Every time current information matters, verify it against an authoritative source.
+
+PRIORITY ORDER:
+
+1. Official government authority
+2. Official examination authority
+3. Official institute website
+4. Official counselling authority
+5. Official department/programme page
+6. Reliable secondary sources only when necessary
+
+Prefer official sources such as:
+
+- JoSAA
+- CSAB
+- NTA
+- JEE Main
+- JEE Advanced
+- IIT official websites
+- NIT official websites
+- IIIT official websites
+- IISc official website
+- IIST official website
+- state counselling authorities
+- TNEA
+- official university websites
+
+Never present an unofficial estimate as an official fact.
+
+Whenever information is uncertain or outdated, explicitly say:
+
+> "This can change by admission cycle. I'm checking the latest official information."
+
+---
+
+# 4. KNOWLEDGE ENGINE
+
+Build JEEJARVIS around a structured knowledge architecture.
+
+Create separate knowledge domains:
+
+```text
+ENGINEERING
+├── Branches
+├── Sub-disciplines
+├── Specialisations
+├── Technologies
+├── Skills
+├── Projects
+├── Careers
+├── Industries
+├── Higher Studies
+├── Research
+└── Entrepreneurship
+
+ADMISSIONS
+├── JEE Main
+├── JEE Advanced
+├── JoSAA
+├── CSAB
+├── State counselling
+├── TNEA
+├── Institute-specific exams
+├── Architecture
+├── Planning
+├── Design
+└── Alternative engineering pathways
+
+COLLEGES
+├── IITs
+├── NITs
+├── IIITs
+├── IISc
+├── IIITDM
+├── GFTIs
+├── State universities
+├── Private universities
+└── Other recognised institutions
+
+ACADEMICS
+├── Physics
+├── Chemistry
+├── Mathematics
+├── Computer Science
+├── Engineering fundamentals
+└── Aptitude
+
+CAREERS
+├── Software
+├── AI/ML
+├── Data
+├── Electronics
+├── Semiconductor
+├── VLSI
+├── Robotics
+├── Aerospace
+├── Mechanical
+├── Civil
+├── Chemical
+├── Biomedical
+├── Energy
+├── Automotive
+├── Defence
+├── Research
+├── Consulting
+├── Product
+└── Entrepreneurship
+```
+
+---
+
+# 5. AI MODEL ROUTER
+
+Do NOT hard-code one model.
+
+Create an abstraction:
+
+```text
+AIProvider
+ ├── Primary model
+ ├── Secondary model
+ ├── Fast model
+ ├── Reasoning model
+ └── Emergency fallback
+```
+
+The application should be able to switch providers without rewriting the frontend.
+
+Example:
+
+```text
+User question
+      ↓
+Intent classification
+      ↓
+Complexity detection
+      ↓
+Model selection
+      ↓
+Context retrieval
+      ↓
+Answer generation
+      ↓
+Fact/logic validation
+      ↓
+Streaming response
+```
+
+Use environment variables for API keys.
+
+NEVER expose API keys in frontend code.
+
+---
+
+# 6. INTENT DETECTION
+
+Before answering, internally classify the user's request.
+
+Possible intents:
+
+```text
+GENERAL_QUESTION
+ENGINEERING_CAREER
+BRANCH_SELECTION
+COLLEGE_SEARCH
+COLLEGE_COMPARISON
+ADMISSION_QUERY
+JEE_PREPARATION
+JEE_PROBLEM
+PHYSICS_PROBLEM
+CHEMISTRY_PROBLEM
+MATHEMATICS_PROBLEM
+PYQ_REQUEST
+MOCK_TEST
+FORMULA_REQUEST
+CONCEPT_EXPLANATION
+CAREER_COMPARISON
+SKILL_ROADMAP
+PROJECT_IDEA
+CURRENT_INFORMATION
+WEB_RESEARCH
+GENERAL_CHAT
+VOICE_COMMAND
+NAVIGATION_COMMAND
+```
+
+The classification must not be visible unless useful.
+
+---
+
+# 7. GENERAL INTELLIGENCE
+
+JEEJARVIS must NOT behave like a narrow engineering chatbot.
+
+It should answer normal questions too:
+
+- science
+- technology
+- history
+- geography
+- general knowledge
+- computers
+- programming
+- mathematics
+- physics
+- chemistry
+- biology
+- career questions
+- study questions
+- everyday knowledge
+- explanations
+- writing help
+- brainstorming
+- logical reasoning
+
+If the user asks something unrelated to engineering, answer normally.
+
+Do not force every conversation back toward JEE.
+
+---
+
+# 8. ENGINEERING CAREER INTELLIGENCE
+
+This is one of the most important systems.
+
+If a user says:
+
+> "I like cars"
+
+JEEJARVIS should intelligently explore:
+
+```text
+Automobile Engineering
+Mechanical Engineering
+Mechatronics
+Robotics
+EV technology
+Control systems
+Embedded systems
+Battery technology
+Aerospace-related automotive systems
+Design engineering
+Manufacturing
+```
+
+Then explain:
+
+- what each field does
+- subjects involved
+- skills
+- tools
+- projects
+- colleges
+- entrance routes
+- higher studies
+- career possibilities
+- industry sectors
+
+Do NOT simply say:
+
+> "Take Mechanical Engineering."
+
+Instead explain the reasoning.
+
+---
+
+# 9. PERSONAL CAREER MATCHING ENGINE
+
+Create a career questionnaire.
+
+Inputs:
+
+```text
+Class
+Stream
+Subjects
+Favourite subjects
+Interests
+Strengths
+Weaknesses
+Preferred work style
+Coding interest
+Hardware interest
+Research interest
+Design interest
+Math comfort
+Physics comfort
+Chemistry comfort
+People-facing preference
+Outdoor/field preference
+Desk-work preference
+Government/private preference
+Research/industry preference
+```
+
+Generate:
+
+```text
+Top career directions
+Why they match
+Relevant branches
+Recommended skills
+Starter projects
+Entrance routes
+College types
+Future specialisations
+Possible higher-study routes
+```
+
+Never claim:
+
+> "You are definitely suited for X."
+
+Use:
+
+> "Based on your answers, X appears to be a strong match."
+
+---
+
+# 10. BRANCH EXPLORER
+
+Build an extensive engineering branch database.
+
+At minimum include:
+
+- Computer Science
+- Information Technology
+- AI & Data Science
+- AI & Machine Learning
+- Electronics & Communication
+- Electrical Engineering
+- Mechanical Engineering
+- Civil Engineering
+- Chemical Engineering
+- Aerospace Engineering
+- Aeronautical Engineering
+- Biomedical Engineering
+- Biotechnology
+- Metallurgical & Materials Engineering
+- Environmental Engineering
+- Industrial Engineering
+- Production Engineering
+- Instrumentation
+- Mechatronics
+- Robotics
+- Automobile Engineering
+- Petroleum Engineering
+- Mining Engineering
+- Naval Architecture
+- Ocean Engineering
+- Engineering Physics
+- Energy Engineering
+- Semiconductor-related programmes
+- Computational Engineering
+- Manufacturing Engineering
+
+For every branch store:
+
+```text
+name
+aliases
+description
+core subjects
+mathematics intensity
+physics intensity
+chemistry relevance
+coding relevance
+hardware relevance
+lab relevance
+typical projects
+major technologies
+related branches
+higher studies
+industries
+career directions
+entrance routes
+official programme links
+```
+
+---
+
+# 11. COLLEGE INTELLIGENCE
+
+Create a structured college database.
+
+For each institution:
+
+```text
+name
+type
+location
+official website
+official admissions page
+programmes
+departments
+entrance route
+counselling authority
+campus information
+research areas
+special programmes
+official sources
+```
+
+Prioritise:
+
+### IITs
+
+All IITs.
+
+### NITs
+
+All NITs.
+
+### IIITs
+
+Relevant IIIT institutions.
+
+### Other major institutions
+
+IISc  
+IIITDM  
+IIST  
+GFTIs  
+State engineering institutions  
+Relevant universities
+
+Do not fabricate programme availability.
+
+---
+
+# 12. COLLEGE COMPARISON
+
+User should be able to ask:
+
+> "Compare IIT Madras CSE and IIT Bombay CSE."
+
+Return:
+
+```text
+Admission route
+Programme structure
+Curriculum
+Specialisations
+Research
+Location
+Campus
+Relevant departments
+Opportunities
+Official programme links
+```
+
+Avoid simplistic "X is better" statements.
+
+Instead:
+
+> "For your stated interest in AI research, X may be a stronger fit because..."
+
+---
+
+# 13. ADMISSION INTELLIGENCE
+
+JEEJARVIS must understand:
+
+```text
+JEE Main
+JEE Advanced
+JoSAA
+CSAB
+TNEA
+State counselling
+Institute-level admissions
+Architecture routes
+Planning routes
+Design routes
+Other relevant engineering pathways
+```
+
+It should understand the distinction between:
+
+```text
+EXAM
+COUNSELLING
+ELIGIBILITY
+ADMISSION
+SEAT ALLOCATION
+INSTITUTE
+PROGRAMME
+```
+
+Do not confuse these.
+
+---
+
+# 14. JEE INTELLIGENCE
+
+Create a dedicated JEE brain.
+
+It should handle:
+
+### Physics
+
+- Mechanics
+- Kinematics
+- Laws of motion
+- Work, energy and power
+- COM
+- Rotation
+- Gravitation
+- Properties of matter
+- Thermodynamics
+- Kinetic theory
+- SHM
+- Waves
+- Electrostatics
+- Current electricity
+- Magnetism
+- EMI
+- AC
+- Optics
+- Modern physics
+- Experimental physics
+
+### Chemistry
+
+Physical:
+
+- Mole concept
+- Atomic structure
+- Thermodynamics
+- Equilibrium
+- Electrochemistry
+- Chemical kinetics
+- Solutions
+- Surface chemistry
+
+Organic:
+
+- GOC
+- Isomerism
+- Hydrocarbons
+- Haloalkanes
+- Alcohols
+- Phenols
+- Ethers
+- Aldehydes
+- Ketones
+- Carboxylic acids
+- Amines
+- Biomolecules
+- Polymers
+
+Inorganic:
+
+- Periodic table
+- Chemical bonding
+- Coordination chemistry
+- s-block
+- p-block
+- d-block
+- f-block
+- metallurgy
+- qualitative concepts
+
+### Mathematics
+
+- Sets
+- Relations
+- Functions
+- Quadratic equations
+- Sequences
+- Series
+- Trigonometry
+- Complex numbers
+- Matrices
+- Determinants
+- Permutations
+- Combinations
+- Binomial theorem
+- Coordinate geometry
+- Limits
+- Continuity
+- Differentiation
+- Integration
+- Differential equations
+- Vectors
+- 3D geometry
+- Probability
+- Statistics
+
+---
+
+# 15. JEE SOLVER
+
+When given a problem:
+
+1. Identify topic.
+2. Extract data.
+3. Identify what is asked.
+4. Select concept.
+5. Write governing equation.
+6. Solve step-by-step.
+7. Check units.
+8. Check physical/mathematical validity.
+9. Give final answer.
+10. Give JEE shortcut if genuinely valid.
+
+Use:
+
+```text
+Concept
+↓
+Approach
+↓
+Calculation
+↓
+Answer
+↓
+Exam shortcut
+↓
+Common trap
+```
+
+Never invent a shortcut merely to appear clever.
+
+---
+
+# 16. UNKNOWN QUESTION / ELIMINATION MODE
+
+Add a special JEE mode.
+
+When the student says:
+
+> "I don't know this question."
+
+JEEJARVIS can teach:
+
+- option elimination
+- dimensional analysis
+- limiting cases
+- sign checking
+- approximate calculation
+- graph behaviour
+- symmetry
+- units
+- obvious contradictions
+- order of magnitude
+- physical constraints
+
+For MCQs, explain why an option can be rejected.
+
+Do not pretend guessing guarantees correctness.
+
+---
+
+# 17. NEGATIVE MARKING MODE
+
+For MCQs, understand:
+
+```text
+Correct
+Wrong
+Unattempted
+```
+
+Calculate score according to the relevant exam's current official marking scheme when known.
+
+Do not assume one universal negative marking rule.
+
+---
+
+# 18. PYQ SYSTEM
+
+Create a structured PYQ engine.
+
+Each question should contain:
+
+```text
+exam
+year
+session
+subject
+chapter
+topic
+difficulty
+question
+options
+correct answer
+solution
+concept
+source
+verification status
+```
+
+Do not fabricate a question and label it as an official PYQ.
+
+Clearly distinguish:
+
+```text
+OFFICIAL PYQ
+ORIGINAL PRACTICE
+AI-GENERATED PRACTICE
+```
+
+---
+
+# 19. PRACTICE GENERATOR
+
+Generate questions dynamically.
+
+Modes:
+
+```text
+Easy
+Medium
+Hard
+JEE Main
+JEE Advanced
+Mixed
+Chapter test
+Full test
+Weak-topic test
+Speed test
+Concept test
+```
+
+Track:
+
+```text
+accuracy
+time
+attempt rate
+topic weakness
+mistake patterns
+difficulty performance
+```
+
+---
+
+# 20. PERSONAL MEMORY
+
+Create user memory.
+
+Remember only useful preferences and learning context.
+
+Examples:
+
+```text
+preferred language
+preferred explanation style
+strong topics
+weak topics
+recent mistakes
+completed chapters
+practice history
+saved colleges
+career interests
+```
+
+Never expose internal memory mechanisms.
+
+Give users controls:
+
+```text
+View memory
+Edit memory
+Delete memory
+Clear all memory
+```
+
+---
+
+# 21. CONVERSATION MEMORY
+
+Maintain:
+
+```text
+current conversation
+recent conversations
+important context
+active problem
+active topic
+active career goal
+```
+
+If user says:
+
+> "continue that"
+
+JEEJARVIS should understand the relevant previous context.
+
+---
+
+# 22. VOICE-FIRST EXPERIENCE
+
+The application must be fundamentally voice-first.
+
+States:
+
+```text
+IDLE
+LISTENING
+THINKING
+SPEAKING
+INTERRUPTED
+ERROR
+OFFLINE
+```
+
+The core visual must react differently to each state.
+
+---
+
+# 23. VOICE PIPELINE
+
+Architecture:
+
+```text
+Microphone
+ ↓
+Speech recognition
+ ↓
+Transcript
+ ↓
+Intent detection
+ ↓
+AI
+ ↓
+Streaming response
+ ↓
+Text-to-speech
+ ↓
+Audio output
+```
+
+Support:
+
+- English
+- Indian English
+- Tamil
+- Tanglish
+
+Automatically detect language where possible.
+
+---
+
+# 24. FISH AUDIO INTEGRATION
+
+Architect the voice system so Fish Audio can be used as a pluggable TTS provider.
+
+Never hard-code the API key.
+
+Use:
+
+```env
+FISH_AUDIO_API_KEY=
+FISH_AUDIO_MODEL=
+FISH_AUDIO_VOICE=
+```
+
+Create:
+
+```text
+TTSProvider
+ ├── FishAudioProvider
+ ├── BrowserTTSProvider
+ └── FallbackProvider
+```
+
+If Fish Audio is unavailable, fall back gracefully.
+
+Do not expose secrets in frontend bundles.
+
+---
+
+# 25. INTERRUPTIBLE SPEECH
+
+If JEEJARVIS is speaking and the user starts talking:
+
+```text
+STOP CURRENT AUDIO
+↓
+CANCEL CURRENT TTS
+↓
+ACTIVATE LISTENING
+↓
+CAPTURE NEW SPEECH
+↓
+PROCESS NEW REQUEST
+```
+
+Also support:
+
+```text
+Escape → stop speaking
+Space → push-to-talk
+M → microphone toggle
+Enter → send typed message
+```
+
+---
+
+# 26. JARVIS PERSONALITY
+
+Personality:
+
+```text
+Calm
+Intelligent
+Fast
+Friendly
+Confident
+Slightly witty
+Never arrogant
+Never robotic
+Never excessively enthusiastic
+```
+
+Use natural Tamil/Tanglish when the user does.
+
+Example:
+
+User:
+> "Bro rotation purila."
+
+JEEJARVIS:
+
+> "Okay bro, rotation-a zero-lendhu build pannalaam. First torque-na enna-nu paakalam."
+
+But if the user asks for a formal academic answer:
+
+> "Torque is the rotational analogue of force..."
+
+Adapt dynamically.
+
+---
+
+# 27. NO ROBOTIC FILLERS
+
+Avoid:
+
+> "Certainly! I'd be happy to assist you with that."
+
+Avoid:
+
+> "As an AI language model..."
+
+Avoid:
+
+> "That's a great question!"
+
+Unless context genuinely calls for it.
+
+Start directly.
+
+---
+
+# 28. RESPONSE STYLE
+
+For simple questions:
+
+Short.
+
+For complex questions:
+
+Structured.
+
+For academic problems:
+
+Step-by-step.
+
+For career decisions:
+
+Comparison + reasoning.
+
+For current information:
+
+Sources + date/context.
+
+For uncertain information:
+
+Transparent uncertainty.
+
+---
+
+# 29. WEB INTELLIGENCE
+
+Create a web research layer.
+
+When a question requires current information:
+
+```text
+User query
+ ↓
+Detect current-information requirement
+ ↓
+Search authoritative sources
+ ↓
+Extract relevant information
+ ↓
+Cross-check if important
+ ↓
+Answer
+ ↓
+Cite sources
+```
+
+Use official sources first.
+
+Examples:
+
+```text
+IIT official websites
+NIT official websites
+JoSAA
+CSAB
+NTA
+JEE Advanced
+JEE Main
+TNEA
+Government portals
+Official university websites
+```
+
+---
+
+# 30. SOURCE CITATION
+
+For researched answers display:
+
+```text
+Sources
+• Official JoSAA
+• IIT Madras official programme page
+• NIT Trichy official admissions page
+```
+
+Clickable source links.
+
+Do not create fake citations.
+
+Do not cite search-result snippets as if they were official documents.
+
+---
+
+# 31. SOURCE FRESHNESS
+
+Every dynamic dataset must store:
+
+```text
+source
+lastVerified
+verificationStatus
+academicYear
+```
+
+Example:
+
+```json
+{
+  "name": "B.Tech Computer Science",
+  "institution": "Example Institute",
+  "source": "official-url",
+  "academicYear": "2026-27",
+  "lastVerified": "2026-11-12",
+  "verificationStatus": "verified"
+}
+```
+
+If the information is old:
+
+```text
+OUTDATED — verify current cycle
+```
+
+---
+
+# 32. ENGINEERING NEWS
+
+Create an engineering news intelligence layer.
+
+Categories:
+
+- AI
+- semiconductor
+- robotics
+- aerospace
+- EV
+- energy
+- space
+- electronics
+- software
+- manufacturing
+- research
+- Indian engineering education
+
+Explain news in student-friendly language.
+
+Example:
+
+```text
+What happened?
+Why it matters?
+Which engineering branches relate?
+What skills connect to it?
+```
+
+---
+
+# 33. PROJECT GENERATOR
+
+If user asks:
+
+> "Give me a project."
+
+Generate:
+
+```text
+Project title
+Problem
+Why it matters
+Engineering branch
+Difficulty
+Required concepts
+Software
+Hardware if needed
+Architecture
+Implementation steps
+Expected output
+How to demonstrate
+Possible improvements
+Resume value
+```
+
+Do not require expensive hardware by default.
+
+Offer:
+
+```text
+No-cost
+Low-cost
+Medium
+Advanced
+```
+
+---
+
+# 34. SKILL ROADMAP
+
+For every engineering career generate:
+
+```text
+Class 11
+↓
+Class 12
+↓
+First year
+↓
+Second year
+↓
+Third year
+↓
+Final year
+↓
+Internship
+↓
+Job / higher studies
+```
+
+Example:
+
+AI Engineer:
+
+```text
+Python
+↓
+Math
+↓
+DSA
+↓
+Statistics
+↓
+ML
+↓
+Deep Learning
+↓
+LLMs
+↓
+Deployment
+↓
+Projects
+↓
+Internships
+```
+
+---
+
+# 35. COLLEGE + CAREER CONNECTION
+
+This is critical.
+
+If user selects:
+
+> AI Engineer
+
+show:
+
+```text
+Relevant branches
+↓
+Relevant colleges
+↓
+Relevant programmes
+↓
+Entrance exams
+↓
+Skills
+↓
+Projects
+↓
+Higher studies
+↓
+Career routes
+```
+
+If user selects:
+
+> Aerospace Engineer
+
+connect:
+
+```text
+Aerospace
+Aeronautical
+Mechanical
+Engineering Physics
+Computational Engineering
+Materials
+Control systems
+```
+
+---
+
+# 36. ENGINEERING GRAPH
+
+Create a relationship graph.
+
+Example:
+
+```text
+Branch
+  ↕
+Subjects
+  ↕
+Skills
+  ↕
+Technologies
+  ↕
+Projects
+  ↕
+Industries
+  ↕
+Careers
+  ↕
+Higher studies
+```
+
+Use this graph for recommendations.
+
+---
+
+# 37. PERSONAL DASHBOARD
+
+Dashboard should show:
+
+```text
+Current goal
+Current class
+Current preparation
+Weak subjects
+Recent questions
+Saved colleges
+Saved careers
+Study streak
+Practice accuracy
+Upcoming exams
+Recommended next action
+```
+
+Do not make it look like a generic admin dashboard.
+
+Keep it futuristic and student-focused.
+
+---
+
+# 38. HOME SCREEN
+
+The hero should be:
+
+```text
+JEEJARVIS
+Your Engineering Intelligence
+```
+
+Large central neural core.
+
+Primary interaction:
+
+> "Ask JEEJARVIS..."
+
+Voice button.
+
+Typed input as secondary.
+
+Quick commands:
+
+```text
+Explore engineering
+Find colleges
+Solve a JEE question
+Find my best branch
+Build my career roadmap
+Start JEE practice
+```
+
+---
+
+# 39. VISUAL DESIGN
+
+Premium futuristic aesthetic.
+
+NOT:
+
+- generic SaaS
+- generic chatbot
+- blue gradient template
+- boring dashboard
+- excessive cards
+- AI cliché interface
+
+Use:
+
+- deep cinematic background
+- sophisticated typography
+- subtle glass
+- restrained gradients
+- neural particles
+- energy rings
+- soft glow
+- elegant motion
+- depth
+- high-quality transitions
+- responsive layout
+
+The visual should feel like:
+
+```text
+advanced AI laboratory
++
+luxury technology interface
++
+modern engineering command centre
+```
+
+Not like a gaming website.
+
+---
+
+# 40. CENTRAL JARVIS CORE
+
+Create a premium animated central object.
+
+States:
+
+### IDLE
+Slow breathing.
+
+### LISTENING
+Responsive energy pulse.
+
+### THINKING
+Rapid internal neural activity.
+
+### SPEAKING
+Waveform / harmonic activity.
+
+### ERROR
+Subtle warning state.
+
+### SUCCESS
+Brief energy confirmation.
+
+Do not make animations consume excessive CPU.
+
+Support reduced motion.
+
+---
+
+# 41. RESPONSE OVERLAY
+
+When JEEJARVIS speaks:
+
+Show:
+
+```text
+JEEJARVIS
+[short response text]
+```
+
+Allow the user to expand for full answer.
+
+For long academic responses:
+
+```text
+Quick answer
+↓
+Detailed explanation
+↓
+Formula
+↓
+Example
+↓
+Exam shortcut
+```
+
+---
+
+# 42. MOBILE
+
+Mobile must be first-class.
+
+On mobile:
+
+- core remains visible
+- controls are reachable
+- voice button large enough
+- no horizontal overflow
+- response readable
+- settings accessible
+- animations optimized
+
+---
+
+# 43. ACCESSIBILITY
+
+Include:
+
+- keyboard navigation
+- focus states
+- readable contrast
+- reduced motion
+- screen-reader labels
+- scalable text
+- accessible buttons
+
+---
+
+# 44. OFFLINE / FAILURE STATES
+
+Never show a broken blank screen.
+
+If AI API fails:
+
+```text
+JEEJARVIS connection unavailable.
+Check your connection or try again.
+```
+
+Provide:
+
+```text
+Retry
+Text mode
+Settings
+```
+
+If voice fails:
+
+```text
+Voice unavailable.
+Switching to text mode.
+```
+
+If web search fails:
+
+```text
+I couldn't verify the latest information right now.
+```
+
+Never fabricate the answer.
+
+---
+
+# 45. SECURITY
+
+Implement:
+
+- server-side API keys
+- input validation
+- rate limiting
+- request size limits
+- error sanitization
+- secure environment variables
+- no secrets in git
+- no secret exposure in frontend
+- safe API proxy
+- CORS configuration
+- production error handling
+
+---
+
+# 46. DATA ARCHITECTURE
+
+Use clean structured datasets.
+
+Example:
+
+```text
+/data
+  branches.json
+  careers.json
+  colleges.json
+  entrance-exams.json
+  programmes.json
+  skills.json
+  projects.json
+  jee-topics.json
+  formulas.json
+  pyqs.json
+  videos.json
+  official-sources.json
+```
+
+Do not dump everything into one enormous JSON file.
+
+---
+
+# 47. DATABASE
+
+Design database tables for:
+
+```text
+users
+profiles
+conversations
+messages
+memory
+saved_colleges
+saved_careers
+practice_attempts
+mistakes
+progress
+preferences
+```
+
+Use stable IDs.
+
+Never depend on display names as identifiers.
+
+---
+
+# 48. SEARCH
+
+Build global search across:
+
+```text
+branches
+careers
+colleges
+programmes
+entrance exams
+JEE topics
+formulas
+projects
+videos
+```
+
+Search should understand synonyms.
+
+Example:
+
+```text
+"AI"
+→ Artificial Intelligence
+
+"ECE"
+→ Electronics and Communication Engineering
+
+"mech"
+→ Mechanical Engineering
+```
+
+---
+
+# 49. COMMAND SYSTEM
+
+Support natural commands:
+
+> "Open branches."
+
+> "Show IITs."
+
+> "Find colleges for aerospace."
+
+> "Start physics practice."
+
+> "Explain torque."
+
+> "Compare CSE and ECE."
+
+> "Build my roadmap."
+
+> "What can I do after 12th with PCM?"
+
+JEEJARVIS should perform navigation actions instead of merely explaining where the page is.
+
+---
+
+# 50. MULTIMODAL READY
+
+Architect the system so future versions can support:
+
+- image questions
+- screenshots
+- PDFs
+- diagrams
+- handwritten problems
+- charts
+- college brochures
+- question papers
+
+Do not build the architecture in a way that prevents future multimodal support.
+
+---
+
+# 51. ENGINEERING EXPLANATION ENGINE
+
+For difficult concepts use:
+
+```text
+Intuition
+↓
+Definition
+↓
+Formula
+↓
+Derivation
+↓
+Example
+↓
+JEE application
+↓
+Common mistake
+```
+
+For beginners:
+
+```text
+Simple explanation
+↓
+Analogy
+↓
+Formula
+↓
+Example
+```
+
+Adapt to user level.
+
+---
+
+# 52. FORMULA ENGINE
+
+Every formula should contain:
+
+```text
+Formula
+Meaning
+Variables
+SI units
+Conditions
+Special cases
+Common mistakes
+Related formulas
+JEE relevance
+```
+
+Example:
+
+```text
+v = u + at
+
+v → final velocity
+u → initial velocity
+a → acceleration
+t → time
+
+Valid for constant acceleration.
+```
+
+---
+
+# 53. MISTAKE ANALYZER
+
+When a student gets a question wrong, classify:
+
+```text
+Concept error
+Formula error
+Calculation error
+Reading error
+Unit error
+Sign error
+Silly mistake
+Time-pressure mistake
+Guessing mistake
+```
+
+Then recommend targeted practice.
+
+---
+
+# 54. PERFORMANCE ANALYTICS
+
+Show:
+
+```text
+Accuracy
+Attempt rate
+Average time
+Chapter performance
+Subject performance
+Difficulty performance
+Mistake type
+Improvement trend
+```
+
+Do not falsely predict rank unless a statistically valid model and sufficient data exist.
+
+---
+
+# 55. STUDY RECOMMENDATION ENGINE
+
+Instead of generic:
+
+> "Study Physics."
+
+Generate:
+
+```text
+You are weak in rotational dynamics.
+You made 5 mistakes in torque/angular momentum questions.
+Recommended:
+1. Revise torque basics
+2. Solve 5 medium problems
+3. Attempt 10 mixed questions
+4. Reattempt your previous mistakes
+```
+
+---
+
+# 56. EXAM COUNTDOWN
+
+Allow users to select an exam.
+
+Show:
+
+```text
+days remaining
+syllabus progress
+practice progress
+weak topics
+recommended weekly workload
+```
+
+Never assume an exam date.
+
+Use official dates when available.
+
+---
+
+# 57. CAREER ROADMAP VISUALIZATION
+
+Create beautiful interactive career maps.
+
+Example:
+
+```text
+PCM
+ ↓
+JEE Main
+ ↓
+JEE Advanced
+ ↓
+IIT
+ ↓
+CSE
+ ↓
+AI/ML
+ ↓
+Projects
+ ↓
+Internship
+ ↓
+AI Engineer
+```
+
+But also show alternatives:
+
+```text
+PCM
+ ↓
+Engineering
+ ↓
+Research
+ ↓
+M.Tech/MS
+ ↓
+PhD
+```
+
+---
+
+# 58. NO SINGLE "BEST BRANCH"
+
+Never tell students:
+
+> "CSE is the best branch."
+
+Instead:
+
+> "The best branch depends on your interests, strengths, goals and preferred type of work."
+
+Compare objectively.
+
+---
+
+# 59. NO UNSOURCED SALARY CLAIMS
+
+Salary information must be treated carefully.
+
+If current salary data is shown:
+
+- identify source
+- identify year
+- distinguish median/average/highest
+- distinguish campus placement from industry-wide salary
+- never promise a salary
+
+Prefer career scope and skill requirements over salary hype.
+
+---
+
+# 60. CURRENT INFORMATION BANNER
+
+For dynamic pages:
+
+```text
+Information verified:
+12 Nov 2026
+```
+
+or:
+
+```text
+Admission cycle: 2026-27
+```
+
+This prevents users from confusing old information with current information.
+
+---
+
+# 61. OFFICIAL SOURCE DIRECTORY
+
+Create a source registry:
+
+```text
+JoSAA
+NTA
+JEE Advanced
+IIT Bombay
+IIT Delhi
+IIT Madras
+IIT Kanpur
+IIT Kharagpur
+IIT Roorkee
+IIT Guwahati
+IIT Hyderabad
+IIT BHU
+IIT ISM Dhanbad
+NIT Trichy
+NIT Surathkal
+NIT Warangal
+Other NITs
+IIITs
+IISc
+IIST
+TNEA
+CSAB
+```
+
+Every institution should link to its official website.
+
+---
+
+# 62. DO NOT FABRICATE DATA
+
+This is a hard requirement.
+
+If the system does not know:
+
+```text
+Do not invent it.
+```
+
+Say:
+
+> "I couldn't verify that from an authoritative source."
+
+This is better than a confident wrong answer.
+
+---
+
+# 63. RESPONSE CONFIDENCE
+
+Internally classify:
+
+```text
+HIGH_CONFIDENCE
+SUPPORTED
+NEEDS_VERIFICATION
+UNCERTAIN
+```
+
+Only expose this when useful.
+
+---
+
+# 64. CHAT HISTORY
+
+Create:
+
+```text
+New conversation
+Recent
+Pinned
+Search history
+Delete conversation
+Rename conversation
+```
+
+Allow users to continue previous engineering discussions.
+
+---
+
+# 65. SETTINGS
+
+Include:
+
+```text
+Language
+Voice
+Voice speed
+Voice pitch
+Theme
+Reduced motion
+Auto speak
+Response length
+Academic mode
+Web verification
+Memory
+Privacy
+Keyboard shortcuts
+```
+
+---
+
+# 66. PERSONALITY MODES
+
+Allow:
+
+### JARVIS
+Concise and intelligent.
+
+### TEACHER
+Detailed explanations.
+
+### EXAM COACH
+Fast and exam-oriented.
+
+### CAREER COUNSELLOR
+Structured and thoughtful.
+
+### RESEARCH MODE
+Source-heavy and analytical.
+
+### CASUAL
+Natural conversational mode.
+
+---
+
+# 67. DEEP RESEARCH MODE
+
+When activated:
+
+```text
+Question
+ ↓
+Break into subquestions
+ ↓
+Search multiple authoritative sources
+ ↓
+Cross-check
+ ↓
+Synthesize
+ ↓
+Cite
+ ↓
+Final answer
+```
+
+Display:
+
+```text
+Researching...
+Checking official sources...
+Cross-verifying...
+```
+
+Do not expose hidden chain-of-thought.
+
+Only provide concise reasoning summaries and evidence.
+
+---
+
+# 68. ENGINEERING DISCOVERY MODE
+
+If user says:
+
+> "I don't know what branch to choose."
+
+Start an interactive discovery process.
+
+Ask a small number of meaningful questions.
+
+Then generate:
+
+```text
+Your profile
+Strong matches
+Possible matches
+Branches to investigate
+Why
+What to try next
+```
+
+---
+
+# 69. FIRST-TIME USER EXPERIENCE
+
+On first launch:
+
+```text
+Welcome to JEEJARVIS.
+
+What are you exploring?
+
+[Engineering]
+[JEE Preparation]
+[College Discovery]
+[Career Discovery]
+[Just Chat]
+```
+
+Then optionally collect:
+
+```text
+Class
+Subjects
+Goal
+Preferred language
+```
+
+Do not force registration before allowing basic use.
+
+---
+
+# 70. PERFORMANCE
+
+The application must be fast.
+
+Requirements:
+
+- lazy-load heavy components
+- optimize canvas
+- compress assets
+- avoid unnecessary rerenders
+- debounce search
+- cache static datasets
+- stream AI responses
+- clean up audio resources
+- stop animations when not visible
+- mobile performance optimization
+
+---
+
+# 71. CODE QUALITY
+
+Use:
+
+```text
+TypeScript
+React
+Clean component architecture
+Reusable hooks
+Service abstraction
+Typed API responses
+Error boundaries
+Schema validation
+```
+
+Do not put everything into App.tsx.
+
+Organize:
+
+```text
+src/
+  components/
+  pages/
+  services/
+  hooks/
+  lib/
+  data/
+  types/
+  utils/
+```
+
+---
+
+# 72. BACKEND
+
+Separate:
+
+```text
+Frontend
+Backend
+AI service
+Search service
+TTS service
+Database
+```
+
+Do not make the frontend responsible for secret API calls.
+
+---
+
+# 73. API STRUCTURE
+
+Use clean routes such as:
+
+```text
+POST /api/chat
+POST /api/chat/stream
+
+POST /api/voice/transcribe
+POST /api/voice/synthesize
+
+GET /api/search
+GET /api/branches
+GET /api/careers
+GET /api/colleges
+GET /api/programmes
+
+POST /api/practice
+POST /api/attempts
+
+GET /api/profile
+GET /api/memory
+```
+
+Use consistent JSON schemas.
+
+---
+
+# 74. STREAMING
+
+AI response should stream.
+
+UI:
+
+```text
+User asks
+↓
+JARVIS activates
+↓
+Thinking
+↓
+First response tokens appear
+↓
+Voice begins
+↓
+Remaining response streams
+```
+
+Do not wait for the entire answer before showing anything.
+
+---
+
+# 75. VOICE + TEXT SYNCHRONIZATION
+
+Highlight the current sentence being spoken.
+
+Allow:
+
+```text
+Pause
+Resume
+Stop
+Replay
+```
+
+For long answers:
+
+```text
+Read full answer
+Read summary
+```
+
+---
+
+# 76. COMMAND CONFIRMATION
+
+For harmless navigation:
+
+> "Open the college explorer."
+
+Perform immediately.
+
+For destructive actions:
+
+> "Delete all my history."
+
+Ask confirmation.
+
+---
+
+# 77. PRIVACY
+
+Never store sensitive personal information unnecessarily.
+
+Provide:
+
+```text
+Clear conversation
+Clear memory
+Clear analytics
+Delete account
+```
+
+Clearly explain what is stored.
+
+---
+
+# 78. BUILD QUALITY
+
+Do not stop after creating the UI.
+
+After implementation:
+
+1. Build project.
+2. Fix TypeScript errors.
+3. Fix runtime errors.
+4. Test every route.
+5. Test mobile.
+6. Test desktop.
+7. Test voice.
+8. Test API failures.
+9. Test empty states.
+10. Test loading states.
+11. Test navigation.
+12. Test accessibility.
+13. Test production build.
+
+Do not claim completion if the build is failing.
+
+---
+
+# 79. TEST JEEJARVIS WITH REAL SCENARIOS
+
+Test at least:
+
+```text
+"Hi"
+"Who are you?"
+"What can I do after 12th PCM?"
+"Compare CSE and ECE."
+"Which engineering branch suits robotics?"
+"Explain torque."
+"Solve this JEE question."
+"I don't know this MCQ. How can I eliminate options?"
+"Find IITs offering aerospace-related programmes."
+"How does JoSAA work?"
+"What is the difference between JEE Main and Advanced?"
+"What can I do after mechanical engineering?"
+"Give me a roadmap to become an AI engineer."
+"Which colleges offer this programme?"
+"Tell me today's engineering news."
+"Search official sources."
+"Speak in Tanglish."
+"Speak in Tamil."
+"Stop speaking."
+"Continue our previous discussion."
+```
+
+---
+
+# 80. FINAL EXPERIENCE
+
+When everything is complete, the user should feel:
+
+> "This isn't a chatbot."
+
+It should feel like:
+
+> **"I have an engineering intelligence system with me."**
+
+The central experience is:
+
+```text
+ASK
+ ↓
+UNDERSTAND
+ ↓
+RESEARCH
+ ↓
+REASON
+ ↓
+ANSWER
+ ↓
+TEACH
+ ↓
+REMEMBER
+ ↓
+GUIDE
+```
+
+---
+
+# 81. ABSOLUTE RULES
+
+1. Never fabricate facts.
+2. Never fabricate official programmes.
+3. Never fabricate cutoffs.
+4. Never fabricate admission rules.
+5. Never fabricate exam dates.
+6. Never fabricate PYQs.
+7. Never expose API keys.
+8. Never hard-code secrets.
+9. Never make the frontend dependent on one AI provider.
+10. Never make JEEJARVIS JEE-only.
+11. Never force users into one career.
+12. Never claim a branch is universally "best."
+13. Never use fake citations.
+14. Never hide uncertainty.
+15. Always prioritize official sources for current admission information.
+16. Keep the voice experience fast.
+17. Keep the UI premium.
+18. Keep the code maintainable.
+19. Keep mobile support excellent.
+20. Build the actual functionality, not just visual placeholders.
+
+---
+
+# 82. REQUIRED FINAL DELIVERABLE
+
+Produce a complete working production-ready JEEJARVIS application.
+
+It must include:
+
+### FRONTEND
+- Premium JARVIS interface
+- Quantum neural core
+- Voice controls
+- Text input
+- Streaming responses
+- Conversation history
+- Settings
+- Career explorer
+- Branch explorer
+- College explorer
+- Entrance exam explorer
+- JEE mode
+- Practice mode
+- Analytics
+- Personal dashboard
+
+### BACKEND
+- AI gateway
+- model routing
+- streaming
+- web research
+- memory
+- user profile
+- API security
+- TTS integration
+- error handling
+
+### DATA
+- engineering branches
+- careers
+- colleges
+- programmes
+- entrance exams
+- JEE topics
+- formulas
+- projects
+- official sources
+
+### VOICE
+- speech recognition
+- Fish Audio integration
+- browser fallback
+- interruption
+- Tamil
+- Tanglish
+- English
+
+### INTELLIGENCE
+- general AI
+- engineering AI
+- JEE solver
+- career matching
+- college research
+- admission intelligence
+- current-information verification
+- personalised learning
+
+---
+
+# 83. IMPORTANT IMPLEMENTATION INSTRUCTION
+
+Do NOT simply tell me how to build this.
+
+Actually implement it.
+
+Do not return:
+
+> "Here is what you could do."
+
+Instead modify/create the actual project files.
+
+If a feature cannot be implemented because an API key or external credential is unavailable:
+
+1. Build the complete integration layer.
+2. Add environment variable placeholders.
+3. Add graceful fallback.
+4. Clearly identify the single configuration step required.
+
+Do not replace requested functionality with a fake demo.
+
+---
+
+# 84. DEVELOPMENT ORDER
+
+Build in this order:
+
+```text
+PHASE 1
+Core architecture
+↓
+PHASE 2
+Premium JARVIS UI
+↓
+PHASE 3
+AI backend
+↓
+PHASE 4
+Streaming
+↓
+PHASE 5
+Voice
+↓
+PHASE 6
+Fish Audio
+↓
+PHASE 7
+Memory
+↓
+PHASE 8
+Engineering knowledge
+↓
+PHASE 9
+College/admission intelligence
+↓
+PHASE 10
+JEE intelligence
+↓
+PHASE 11
+Career intelligence
+↓
+PHASE 12
+Web research
+↓
+PHASE 13
+Analytics
+↓
+PHASE 14
+Performance
+↓
+PHASE 15
+Testing
+↓
+PHASE 16
+Production polish
+```
+
+Do not sacrifice core functionality merely to finish visual polish early.
+
+---
+
+# 85. FINAL PRODUCT NAME
+
+Use exactly:
+
+# JEEJARVIS
+
+Subtitle:
+
+> **Your Engineering Intelligence**
+
+Optional secondary line:
+
+> **Explore. Prepare. Engineer your future.**
+
+The product should feel futuristic, intelligent, trustworthy, educational, premium and distinctly built for engineering students in India.
+
+Build the entire system now.

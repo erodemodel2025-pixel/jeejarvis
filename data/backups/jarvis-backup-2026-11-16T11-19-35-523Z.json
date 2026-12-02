@@ -1,0 +1,612 @@
+{
+  "exportedAt": "2026-11-16T11:19:35.523Z",
+  "stats": {
+    "dbPath": "/app/applet/data/jarvis.db",
+    "sizeBytes": 4096,
+    "verifiedKnowledgeCount": 5,
+    "staleKnowledgeCount": 1,
+    "sourcesCount": 32,
+    "conversationsCount": 1,
+    "messagesCount": 12,
+    "userMemoryCount": 0,
+    "auditLogsCount": 3
+  },
+  "sources": [
+    {
+      "id": 1,
+      "source_name": "Wikipedia: Chief Minister of Tamil Nadu",
+      "source_url": "https://en.wikipedia.org/wiki/Chief_Minister_of_Tamil_Nadu",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-05",
+      "last_retrieved_at": "2026-11-16T11:18:55.679Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 2,
+      "source_name": "Wikipedia: Tamil Nadu Council of Ministers",
+      "source_url": "https://en.wikipedia.org/wiki/Tamil_Nadu_Council_of_Ministers",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-05",
+      "last_retrieved_at": "2026-11-16T11:18:55.679Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 3,
+      "source_name": "The Hindu: Annamalai condemns use of ‘Arohara’ chant to praise Tamil Nadu CM Vijay, Minister - T",
+      "source_url": "https://news.google.com/rss/articles/CBMi4gFBVV95cUxNLWdBdHkzYmt2WUUzNnJhNDlmc3JiRnA0bGZIdFlTcE9abzRzYXB3U1dBUHFzZzJIVUFGUm1fRC1Kc0tDTzJRVFhGMGJXX2l2M1pmRC1mendlTEZxSkNEaEJRcWY4eFVza1NrRGkzeVI1MlZQcDFVMjlTWnZGVjUwaUhtT3didjZYbUNMWkktUS1CU2JUTVFvbEZvMVdKSE9kdDY2NWtuNmV3Y2RoMHB6em1DM3BjRVV3R3JvQkdtNkdDYzJ3SnZCc0w5TTlnWkF1REozQm9mQW5FZ1I0RFJzaWhB0gHoAUFVX3lxTE9XcnVZTU9xTzJibUZKVktiNTZobGxGUjQzZUY0LXExSFZBSVRyVGZPN181RXZrOUFvUU1yb1cwRlZhdGhITWtWdzhPZjBkVHZBY3plSnNpLS1RSW1QUlZ6NGhtTUM4Y3ZRQkZmRW1HVTY4Nm9jWEMwZjdya0JuQjRBRW9TVTVXQjBZanBDWFBjajNFUTFsQTh4NXpiaXNNZmUwNGwxZkc0RDhURmJaY0RHNmVvOHBYUXYzUm1hR2VoWFJsVnZCUFZnNlpWTzhmX3dNUXZVOU5JazNZVERQa19Sdzl1SXIxUHc?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-16",
+      "last_retrieved_at": "2026-11-16T11:19:25.297Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 4,
+      "source_name": "The New Indian Express: Stalin terms TVK rule ‘bad governance’, expresses confidence in DMK’s return to power",
+      "source_url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxQbW9NWk9nMG5KRU1jRTFvZHFLeTBuN3kwdWgxd1UwdUQ4cFdKNm5nQjNoaG9GdHZpeXVyTWtOR0ZRVWJwcDMxdXdBdWFMLXcwVHdvTVo5YnVkNDB5UTd4ZjdrUlByUEQ5Z2RyNTNfVDF3LVNBV1NFMkd1eUZnYkVFdlJBWjZSSXBPTHpGQm9fZHJTMjRwVlZjVVNXWDRVVlpFQmxQVzB3enZ4aWRTY1QtQktEWndzNmNscC1CV3dFX3JwU3l0N29IeHI3WkNzQjJxUzlsRmVjeGRoYkMy0gHqAUFVX3lxTFBsWmVuay1GREJpbmVzdkwzRC1rSV9VQVdhVDlWV0dwYnl0RG95cm9iVGdJQzNEdmNmMFFZeHdWVmlPaWw2dm5LZndJSDA3ckJBUWgtbUxTME5kNE9JbU1LV1BGMFptb3JsV1BleThCWHE2Tld4X1BZdFp1X05zZlNOVXZtTDZwaVBVeGtYUkZoNE02LUstTThtWTJuVjhub09CUE1JOW90c2x3QVRqLTBTR3VwdURvQ3g5elc3TUdDcTVHN3ZlNVIweHE1SExzVEl2bkNVYllnQ1p4OUNnaG1fR1M5SGtjOGd3UQ?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-16",
+      "last_retrieved_at": "2026-11-16T11:19:25.297Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 5,
+      "source_name": "BigInfo.in: Tamil Nadu Chief Minister approves housing project worth over Rs 1,400 crore - BigInf",
+      "source_url": "https://news.google.com/rss/articles/CBMioAFBVV95cUxOcko5NU02RFFsY1Q0X09WdWpOUlFMWVlpdWFJR040RFFTdENYWWdncTBzZXFGMElRUWgzS1VENEVtODFQWWhXUTVwd3JxYmhHbjZySUJYX1VKY3NldTNPQXlGWWtiMldubjlLUl9kOEt0ZmlMTldSazBUZ0NrSW4wWEhTQmJtcDI5ZnpUSms4ck5SSldxVXhacVV1azdZaFEy?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-16",
+      "last_retrieved_at": "2026-11-16T11:19:25.297Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 6,
+      "source_name": "SabrangIndia: TN: CM Vijay’s unilateral decision to disband HLC into Inter-State Relations Condemne",
+      "source_url": "https://news.google.com/rss/articles/CBMiswFBVV95cUxOeS03MmpGUjk2NjhGcTdfNERvVnZTX3hqUzY5ZGFUOHN3VlFjc3hyRTFtLV96bGlSUk9aMEp1LXV4TzBpRkhPQjFhcmxpRUE3bmxNT1pmTzczT3hzb3lIaHh0XzVQZnR5N01zNHBEWU1jRXptQUt6Vmg0WHcwMTctX2RZd3AyNDhUaFFDSFJ1YktfOFBIbUtPTDIwR0oxeU8zNnR4Q2dpb1M3TVB4dkt6STlvMA?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-14",
+      "last_retrieved_at": "2026-11-16T11:19:25.297Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 7,
+      "source_name": "Prime Minister of India",
+      "source_url": "https://www.pmindia.gov.in/en/",
+      "domain": "pmindia.gov.in",
+      "credibility_tier": 1,
+      "publication_date": null,
+      "last_retrieved_at": "2026-11-16T11:19:24.337Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 8,
+      "source_name": "Know the PM | Prime Minister of India",
+      "source_url": "https://www.pmindia.gov.in/en/pms-profile/",
+      "domain": "pmindia.gov.in",
+      "credibility_tier": 1,
+      "publication_date": null,
+      "last_retrieved_at": "2026-11-16T11:19:25.044Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 9,
+      "source_name": "Wikipedia: Prime Minister of India",
+      "source_url": "https://en.wikipedia.org/wiki/Prime_Minister_of_India",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-16",
+      "last_retrieved_at": "2026-11-16T11:19:02.196Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 10,
+      "source_name": "Wikipedia: List of prime ministers of India",
+      "source_url": "https://en.wikipedia.org/wiki/List_of_prime_ministers_of_India",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-09",
+      "last_retrieved_at": "2026-11-16T11:19:02.196Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 11,
+      "source_name": "Narendra Modi - Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Narendra_Modi",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2003-01-04",
+      "last_retrieved_at": "2026-11-16T11:19:25.045Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 12,
+      "source_name": "DW.com: India news: Modi heads to ASEAN meet in Manila - DW.com",
+      "source_url": "https://news.google.com/rss/articles/CBMiiAFBVV95cUxOU3ByTDhnMGJ6RTIyLUlZdWlXbU5MaUFMSkZtak1yRXk0SjhQQUhEVV9keDhoR3NTNzh0ZzFCaGdGMFAtRVdfSXJPZ3VCRHhQdXlabzdBTF9INGtUMWtqQVpoWHVZQlIzWVZaYmNEZ1kyN19QbzJKQ0gzUHppejhVRWpTQ1RSRV9Z?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-16",
+      "last_retrieved_at": "2026-11-16T11:19:24.339Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 13,
+      "source_name": "Wikipedia: Micron Technology",
+      "source_url": "https://en.wikipedia.org/wiki/Micron_Technology",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-12",
+      "last_retrieved_at": "2026-11-16T11:19:10.117Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 14,
+      "source_name": "Wikipedia: 2026 in technology and computing",
+      "source_url": "https://en.wikipedia.org/wiki/2026_in_technology_and_computing",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-09-13",
+      "last_retrieved_at": "2026-11-16T11:19:10.117Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 15,
+      "source_name": "Britannica: History of Technology Timeline | Evolution, Digital, Medical, Information, Education,",
+      "source_url": "https://news.google.com/rss/articles/CBMicEFVX3lxTE1QWVFQTDhOMGpnSVlDZnVCRkdUYjVnYXc1UFFBbHpsaEtHUWEtME94Z0VwaUg0aDJkckxUWHh0bW04SC1tUG9KMV8zNjZPZDFzR05kbGNCTHBIUnJMV1hkZDdONDg0QTkwdkZZV0xEZU4?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-30",
+      "last_retrieved_at": "2026-11-16T11:19:10.119Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 16,
+      "source_name": "McKinsey & Company: McKinsey Technology Trends Outlook 2026 - McKinsey & Company",
+      "source_url": "https://news.google.com/rss/articles/CBMijgFBVV95cUxOS0wzb1RmNmZPeVB4QjdSZTVmcmxMVUwyT2pSYVliQVQwZ25mUFpoWlFXdGFpWnNJLVdmMncwc0twU2pxSmplU2k0WGFuRWlIT1BFQ1FzWVlCbWc2MWpzamF0LU51NVBSNURBeWhUN0VxYlA1VjMzUk16eHlBQlJ2R3F2TXAzaW9SczJId2hn?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-09-15",
+      "last_retrieved_at": "2026-11-16T11:19:10.119Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 17,
+      "source_name": "Simplilearn.com: 20 New Technology Trends for 2027 | Emerging Technologies 2027 - Simplilearn.com",
+      "source_url": "https://news.google.com/rss/articles/CBMidEFVX3lxTE96Qlh1S3htejlyck9TZjZacklqZ0dpMUpwRWJxMWtkQkVpSUl6c0I0S0M5MWdfV0JQOU0yZkpfVVFUN3kwZGFyMHFlWWdaYnIwWmpDOGxIOG96NFNYS2JfWi1VcjJxTGVzSEppUVpScGlqTksy?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-27",
+      "last_retrieved_at": "2026-11-16T11:19:10.119Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 18,
+      "source_name": "Singapore Economic Development Board (EDB): How Singapore has become a leading force in tech innovation - Singapore Economic Deve",
+      "source_url": "https://news.google.com/rss/articles/CBMipgFBVV95cUxPbG1BWlZISUFLdUlnMVVmYTdwSXZsRjFwU3otYi1kM1BoNW5LZ1ItSTVGSUppOFl3bDRhWGtkdWdvcDE0VmlVTF9Bb2tmdDB1X2I1dWR6UVY2SjBlVGlDM3NvN2trWElDQl9lUm1IMlJ1aVJlTnlZcnVmWE1ubndabHNLcW1CMkVxNTNqN3ZMQ3AyQjF5bDZXeEQtcGtmMzNYa1ZlemRn?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-03",
+      "last_retrieved_at": "2026-11-16T11:19:10.119Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 19,
+      "source_name": "Home | President of India",
+      "source_url": "https://www.presidentofindia.gov.in/",
+      "domain": "presidentofindia.gov.in",
+      "credibility_tier": 1,
+      "publication_date": null,
+      "last_retrieved_at": "2026-11-16T11:19:15.487Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 20,
+      "source_name": "The President of India, Smt Droupadi Murmu | President of India",
+      "source_url": "https://www.presidentofindia.gov.in/president-india-smt-droupadi-murmu",
+      "domain": "presidentofindia.gov.in",
+      "credibility_tier": 1,
+      "publication_date": null,
+      "last_retrieved_at": "2026-11-16T11:19:16.313Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 21,
+      "source_name": "About Us | Welcome to RASHTRAPATI BHAVAN - The Office and Residence of the President of In",
+      "source_url": "https://www.rashtrapatibhavan.gov.in/about-us",
+      "domain": "rashtrapatibhavan.gov.in",
+      "credibility_tier": 1,
+      "publication_date": null,
+      "last_retrieved_at": "2026-11-16T11:19:16.314Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 22,
+      "source_name": "Wikipedia: President of India",
+      "source_url": "https://en.wikipedia.org/wiki/President_of_India",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-16",
+      "last_retrieved_at": "2026-11-16T11:19:15.489Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 23,
+      "source_name": "Wikipedia: List of presidents of India",
+      "source_url": "https://en.wikipedia.org/wiki/List_of_presidents_of_India",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-10",
+      "last_retrieved_at": "2026-11-16T11:19:15.489Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 24,
+      "source_name": "vicepresidentofindia.nic.in: Transforming Tribal Education: From Eklavya to Excellence - vicepresidentofindia.nic.",
+      "source_url": "https://news.google.com/rss/articles/CBMimAFBVV95cUxNT1NwZ001YmR6VVhPRG9HdnJieC1ocDhMQ3RBQkthT19iZmFhWklrYUpZRXgxNzFOekVMU3JxYVppNk5JaFd5RWtKZHhXZWxHdko4dmRtWGtBdGNxd1RIRElUN19Md18xLVl2Nnh2UmxDVlhNZHIzYUdxTk9OanZKdDh4bF9oV2xKSjc4dDV0eFd5TDNwYkgzTw?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-15",
+      "last_retrieved_at": "2026-11-16T11:19:15.491Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 25,
+      "source_name": "Edappadi K. Palaniswami - Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Edappadi_K._Palaniswami",
+      "domain": "en.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2009-08-28",
+      "last_retrieved_at": "2026-11-16T11:19:22.068Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 26,
+      "source_name": "எடப்பாடி க. பழனிசாமி - தமிழ் விக்கிப்பீடியா",
+      "source_url": "https://ta.wikipedia.org/wiki/%E0%AE%8E%E0%AE%9F%E0%AE%AA%E0%AF%8D%E0%AE%AA%E0%AE%BE%E0%AE%9F%E0%AE%BF_%E0%AE%95._%E0%AE%AA%E0%AE%B4%E0%AE%A9%E0%AE%BF%E0%AE%9A%E0%AE%BE%E0%AE%AE%E0%AE%BF",
+      "domain": "ta.wikipedia.org",
+      "credibility_tier": 4,
+      "publication_date": "2011-12-10",
+      "last_retrieved_at": "2026-11-16T11:19:22.068Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 27,
+      "source_name": "Edappadi Palaniswami | Biography, Tamil Nadu, Chief Minister, AIADMK ...",
+      "source_url": "https://www.britannica.com/biography/Edappadi-Palaniswami",
+      "domain": "britannica.com",
+      "credibility_tier": 4,
+      "publication_date": null,
+      "last_retrieved_at": "2026-11-16T11:19:21.296Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 28,
+      "source_name": "The Hindu: Palaniswami declines to spell out AIADMK stand on possible no-confidence motion again",
+      "source_url": "https://news.google.com/rss/articles/CBMi-gFBVV95cUxNdlhYVjdwZ2lTZV8yUUp0QXdQdHVyTE5ia3NjakRwQmZfejhrMW9aMms0M3gwY21vdUo5LWpyMUVjRzNzUDhuQjI3X0pJSzVyRUhkbW4wMEJ0eVZMaVBkOTAteGxKQ2hpYkltMklMYXNmTW1JTFRoSzB0b1d6ejRyLW1CLXN1T0daa2xadF9jQXd4T0hBUlVfdE04V0g4bWpqQXJtZGoyOVZ4anQ2Q2ZaT2M4Y3MydDVjM0M0cVZTUHMyb1FXanV0RXlhY2FnekloOTFYakV0RnpKa0RnbXdhQkNtZElkQWQ0eFJYX2sxMUJrcUJaYjg1OTJ30gGAAkFVX3lxTFB6LVIxM2oyMDNwWHBMX2VCWVRSSjdKbnp0NnhBdnRwR21hS3QxMFdTdW5tcVZqcVAtTHMtUVRJYVVyQVgtalhFRnIxQ2E2X284TXRnbThLMUdCYkk2cS1iUEhocFhlZEpydFlVU2tCXy12Y0c0SWtQWWdTcWVIV1RnRWlaa3BzQnlTLWtNRllPNUhaUUQ3blZIeDljaGxwN09aZ3YxZGtEazNqZ2Y4SjNabk80YkRxQnVfQ183UGY5di0xODZBVGhuQjdnMFZ4dGFiWmJfZEtUTnowNy15ZXpWQlgzYlJWLVpjTjBESUdhRi0wcmxWXzd1SHBqUmt1Mk8?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-12",
+      "last_retrieved_at": "2026-11-16T11:19:21.297Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 29,
+      "source_name": "India Today: People don't know if Tamil Nadu has a government, Palaniswami attacks Vijay - India T",
+      "source_url": "https://news.google.com/rss/articles/CBMi6AFBVV95cUxQRWUwYi1tWU1KR1FMWGVNeWlyejkwVUIyRmpvR0JMczFIbWZscE5uQjNsQjhaNUZqMDBQMmZMU0xXMjRWUzY5VlRacDRnNTJ4UDhoWVlNb3hMTGRBZTNRM2F1T29GdUh3Tm1VUGJLTjZNLVVqOGJRN0VKSE5mbXFHX3JPdFFJYWk4SVAxUXhxY2hwdE9mNnptbnUtX0dmT0thSlljdzNvUHpLS3JnOUE2cjdWeVA3aUJaUkxfY3V6NGo3R2pPM1hoTkR4V3FUU3UzM2JvWFp2UXpUQl9GUXFjWUJ4ZFdWWHM10gHuAUFVX3lxTE4tVjlHLWRvczVHWjhNTkR6Sjl0WENIRFhNZ196QUFRcjNUM2Rrb2F1QWpScWFlNTBNNXZVYjVfNFBBMGE2V3FhemJySXB0MndVaFlISENUei1hdUJaRlF5ZkVXUERVSlh1ZWljaEFsWFNheWJNTlhpVFAwYWhhYTFRY3RYcDRhbmF2R21fX1g0YmZHeTl5dlZyLXFLYVpwQlp3QmFyZXdNRUM5SndzcGxoYVRqZnByZVZQZk5MbnJmZ2ZrZkFPeHRwdjRNaUd6NnhDbmZZcUE4eFlyd3VQdnJvSVpKTlF4aEdJbmJvYnc?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-11",
+      "last_retrieved_at": "2026-11-16T11:19:21.297Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 30,
+      "source_name": "The New Indian Express: No truce in sight for AIADMK as EPS loyalist rebuts Velumani remarks - The New Indian",
+      "source_url": "https://news.google.com/rss/articles/CBMiywFBVV95cUxOZGVTOEdfRXYtdE5tYzVnS0tRY1duYzdLb0JITExDSnN2UVE3b3o0TW5ldk9jcU9hQ0piOFNMcFJLelJmRkJmUThOWUJkUmhmUWtIdVRBREhJYnkzclViMmlfcjk2bFc5VjV3VHdETzhJZGhJdUM3dkNjZTlpY2tUOF9CLVVUUXJzbnRxWnNRUFo5R1daV210RXJVcGlCaWRHNTZ1eXhpOWY5b2NUTk1NU0RGZEp0NGE5aWZtdTVoeXdrb3VVZ0Zhai12d9IB2AFBVV95cUxOc2YwRjZVNEdSNU43aU1MX1hicjd0XzFGQmNvQmNhNEFuT1MyeGVoTThwQTNxSVhSanFJelJBNk45c2YxenZXekh5Z05pS1dxcHdmUXJaU3BVZU1JUWMteWI4RVYxUjJIbU5PcUZrS3ZPMU10d0pHZW5QcE9LODVWblpnOTRnRThDT1JBbTM0cmtJdEp0WDNrSE03eXhVLXZHZkRQQ0xaZ092S2FjZ0NtZ2ktOUJHdy1pTUpMTEFMaTZsdHZQX2ZQMFRtcmFRMURWTGxLSlpuMEo?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-10-18",
+      "last_retrieved_at": "2026-11-16T11:19:21.297Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 35,
+      "source_name": "NarendraModi.in: Prime Minister’s Departure Statement Ahead of His Visit to the Philippines - Narendra",
+      "source_url": "https://news.google.com/rss/articles/CBMi6wFBVV95cUxOLVlOUGNnZVhybDNsUHhRT0xFQlAzNTNyOVpWajZ1NmxGeW8zS29YTlVwYjl3ZFJMdks3NE1BS3pWWEk0cUk5OXZLTjRtX0JwZzdEdFhUU2d3aGlhYlRZSENKSEcyNzR0cGRZZkZtYWtrTDJfTzBCeFhCMUlYaWlRV1JKb2hCcTJkNTB1bUVUakxEakpvdGpEYmJqaDJPWWRyXy0yUWVLUUI5emNYVzN1MGRwZGpaNFYxdzAtZ1hXdkxBZUp5MXRaWDh0MllSVTI4T1lBWFdlM0NwU1lsbFAyZDl2TGdHYlM0d0JV?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-16",
+      "last_retrieved_at": "2026-11-16T11:19:24.339Z",
+      "last_http_status": 200
+    },
+    {
+      "id": 36,
+      "source_name": "PM India: Visit of PM to Manila, Philippines - PM India",
+      "source_url": "https://news.google.com/rss/articles/CBMimAFBVV95cUxPcUxVRnBjc2twNC1rRlpHOFh5OHd4MHVxUG55cEZNWjRmd3dlT19MZ3BNTDRiay1aaGhURV8xZDI5bUNENlNpdzBJUjB5MDA1aGJwYlN2alBscDFQOUxGNmlVZEZSSzFnTkRVV3dLQnE5V2wzZEtzajhoZzl0a0xJek5EUDVvOGdoU1VOam9vZUhsZHRUdlcwbg?oc=5",
+      "domain": "news.google.com",
+      "credibility_tier": 4,
+      "publication_date": "2026-11-12",
+      "last_retrieved_at": "2026-11-16T11:19:24.339Z",
+      "last_http_status": 200
+    }
+  ],
+  "verified_knowledge": [
+    {
+      "id": 1,
+      "normalized_query_hash": "3aa0089b2bbf6c0a2af55479190f15c6",
+      "canonical_question": "Who is the Chief Minister of Tamil Nadu?",
+      "subject_entity": "Chief Minister of Tamil Nadu",
+      "answer_summary": "Annamalai condemns use of ‘Arohara’ chant to praise Tamil Nadu CM Vijay, Minister - The Hindu. <a href=\"https://news.google.com/rss/articles/CBMi4gFBVV95cUxNLWdBdHkzYmt2WUUzNnJhNDlmc3JiRnA0bGZIdFlTcE9abzRzYXB3U1dBUHFzZzJIVUFGUm1fRC1Kc0tDTzJRVFhGMGJXX2l2M1pmRC1mendlTEZxSkNEaEJRcWY4eFVza1NrRGkzeVI1MlZQcDFVMjlTWnZGVjUwaUhtT3didjZYbUNMWkktUS1CU2JUTVFvbEZvMVdKSE9kdDY2NWtuNmV3Y2RoMHB6em1DM3BjRVV3R3JvQkdtNkdDYzJ3SnZCc0w5TTlnWkF1REozQm9mQW5FZ1I0RFJzaWhB0gHoAUFVX3lxTE9XcnVZTU9xTzJibUZKVktiNTZobGxGUjQzZUY",
+      "verification_status": "single_source",
+      "confidence": 0.72,
+      "volatility": "dynamic",
+      "verified_at": "2026-11-16T11:19:28.497Z",
+      "expires_at": "2026-11-17T11:19:28.497Z",
+      "invalidated": 1,
+      "invalidation_reason": "developer_test_invalidation",
+      "conflict_notes": "Confirmed by a single source; independent corroboration was limited."
+    },
+    {
+      "id": 2,
+      "normalized_query_hash": "74cae047248daa23ae904029fb2d165d",
+      "canonical_question": "Who is the Prime Minister of India?",
+      "subject_entity": "Prime Minister of India",
+      "answer_summary": "PM shares an article by former ISRO Chairman Shri Somanath Sreedhara Panicker highlighting India's space achievements and roadmap for future missions 16 Nov, 2026 The Prime Minister, Shri Narendra Modi, has shared an article written by former ISRO Chairman, Shri Somanath Sreedhara Panicker. PM shares an article by former Rural Development Secretary Shri Shailesh Kumar Singh highlighting how the Lakhpati Didi initiative is empowering rural women 16 Nov, 2026 The Prime Minister, Shri Narendra Modi",
+      "verification_status": "verified",
+      "confidence": 0.92,
+      "volatility": "dynamic",
+      "verified_at": "2026-11-16T11:19:25.293Z",
+      "expires_at": "2026-11-17T11:19:25.293Z",
+      "invalidated": 0,
+      "invalidation_reason": null,
+      "conflict_notes": null
+    },
+    {
+      "id": 3,
+      "normalized_query_hash": "9360fdb07edef9d97ce568e28fae113a",
+      "canonical_question": "What are the latest major technology developments?",
+      "subject_entity": "latest major technology developments",
+      "answer_summary": "Micron Technology, Inc. is an American multinational semiconductor company that manufactures computer memory and computer data storage products, including dynamic random-access memory (DRAM), flash memory, High Bandwidth Memory (HBM), and solid-state drives (SSDs). Founded in 1978 in Boise, Idaho, Micron is the only major American computer memory manufacturer. It is one of the \"Big Three\" computer memory manufacturers, along with the South Korean companies Samsung Electronics and SK Hynix.\nMicro",
+      "verification_status": "verified",
+      "confidence": 0.92,
+      "volatility": "volatile",
+      "verified_at": "2026-11-16T11:19:11.155Z",
+      "expires_at": "2026-11-16T11:49:11.155Z",
+      "invalidated": 0,
+      "invalidation_reason": null,
+      "conflict_notes": null
+    },
+    {
+      "id": 4,
+      "normalized_query_hash": "f94007af798204da3beef96757d8b4fa",
+      "canonical_question": "Who is the President of India?",
+      "subject_entity": "President of India",
+      "answer_summary": "Home | President of India Skip to main content --> Smt. Droupadi Murmu was sworn in as the 15th President of India on 25 July, 2022. Previously, she was the Governor of Jharkhand from 2015 to 2021. She has devoted her life to empowering the downtrodden as well as the marginalised sections of society and deepening the democratic values. 12 Nov 26 भारत की राष्ट्रपति श्रीमती द्रौपदी मुर्मु का एकलव्य मॉडल आवासीय विद्यालय के मेधावी विद्यार्थियों को सम्बोधन(… 11 Nov 26 भारत की राष्ट्रपति श्रीमती द्रौप",
+      "verification_status": "verified",
+      "confidence": 0.92,
+      "volatility": "dynamic",
+      "verified_at": "2026-11-16T11:19:16.895Z",
+      "expires_at": "2026-11-17T11:19:16.895Z",
+      "invalidated": 0,
+      "invalidation_reason": null,
+      "conflict_notes": null
+    },
+    {
+      "id": 5,
+      "normalized_query_hash": "8523511d8dfdeeb474d9583d1d18349a",
+      "canonical_question": "No, it is Edappadi K. Palaniswami.",
+      "subject_entity": "No, it is Edappadi K. Palaniswami",
+      "answer_summary": "Jump to content From Wikipedia, the free encyclopedia Former chief minister of Tamil (born 1954) Member of the Tamil Nadu Legislative Assembly Incumbent Assumed office 16 May 2011 Chief Minister J. Jayalalithaa In office 6 February 1989 – 13 May 1996 Chief Minister M. Karunanidhi 18th Leader of the Opposition in the Tamil Nadu Legislative Assembly In office 11 May 2021 – 10 May 2026 Deputy O. Pannerselvam 7th Chief Minister of Tamil Nadu In office 16 February 2017 – 6 May 2021 Governor C. Vidyas",
+      "verification_status": "verified",
+      "confidence": 0.92,
+      "volatility": "semi_static",
+      "verified_at": "2026-11-16T11:19:22.728Z",
+      "expires_at": "2026-11-30T11:19:22.728Z",
+      "invalidated": 0,
+      "invalidation_reason": null,
+      "conflict_notes": null
+    }
+  ],
+  "knowledge_source_links": [
+    {
+      "id": 13,
+      "knowledge_id": 3,
+      "source_id": 13,
+      "excerpt": "Micron Technology, Inc. is an American multinational semiconductor company that manufactures computer memory and computer data storage products, including dynamic random-access memory (DRAM), flash memory, High Bandwidth Memory (HBM), and solid-state drives (SSDs). Founded in 1978 in Boise, Idaho, Micron is the only major American computer memory manufacturer. It is one of the \"Big Three\" computer memory manufacturers, along with the South Korean companies Samsung Electronics and SK Hynix.\nMicron marketed its consumer products under the brand Crucial, with the sub-brand Ballistix being used to denote products targeting gaming computers, until its disestablishment in 2026. Micron and Intel together created IM Flash Technologies, which produced NAND flash memory. It owned Lexar between 2006 and 2017.\nSanjay Mehrotra has served as president and CEO of Micron since 2017.\nOn May 26, 2026, Micron became the latest U.S. company to reach a US$1 trillion market capitalization, amid surging dema",
+      "linked_at": "2026-11-16T11:19:11.155Z"
+    },
+    {
+      "id": 14,
+      "knowledge_id": 3,
+      "source_id": 14,
+      "excerpt": "Significant events that have occurred in 2026 in all fields of technology, including computing, robotics, electronics, as well as any other areas of technology as well, including any machines, devices, or other technological developments, occurrences, and items.",
+      "linked_at": "2026-11-16T11:19:11.155Z"
+    },
+    {
+      "id": 15,
+      "knowledge_id": 3,
+      "source_id": 15,
+      "excerpt": "History of Technology Timeline | Evolution, Digital, Medical, Information, Education, & Communication - Britannica. <a href=\"https://news.google.com/rss/articles/CBMicEFVX3lxTE1QWVFQTDhOMGpnSVlDZnVCRkdUYjVnYXc1UFFBbHpsaEtHUWEtME94Z0VwaUg0aDJkckxUWHh0bW04SC1tUG9KMV8zNjZPZDFzR05kbGNCTHBIUnJMV1hkZDdONDg0QTkwdkZZV0xEZU4?oc=5\" target=\"_blank\">History of Technology Timeline | Evolution, Digital, Medical, Information, Education, & Communication</a> <font color=\"#6f6f6f\">Britannica</font>",
+      "linked_at": "2026-11-16T11:19:11.155Z"
+    },
+    {
+      "id": 16,
+      "knowledge_id": 3,
+      "source_id": 16,
+      "excerpt": "McKinsey Technology Trends Outlook 2026 - McKinsey & Company. <a href=\"https://news.google.com/rss/articles/CBMijgFBVV95cUxOS0wzb1RmNmZPeVB4QjdSZTVmcmxMVUwyT2pSYVliQVQwZ25mUFpoWlFXdGFpWnNJLVdmMncwc0twU2pxSmplU2k0WGFuRWlIT1BFQ1FzWVlCbWc2MWpzamF0LU51NVBSNURBeWhUN0VxYlA1VjMzUk16eHlBQlJ2R3F2TXAzaW9SczJId2hn?oc=5\" target=\"_blank\">McKinsey Technology Trends Outlook 2026</a> <font color=\"#6f6f6f\">McKinsey & Company</font>",
+      "linked_at": "2026-11-16T11:19:11.155Z"
+    },
+    {
+      "id": 17,
+      "knowledge_id": 3,
+      "source_id": 17,
+      "excerpt": "20 New Technology Trends for 2027 | Emerging Technologies 2027 - Simplilearn.com. <a href=\"https://news.google.com/rss/articles/CBMidEFVX3lxTE96Qlh1S3htejlyck9TZjZacklqZ0dpMUpwRWJxMWtkQkVpSUl6c0I0S0M5MWdfV0JQOU0yZkpfVVFUN3kwZGFyMHFlWWdaYnIwWmpDOGxIOG96NFNYS2JfWi1VcjJxTGVzSEppUVpScGlqTksy?oc=5\" target=\"_blank\">20 New Technology Trends for 2027 | Emerging Technologies 2027</a> <font color=\"#6f6f6f\">Simplilearn.com</font>",
+      "linked_at": "2026-11-16T11:19:11.155Z"
+    },
+    {
+      "id": 18,
+      "knowledge_id": 3,
+      "source_id": 18,
+      "excerpt": "How Singapore has become a leading force in tech innovation - Singapore Economic Development Board (EDB). <a href=\"https://news.google.com/rss/articles/CBMipgFBVV95cUxPbG1BWlZISUFLdUlnMVVmYTdwSXZsRjFwU3otYi1kM1BoNW5LZ1ItSTVGSUppOFl3bDRhWGtkdWdvcDE0VmlVTF9Bb2tmdDB1X2I1dWR6UVY2SjBlVGlDM3NvN2trWElDQl9lUm1IMlJ1aVJlTnlZcnVmWE1ubndabHNLcW1CMkVxNTNqN3ZMQ3AyQjF5bDZXeEQtcGtmMzNYa1ZlemRn?oc=5\" target=\"_blank\">How Singapore has become a leading force in tech innovation</a> <font color=\"#6f6f6f\">Singapore Economic Development Board (EDB)</font>",
+      "linked_at": "2026-11-16T11:19:11.155Z"
+    },
+    {
+      "id": 19,
+      "knowledge_id": 4,
+      "source_id": 19,
+      "excerpt": "Home | President of India Skip to main content --> Smt. Droupadi Murmu was sworn in as the 15th President of India on 25 July, 2022. Previously, she was the Governor of Jharkhand from 2015 to 2021. She has devoted her life to empowering the downtrodden as well as the marginalised sections of society and deepening the democratic values. 12 Nov 26 भारत की राष्ट्रपति श्रीमती द्रौपदी मुर्मु का एकलव्य मॉडल आवासीय विद्यालय के मेधावी विद्यार्थियों को सम्बोधन(… 11 Nov 26 भारत की राष्ट्रपति श्रीमती द्रौपदी मुर्मु का दसवें स्वच्छ सर्वेक्षण पुरस्कार समारोह में सम्बोधन(HINDI) 10 Nov 26 भारत की राष्ट्रपति श्रीमती द्रौपदी मुर्मु का वष 2025 Batch केIPS Probationers को सबोधन (HINDI) 01 Nov 26 भारत की राष्ट्रपति श्रीमती द्रौपदी मुर्मु का स्वामी श्रद्धानन्द जी के बलिदान शताब्दी समारोह में संबोधन (… 01 Nov 26 भारत की राष्ट्रपति श्रीमती द्रौपदी मुर्मु का हरियाणा की स्थापना के हीरक जयंती समारोह में संबोधन (HINDI) 31 Oct 26 भारत की राष्ट्रपति श्रीमती द्रौपदी मुर्मु का नासिक त्र्यंबकेश्वर सिंहस्थ महाकुंभ 202",
+      "linked_at": "2026-11-16T11:19:16.895Z"
+    },
+    {
+      "id": 20,
+      "knowledge_id": 4,
+      "source_id": 20,
+      "excerpt": "The President of India, Smt Droupadi Murmu | President of India Skip to main content --> The President of India, Smt Droupadi Murmu",
+      "linked_at": "2026-11-16T11:19:16.895Z"
+    },
+    {
+      "id": 21,
+      "knowledge_id": 4,
+      "source_id": 21,
+      "excerpt": "About Us | Welcome to RASHTRAPATI BHAVAN - The Office and Residence of the President of India Skip to main content Contact The President of India is the head of state of the Republic of India. The President is the nominal head of the executive, the first citizen of the country, as well as the commander-in-chief of the Indian Armed Forces. Smt. Droupadi Murmu is the 15th and current President, having taken office from 25 July 2022. The President of India is the Head of the State and exercises powers as defined in the Constitution of India. The President’s Secretariat provides secretarial assistance to the President in discharging constitutional, ceremonial and other State responsibilities. The President’s Secretariat is headed by the Secretary to the President who is assisted by a team of officers as per details available on President’s Secretariat website. The President’s Secretariat includes Secretariat, Household and Garden workcharged establishments. These wings perform tasks relati",
+      "linked_at": "2026-11-16T11:19:16.895Z"
+    },
+    {
+      "id": 22,
+      "knowledge_id": 4,
+      "source_id": 22,
+      "excerpt": "The president of India  (ISO: Bhārata kē Rāṣṭrapati) is the head of state of the Republic of India. The president is the nominal head of the executive, the first citizen of the country, and the supreme commander of the Indian Armed Forces. Droupadi Murmu is the 15th and current president, having taken office on 25 July 2022.\nThe office of president was created when India's  constitution came into force and it became a republic on 26 January 1950. The president is indirectly elected by an electoral college comprising both houses of the Parliament of India and the legislative assemblies of each of India's states and territories, who themselves are all directly elected by the citizens.\nThe President ranks 1st in the Order of Precedence of India as per Article 53 of the Constitution of India states that the president can exercise their powers directly or by subordinate authority, though all of the executive powers vested in the president are, in practice, exercised by the prime minister he",
+      "linked_at": "2026-11-16T11:19:16.895Z"
+    },
+    {
+      "id": 23,
+      "knowledge_id": 4,
+      "source_id": 23,
+      "excerpt": "The president of India is the head of state of the Republic of India and the supreme commander of the Indian Armed Forces. The president is referred to as the first citizen of India. Although vested with these powers by the Constitution of India, the position is largely a ceremonial one and executive powers are de facto exercised by the prime minister.\nThe president is elected by the Electoral College composed of elected members of the parliament houses, the Rajya Sabha and the Lok Sabha, and also members of the Vidhan Sabha, the state legislative assemblies. Presidents may remain in office for a tenure of five years, as stated by article 56, part V, of the Constitution of India. In the case where a president's term of office is terminated early or during the absence of the president, the vice president assumes office. By article 70 of part V, the parliament may decide how to discharge the functions of the president where this is not possible, or in any other unexpected contingency.\nTh",
+      "linked_at": "2026-11-16T11:19:16.895Z"
+    },
+    {
+      "id": 24,
+      "knowledge_id": 4,
+      "source_id": 24,
+      "excerpt": "Transforming Tribal Education: From Eklavya to Excellence - vicepresidentofindia.nic.in. <a href=\"https://news.google.com/rss/articles/CBMimAFBVV95cUxNT1NwZ001YmR6VVhPRG9HdnJieC1ocDhMQ3RBQkthT19iZmFhWklrYUpZRXgxNzFOekVMU3JxYVppNk5JaFd5RWtKZHhXZWxHdko4dmRtWGtBdGNxd1RIRElUN19Md18xLVl2Nnh2UmxDVlhNZHIzYUdxTk9OanZKdDh4bF9oV2xKSjc4dDV0eFd5TDNwYkgzTw?oc=5\" target=\"_blank\">Transforming Tribal Education: From Eklavya to Excellence</a> <font color=\"#6f6f6f\">vicepresidentofindia.nic.in</font>",
+      "linked_at": "2026-11-16T11:19:16.895Z"
+    },
+    {
+      "id": 25,
+      "knowledge_id": 5,
+      "source_id": 25,
+      "excerpt": "Jump to content From Wikipedia, the free encyclopedia Former chief minister of Tamil (born 1954) Member of the Tamil Nadu Legislative Assembly Incumbent Assumed office 16 May 2011 Chief Minister J. Jayalalithaa In office 6 February 1989 – 13 May 1996 Chief Minister M. Karunanidhi 18th Leader of the Opposition in the Tamil Nadu Legislative Assembly In office 11 May 2021 – 10 May 2026 Deputy O. Pannerselvam 7th Chief Minister of Tamil Nadu In office 16 February 2017 – 6 May 2021 Governor C. Vidyasagar Rao Cabinet Minister Government of Tamil Nadu In office 23 May 2016 – 7 May 2021 Minister Public Works Chief Minister J. Jayalalithaa In office 23 May 2015 – 8 August 2015 Minister Forests Chief Minister J. Jayalalithaa Preceded by M. S. M. Anandan Succeeded by Dindigul C. Sreenivasan Constituency Edappadi In office 16 May 2011 – 7 May 2021 Minister Highways and Minor Ports Chief Minister J. Jayalalithaa Member of Parliament, Lok Sabha In office 10 March 1998 – 26 April 1999 Prime Minister ",
+      "linked_at": "2026-11-16T11:19:22.728Z"
+    },
+    {
+      "id": 26,
+      "knowledge_id": 5,
+      "source_id": 26,
+      "excerpt": "உள்ளடக்கத்துக்குச் செல் கட்டற்ற கலைக்களஞ்சியமான விக்கிப்பீடியாவில் இருந்து. [[ஆர். பி. உதயகுமார்]]\"},\"1namedata\":{\"wt\":\"[[மு. க. ஸ்டாலின்]]\"},\"predecessor\":{\"wt\":\"[[மு.க.ஸ்டாலின்]]\"},\"successor\":{\"wt\":\"\"},\"constituency\":{\"wt\":\"[[எடப்பாடி (சட்டமன்றத் தொகுதி)|எடப்பாடி]]\"},\"office1\":{\"wt\":\"8வது [[தமிழ்நாட்டு முதலமைச்சர்களின் பட்டியல்|தமிழக முதலமைச்சர்]]\"},\"governor1\":{\"wt\":\"[[சி. வித்தியாசாகர் ராவ்]] (கூடுதல் பொறுப்பு)<br/>[[பன்வாரிலால் புரோகித்]]\"},\"deputy1\":{\"wt\":\"[[ஓ. பன்னீர்செல்வம்]]\"},\"term_start1\":{\"wt\":\"16 பிப்ரவரி 2017\"},\"term_end1\":{\"wt\":\"6 மே 2021\"},\"predecessor1\":{\"wt\":\"[[ஓ. பன்னீர்செல்வம்]]\"},\"successor1\":{\"wt\":\"[[மு. க. ஸ்டாலின்]]\"},\"office2\":{\"wt\":\"[[சட்ட மன்ற உறுப்பினர்|தமிழ்நாடு சட்டமன்ற உறுப்பினர்]]\"},\"term_start2\":{\"wt\":\"23 மே 2011\"},\"term_end2\":{\"wt\":\"\"},\"predecessor2\":{\"wt\":\"வி. காவேரி\"},\"successor2\":{\"wt\":\"\"},\"constituency2\":{\"wt\":\"[[எடப்பாடி (சட்டமன்றத் தொகுதி)|எடப்பாடி]]\"},\"term_start3\":{\"wt\":\"6 பிப்ரவரி 1989\"},\"term_end3\":{\"wt\":\"12 மே 1996\"},\"predecessor3\":{\"wt\":\"க",
+      "linked_at": "2026-11-16T11:19:22.728Z"
+    },
+    {
+      "id": 27,
+      "knowledge_id": 5,
+      "source_id": 27,
+      "excerpt": "Edappadi Palaniswami is an Indian politician who served as the chief minister of Tamil Nadu (2017-21) and the leader of the All India Anna Dravida Munnetra Kazhagam (AIADMK; All India Dravidian Progressive Federation) party (2023-).",
+      "linked_at": "2026-11-16T11:19:22.728Z"
+    },
+    {
+      "id": 28,
+      "knowledge_id": 5,
+      "source_id": 28,
+      "excerpt": "Palaniswami declines to spell out AIADMK stand on possible no-confidence motion against TVK govt. - The Hindu. <a href=\"https://news.google.com/rss/articles/CBMi-gFBVV95cUxNdlhYVjdwZ2lTZV8yUUp0QXdQdHVyTE5ia3NjakRwQmZfejhrMW9aMms0M3gwY21vdUo5LWpyMUVjRzNzUDhuQjI3X0pJSzVyRUhkbW4wMEJ0eVZMaVBkOTAteGxKQ2hpYkltMklMYXNmTW1JTFRoSzB0b1d6ejRyLW1CLXN1T0daa2xadF9jQXd4T0hBUlVfdE04V0g4bWpqQXJtZGoyOVZ4anQ2Q2ZaT2M4Y3MydDVjM0M0cVZTUHMyb1FXanV0RXlhY2FnekloOTFYakV0RnpKa0RnbXdhQkNtZElkQWQ0eFJYX2sxMUJrcUJaYjg1OTJ30gGAAkFVX3lxTFB6LVIxM2oyMDNwWHBMX2VCWVRSSjdKbnp0NnhBdnRwR21hS3QxMFdTdW5tcVZqcVAtTHMtUVRJYVVyQVgtalhFRnI",
+      "linked_at": "2026-11-16T11:19:22.728Z"
+    },
+    {
+      "id": 29,
+      "knowledge_id": 5,
+      "source_id": 29,
+      "excerpt": "People don't know if Tamil Nadu has a government, Palaniswami attacks Vijay - India Today. <a href=\"https://news.google.com/rss/articles/CBMi6AFBVV95cUxQRWUwYi1tWU1KR1FMWGVNeWlyejkwVUIyRmpvR0JMczFIbWZscE5uQjNsQjhaNUZqMDBQMmZMU0xXMjRWUzY5VlRacDRnNTJ4UDhoWVlNb3hMTGRBZTNRM2F1T29GdUh3Tm1VUGJLTjZNLVVqOGJRN0VKSE5mbXFHX3JPdFFJYWk4SVAxUXhxY2hwdE9mNnptbnUtX0dmT0thSlljdzNvUHpLS3JnOUE2cjdWeVA3aUJaUkxfY3V6NGo3R2pPM1hoTkR4V3FUU3UzM2JvWFp2UXpUQl9GUXFjWUJ4ZFdWWHM10gHuAUFVX3lxTE4tVjlHLWRvczVHWjhNTkR6Sjl0WENIRFhNZ196QUFRcjNUM2Rrb2F1QWpScWFlNTBNNXZVYjVfNFBBMGE2V3FhemJySXB0MndVaFlISENUei1hdUJaRlF5ZkVXUERVSlh1ZWl",
+      "linked_at": "2026-11-16T11:19:22.728Z"
+    },
+    {
+      "id": 30,
+      "knowledge_id": 5,
+      "source_id": 30,
+      "excerpt": "No truce in sight for AIADMK as EPS loyalist rebuts Velumani remarks - The New Indian Express. <a href=\"https://news.google.com/rss/articles/CBMiywFBVV95cUxOZGVTOEdfRXYtdE5tYzVnS0tRY1duYzdLb0JITExDSnN2UVE3b3o0TW5ldk9jcU9hQ0piOFNMcFJLelJmRkJmUThOWUJkUmhmUWtIdVRBREhJYnkzclViMmlfcjk2bFc5VjV3VHdETzhJZGhJdUM3dkNjZTlpY2tUOF9CLVVUUXJzbnRxWnNRUFo5R1daV210RXJVcGlCaWRHNTZ1eXhpOWY5b2NUTk1NU0RGZEp0NGE5aWZtdTVoeXdrb3VVZ0Zhai12d9IB2AFBVV95cUxOc2YwRjZVNEdSNU43aU1MX1hicjd0XzFGQmNvQmNhNEFuT1MyeGVoTThwQTNxSVhSanFJelJBNk45c2YxenZXekh5Z05pS1dxcHdmUXJaU3BVZU1JUWMteWI4RVYxUjJIbU5PcUZrS3ZPMU10d0pHZW5QcE9LODVWblpnOTR",
+      "linked_at": "2026-11-16T11:19:22.728Z"
+    },
+    {
+      "id": 31,
+      "knowledge_id": 2,
+      "source_id": 7,
+      "excerpt": "PM shares an article by former ISRO Chairman Shri Somanath Sreedhara Panicker highlighting India's space achievements and roadmap for future missions 16 Nov, 2026 The Prime Minister, Shri Narendra Modi, has shared an article written by former ISRO Chairman, Shri Somanath Sreedhara Panicker. PM shares an article by former Rural Development Secretary Shri Shailesh Kumar Singh highlighting how the Lakhpati Didi initiative is empowering rural women 16 Nov, 2026 The Prime Minister, Shri Narendra Modi, has shared an article written by former Rural Development Secretary, Shri Shailesh Kumar Singh. PM extends greetings on the conclusion of the four-day Chhath Mahaparv 16 Nov, 2026 Prime Minister Shri Narendra Modi today noted that the four-day ritual of Chhath Mahaparv concluded with the offering of Arghya to the rising Sun God. PM shares a Sanskrit Subhashitam, highlighting the importance of always performing noble and positive actions 16 Nov, 2026 Prime Minister Shri Narendra Modi shared a S",
+      "linked_at": "2026-11-16T11:19:25.293Z"
+    },
+    {
+      "id": 32,
+      "knowledge_id": 2,
+      "source_id": 8,
+      "excerpt": "Know the PM | Prime Minister of India Shri Narendra Modi was sworn-in as India&rsquo;s Prime Minister for the third time on 9th June 2024, following another decisive victory in the 2024 Parliamentary elections. This victory marked the third consecutive term for Shri Modi, further solidifying his leadership. The 2024 elections saw a remarkable voter turnout, with a significant portion of the electorate showing continued confidence in Shri Modi&rsquo;s leadership and vision for the country. His campaign focused on a blend of economic development, national security, and social welfare programs, which resonated widely with the populace. Shri Modi’s third term is expected to build on the foundations laid during his previous tenures, with a renewed emphasis on technological innovation, infrastructure development, and international diplomacy, further positioning India as a global powerhouse. The unprecedented third term underscores Shri Modi’s enduring appeal and the trust placed in him by mi",
+      "linked_at": "2026-11-16T11:19:25.293Z"
+    },
+    {
+      "id": 33,
+      "knowledge_id": 2,
+      "source_id": 11,
+      "excerpt": "Jump to content From Wikipedia, the free encyclopedia \"}},\"i\":0}}]}'>Prime Minister of India since 2014 \"Modi\" and \"NaMo\" redirect here. For other uses, see Modi (disambiguation) and Namo (disambiguation) . For the 2019 film, see PM Narendra Modi (film) . Prime Minister of India Incumbent Assumed office 26 May 2014 President Pranab Mukherjee Ram Nath Kovind Droupadi Murmu Vice President See list Mohammad Hamid Ansari Incumbent Assumed office 26 May 2014 Ministry and Departments Personnel, Public Grievances and Pensions Leader of the House in Lok Sabha Incumbent Assumed office 26 May 2014 Preceded by Sushilkumar Shinde Member of Parliament, Lok Sabha Incumbent Assumed office 16 May 2014 Preceded by Murli Manohar Joshi Constituency Varanasi, Uttar Pradesh Chief Minister of Gujarat In office 7 October 2001 – 22 May 2014 Governor See list Sunder Singh Bhandari Member of Gujarat Legislative Assembly In office 15 December 2002 – 16 May 2014 Preceded by Kamlesh Patel Succeeded by Suresh Patel",
+      "linked_at": "2026-11-16T11:19:25.293Z"
+    },
+    {
+      "id": 34,
+      "knowledge_id": 2,
+      "source_id": 12,
+      "excerpt": "India news: Modi heads to ASEAN meet in Manila - DW.com. <a href=\"https://news.google.com/rss/articles/CBMiiAFBVV95cUxOU3ByTDhnMGJ6RTIyLUlZdWlXbU5MaUFMSkZtak1yRXk0SjhQQUhEVV9keDhoR3NTNzh0ZzFCaGdGMFAtRVdfSXJPZ3VCRHhQdXlabzdBTF9INGtUMWtqQVpoWHVZQlIzWVZaYmNEZ1kyN19QbzJKQ0gzUHppejhVRWpTQ1RSRV9Z?oc=5\" target=\"_blank\">India news: Modi heads to ASEAN meet in Manila</a> <font color=\"#6f6f6f\">DW.com</font>",
+      "linked_at": "2026-11-16T11:19:25.293Z"
+    },
+    {
+      "id": 35,
+      "knowledge_id": 2,
+      "source_id": 35,
+      "excerpt": "Prime Minister’s Departure Statement Ahead of His Visit to the Philippines - NarendraModi.in. <a href=\"https://news.google.com/rss/articles/CBMi6wFBVV95cUxOLVlOUGNnZVhybDNsUHhRT0xFQlAzNTNyOVpWajZ1NmxGeW8zS29YTlVwYjl3ZFJMdks3NE1BS3pWWEk0cUk5OXZLTjRtX0JwZzdEdFhUU2d3aGlhYlRZSENKSEcyNzR0cGRZZkZtYWtrTDJfTzBCeFhCMUlYaWlRV1JKb2hCcTJkNTB1bUVUakxEakpvdGpEYmJqaDJPWWRyXy0yUWVLUUI5emNYVzN1MGRwZGpaNFYxdzAtZ1hXdkxBZUp5MXRaWDh0MllSVTI4T1lBWFdlM0NwU1lsbFAyZDl2TGdHYlM0d0JV?oc=5\" target=\"_blank\">Prime Minister’s Departure Statement Ahead of His Visit to the Philippines</a> <font color=\"#6f6f6f\">NarendraModi.in<",
+      "linked_at": "2026-11-16T11:19:25.293Z"
+    },
+    {
+      "id": 36,
+      "knowledge_id": 2,
+      "source_id": 36,
+      "excerpt": "Visit of PM to Manila, Philippines - PM India. <a href=\"https://news.google.com/rss/articles/CBMimAFBVV95cUxPcUxVRnBjc2twNC1rRlpHOFh5OHd4MHVxUG55cEZNWjRmd3dlT19MZ3BNTDRiay1aaGhURV8xZDI5bUNENlNpdzBJUjB5MDA1aGJwYlN2alBscDFQOUxGNmlVZEZSSzFnTkRVV3dLQnE5V2wzZEtzajhoZzl0a0xJek5EUDVvOGdoU1VOam9vZUhsZHRUdlcwbg?oc=5\" target=\"_blank\">Visit of PM to Manila, Philippines</a> <font color=\"#6f6f6f\">PM India</font>",
+      "linked_at": "2026-11-16T11:19:25.293Z"
+    },
+    {
+      "id": 37,
+      "knowledge_id": 1,
+      "source_id": 3,
+      "excerpt": "Annamalai condemns use of ‘Arohara’ chant to praise Tamil Nadu CM Vijay, Minister - The Hindu. <a href=\"https://news.google.com/rss/articles/CBMi4gFBVV95cUxNLWdBdHkzYmt2WUUzNnJhNDlmc3JiRnA0bGZIdFlTcE9abzRzYXB3U1dBUHFzZzJIVUFGUm1fRC1Kc0tDTzJRVFhGMGJXX2l2M1pmRC1mendlTEZxSkNEaEJRcWY4eFVza1NrRGkzeVI1MlZQcDFVMjlTWnZGVjUwaUhtT3didjZYbUNMWkktUS1CU2JUTVFvbEZvMVdKSE9kdDY2NWtuNmV3Y2RoMHB6em1DM3BjRVV3R3JvQkdtNkdDYzJ3SnZCc0w5TTlnWkF1REozQm9mQW5FZ1I0RFJzaWhB0gHoAUFVX3lxTE9XcnVZTU9xTzJibUZKVktiNTZobGxGUjQzZUY0LXExSFZBSVRyVGZPN181RXZrOUFvUU1yb1cwRlZhdGhITWtWdzhPZjBkVHZBY3plSnNpLS1RSW1QUlZ6NGhtTUM4Y3ZRQkZmRW1",
+      "linked_at": "2026-11-16T11:19:28.497Z"
+    },
+    {
+      "id": 38,
+      "knowledge_id": 1,
+      "source_id": 4,
+      "excerpt": "Stalin terms TVK rule ‘bad governance’, expresses confidence in DMK’s return to power - The New Indian Express. <a href=\"https://news.google.com/rss/articles/CBMi3AFBVV95cUxQbW9NWk9nMG5KRU1jRTFvZHFLeTBuN3kwdWgxd1UwdUQ4cFdKNm5nQjNoaG9GdHZpeXVyTWtOR0ZRVWJwcDMxdXdBdWFMLXcwVHdvTVo5YnVkNDB5UTd4ZjdrUlByUEQ5Z2RyNTNfVDF3LVNBV1NFMkd1eUZnYkVFdlJBWjZSSXBPTHpGQm9fZHJTMjRwVlZjVVNXWDRVVlpFQmxQVzB3enZ4aWRTY1QtQktEWndzNmNscC1CV3dFX3JwU3l0N29IeHI3WkNzQjJxUzlsRmVjeGRoYkMy0gHqAUFVX3lxTFBsWmVuay1GREJpbmVzdkwzRC1rSV9VQVdhVDlWV0dwYnl0RG95cm9iVGdJQzNEdmNmMFFZeHdWVmlPaWw2dm5LZndJSDA3ckJBUWgtbUxTME5kNE9JbU1LV1BGMFptb3",
+      "linked_at": "2026-11-16T11:19:28.497Z"
+    },
+    {
+      "id": 39,
+      "knowledge_id": 1,
+      "source_id": 5,
+      "excerpt": "Tamil Nadu Chief Minister approves housing project worth over Rs 1,400 crore - BigInfo.in. <a href=\"https://news.google.com/rss/articles/CBMioAFBVV95cUxOcko5NU02RFFsY1Q0X09WdWpOUlFMWVlpdWFJR040RFFTdENYWWdncTBzZXFGMElRUWgzS1VENEVtODFQWWhXUTVwd3JxYmhHbjZySUJYX1VKY3NldTNPQXlGWWtiMldubjlLUl9kOEt0ZmlMTldSazBUZ0NrSW4wWEhTQmJtcDI5ZnpUSms4ck5SSldxVXhacVV1azdZaFEy?oc=5\" target=\"_blank\">Tamil Nadu Chief Minister approves housing project worth over Rs 1,400 crore</a> <font color=\"#6f6f6f\">BigInfo.in</font>",
+      "linked_at": "2026-11-16T11:19:28.497Z"
+    },
+    {
+      "id": 40,
+      "knowledge_id": 1,
+      "source_id": 6,
+      "excerpt": "TN: CM Vijay’s unilateral decision to disband HLC into Inter-State Relations Condemned: CCG - SabrangIndia. <a href=\"https://news.google.com/rss/articles/CBMiswFBVV95cUxOeS03MmpGUjk2NjhGcTdfNERvVnZTX3hqUzY5ZGFUOHN3VlFjc3hyRTFtLV96bGlSUk9aMEp1LXV4TzBpRkhPQjFhcmxpRUE3bmxNT1pmTzczT3hzb3lIaHh0XzVQZnR5N01zNHBEWU1jRXptQUt6Vmg0WHcwMTctX2RZd3AyNDhUaFFDSFJ1YktfOFBIbUtPTDIwR0oxeU8zNnR4Q2dpb1M3TVB4dkt6STlvMA?oc=5\" target=\"_blank\">TN: CM Vijay’s unilateral decision to disband HLC into Inter-State Relations Condemned: CCG</a> <font color=\"#6f6f6f\">SabrangIndia</font>",
+      "linked_at": "2026-11-16T11:19:28.497Z"
+    }
+  ],
+  "user_memory": []
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "jee-engineering-resources",
+    "title": "Trusted JEE & Engineering Preparation Resources",
+    "category": "resources",
+    "summary": "Build foundations with NCERT textbooks (Physics, Chemistry, Maths) first, reinforce with focused reference books, solve timed chapter-wise PYQs, maintain concise formula/revision notes, and practice CBT mock tests.",
+    "details": [
+      "1. NCERT Core: Non-negotiable for Chemistry (especially Inorganic & Organic reactions) and foundational Physics/Board alignment.",
+      "2. Focused Reference Books: Use one trusted problem book per subject (e.g., H.C. Verma / Irodov selectively for Physics; standard problem sets for Maths & Physical/Organic Chemistry) rather than hoarding 10 unfinished books.",
+      "3. PYQs (Previous Year Questions): Authentic past NTA JEE Main & IIT JEE Advanced papers are the gold standard benchmark.",
+      "4. Formula & Mistake Notebooks: 1–2 page chapter summaries + log of recurring traps for rapid revision."
+    ],
+    "keywords": ["resources", "books for jee", "ncert", "reference books", "pyqs", "revision notes", "study material"],
+    "relatedTopics": ["JEE Preparation", "JEE Main", "JEE Advanced"],
+    "focusPoints": ["NCERT First (Especially Chem)", "One Problem Book Per Subject", "Authentic Past PYQs", "Mistake & Formula Notebook"],
+    "careers": ["Effective Exam Preparation"],
+    "sources": [{ "name": "Presentation Domain K: Resources", "type": "conceptual" }],
+    "lastUpdated": "2026-01"
+  }
+]

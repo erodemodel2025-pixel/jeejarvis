@@ -1,0 +1,21 @@
+[
+  {
+    "id": "jee-main-overview",
+    "title": "JEE Main Examination",
+    "category": "jee-main",
+    "summary": "JEE Main is the national computer-based entrance exam conducted by NTA for admission to B.E./B.Tech programs at NITs, IIITs, and GFTIs, and acts as the qualifying screening stage for JEE Advanced.",
+    "details": [
+      "Conducting Body: National Testing Agency (NTA), typically conducted in two sessions (January and April).",
+      "Subjects: Physics, Chemistry, and Mathematics (Class 11 & 12 NCERT-aligned syllabus).",
+      "Pattern & Marking (B.E./B.Tech Paper 1): 75 compulsory questions (25 per subject: 20 MCQs + 5 compulsory Numerical Value Questions, 300 marks total). +4 marks for each correct answer, -1 negative marking for each incorrect answer in BOTH MCQs and Numerical Value Questions (0 for unattempted; verify current year's NTA bulletin for any annual update).",
+      "Admission Usage: Ranks determine JoSAA/CSAB seats across NITs, IIITs, GFTIs, and eligibility for top 2,50,000 JEE Advanced candidates."
+    ],
+    "keywords": ["jee main", "what is jee main", "jeemain", "jee main pattern", "jee main marks", "negative marking", "jee main negative marking", "numerical value", "nta", "nit admission"],
+    "relatedTopics": ["JEE Advanced", "NITs", "IIITs & GFTIs", "Boards vs JEE"],
+    "focusPoints": ["Physics, Chemistry & Maths", "75 Questions · 300 Marks (+4/-1)", "Gateway to NIT / IIIT / GFTI", "Qualifies Top 2.5L for JEE Adv"],
+    "careers": ["NITs & IIITs Admission", "JEE Advanced Qualification"],
+    "sources": [{ "name": "National Testing Agency (NTA) Information Bulletin", "url": "https://jeemain.nta.nic.in", "type": "official" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Always check the official NTA JEE Main brochure for the current exam year's exact dates and pattern updates."
+  }
+]

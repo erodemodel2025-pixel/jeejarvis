@@ -1,0 +1,21 @@
+[
+  {
+    "id": "tn-engineering-colleges",
+    "title": "Top Engineering Colleges in Tamil Nadu",
+    "category": "tamil-nadu-colleges",
+    "summary": "Tamil Nadu offers top national institutes (IIT Madras, NIT Trichy, IIITDM Kancheepuram via JEE) alongside premier Anna University and autonomous colleges (CEG, MIT, PSG Tech, SSN, TCE, CIT, GCT, VIT) via TNEA or institute exams.",
+    "details": [
+      "National Institutes in TN: IIT Madras (JEE Advanced), NIT Tiruchirappalli & IIITDM Kancheepuram (JEE Main).",
+      "Premier Anna University University Departments (TNEA): CEG Guindy (Chennai) and MIT Chromepet (Chennai).",
+      "Leading Autonomous / Aided TN Colleges (TNEA): PSG College of Technology (Coimbatore), SSN College of Engineering (Kalavakkam), Thiagarajar College of Engineering (TCE, Madurai), Coimbatore Institute of Technology (CIT), Government College of Technology (GCT, Coimbatore).",
+      "Deemed / Private Universities (Own Entrance): VIT Vellore/Chennai (VITEEE), Amrita (AEEE), SRM (SRMJEEE), SASTRA (JEE + 12th merit)."
+    ],
+    "keywords": ["tamil nadu colleges", "engineering colleges in tamil nadu", "ceg", "psg tech", "ssn", "vit", "tce", "gct", "mit chromepet", "anna university"],
+    "relatedTopics": ["TNEA", "NIT Trichy", "IIT Madras", "College Comparison"],
+    "focusPoints": ["IIT Madras & NIT Trichy (JEE)", "CEG & MIT Anna Univ (TNEA)", "PSG Tech, SSN, TCE, CIT (TNEA)", "VIT / Amrita / SASTRA Pathways"],
+    "careers": ["Core Manufacturing & EV (Coimbatore/Chennai)", "Software & VLSI Hubs (Chennai/Bengaluru)", "MS / GATE Higher Studies"],
+    "sources": [{ "name": "DoTE Tamil Nadu & Anna University Ecosystem", "url": "https://www.tneaonline.org", "type": "official" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Cutoff marks and placement averages shift every year by community category and branch—consult official TNEA cutoff archives rather than fixed estimates."
+  }
+]

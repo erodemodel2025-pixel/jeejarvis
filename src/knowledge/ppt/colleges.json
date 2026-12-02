@@ -1,0 +1,20 @@
+[
+  {
+    "id": "iiit-gfti-overview",
+    "title": "IIITs, GFTIs & College Comparison Framework",
+    "category": "college-comparison",
+    "summary": "Beyond IITs and NITs, JEE Main opens doors to 26+ IIITs (IT/Electronics focused) and GFTIs via JoSAA. Comparing any two colleges should weigh branch interest, fees, placement consistency, and accreditation.",
+    "details": [
+      "IIITs (Indian Institutes of Information Technology): Specialized heavily in CSE, IT, AI, and ECE with modern computing curricula.",
+      "GFTIs (Government Funded Technical Institutes): Central/state funded engineering universities participating in JoSAA counselling.",
+      "Smart College Comparison Checklist: Compare Admission Pathway, Tuition & Hostel Fees, Branch Syllabus, Campus Research Labs, Alumni Network, and verified multi-year Placement Reports—not a single outlier 'highest package' headline."
+    ],
+    "keywords": ["iiit", "gfti", "college comparison", "compare colleges", "fees", "average package", "highest package", "josaa"],
+    "relatedTopics": ["IITs", "NITs", "Tamil Nadu Colleges", "TNEA"],
+    "focusPoints": ["IIITs: Computing & ECE Focus", "GFTIs: JoSAA Funded Institutes", "Evaluate Median vs Highest CTC", "Fees, Labs & Branch Match"],
+    "careers": ["Product Software & Electronics", "Research Dual Degrees", "Core Engineering"],
+    "sources": [{ "name": "JoSAA & Ministry of Education India", "url": "https://josaa.nic.in", "type": "official" }],
+    "lastUpdated": "2026-01",
+    "dataNote": "Never compare colleges on a single unverified highest package claim; verify official NIRF & campus placement medians."
+  }
+]

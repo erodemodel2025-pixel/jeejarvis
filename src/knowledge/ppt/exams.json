@@ -1,0 +1,19 @@
+[
+  {
+    "id": "exams-overview",
+    "title": "Major Engineering Entrance Pathways in India",
+    "category": "exams",
+    "summary": "Engineering admissions in India happen primarily through JEE Main (NITs/IIITs/GFTIs), JEE Advanced (IITs), State Counselling/CETs (like TNEA in Tamil Nadu using 12th marks), and Institute Exams (BITSAT, VITEEE).",
+    "details": [
+      "National Track: JEE Main → NITs, IIITs, GFTIs via JoSAA; JEE Main top qualifiers → JEE Advanced → 23 IITs.",
+      "Tamil Nadu Track: TNEA Single Window Counselling uses 12th PCM marks (out of 200) for CEG, MIT, PSG Tech, GCT, TCE, SSN, and state colleges.",
+      "Autonomous / Deemed Exams: BITSAT (BITS Pilani/Goa/Hyd), VITEEE (VIT), SRMJEEE, COMEDK, MHT-CET, KCET, WBJEE."
+    ],
+    "keywords": ["engineering entrance exams", "how to join engineering", "entrance exams", "josaa", "tnea vs jee", "bitsat"],
+    "relatedTopics": ["JEE Main", "JEE Advanced", "TNEA", "IITs & NITs"],
+    "focusPoints": ["JEE Main (NIT/IIIT/GFTI)", "JEE Advanced (IITs)", "TNEA (TN 12th Marks)", "Institute Exams (BITSAT/VITEEE)"],
+    "careers": ["IITs / NITs / IIITs", "Anna Univ & TN Colleges", "BITS & Private Universities"],
+    "sources": [{ "name": "NTA / JoSAA / DoTE Framework", "type": "official" }],
+    "lastUpdated": "2026-01"
+  }
+]

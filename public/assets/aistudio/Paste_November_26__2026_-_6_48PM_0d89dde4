@@ -1,0 +1,863 @@
+
+PROJECT: JEE JARVIS — INTELLIGENCE, RELIABILITY AND UI UPGRADE
+
+You are a senior AI engineer, full-stack developer, UI/UX designer, educational technology specialist, and software quality engineer.
+
+Your task is to upgrade my EXISTING application:
+
+https://jeejarvis.ai.studio/
+
+This is an existing working AI assistant. Do not create a separate unrelated application. First inspect the existing project, understand its architecture, identify its current AI model, API configuration, UI components, voice system, and existing features.
+
+Then improve the application while preserving everything that already works.
+
+==================================================
+1. MAIN OBJECTIVE
+==================================================
+
+Transform JEE JARVIS into a highly capable, accurate, intelligent, fast, and trustworthy AI assistant.
+
+The primary audience is JEE Main and JEE Advanced aspirants, especially Indian students who need clear explanations, accurate academic information, and practical assistance.
+
+However, JARVIS must also be useful for:
+- General knowledge and current affairs.
+- Everyday questions and problem-solving.
+- Current gold and silver prices.
+- Product research and price comparisons.
+- Mathematics and equation solving.
+- Physics, Chemistry, and other academic subjects.
+- Advice for ordinary educational and personal problems.
+
+The application must prioritize:
+1. Accuracy.
+2. Clear and useful answers.
+3. Genuine reasoning ability.
+4. Verified current information.
+5. Excellent user experience.
+6. Speed and efficient API usage.
+7. Reliability and stability.
+
+Do not sacrifice accuracy for impressive-looking responses.
+
+Do not add unnecessary features, useless text, repetitive explanations, fake statistics, or decorative content that reduces usability.
+
+==================================================
+2. PRESERVE THE EXISTING PROJECT
+==================================================
+
+Before making changes:
+
+- Inspect the existing source code and application structure.
+- Identify the current frontend framework and backend.
+- Identify the currently configured AI model and API provider.
+- Identify existing API routing, environment variables, and configuration.
+- Identify the current AI orb and voice functionality.
+- Identify existing animations and visual assets.
+- Identify existing working features and preserve them.
+
+Do not delete or unnecessarily replace existing functionality.
+
+Do not redesign the introduction, opening animation, welcome screen, or existing intro sequence in this update.
+
+The new introduction will be developed separately in a later update.
+
+Do not change the application's existing identity, name, or core purpose.
+
+Implement the upgrade directly in the existing project.
+
+==================================================
+3. ADVANCED AI INTELLIGENCE
+==================================================
+
+Upgrade the intelligence behind JARVIS as much as the available models, APIs, and budget realistically permit.
+
+Inspect the current model and available alternatives.
+
+Choose an appropriate model based on:
+- Reasoning capability.
+- Mathematical accuracy.
+- Coding ability.
+- Academic explanation quality.
+- Context length.
+- Response speed.
+- Cost and free-tier availability.
+
+Do not assume that the most expensive model is automatically the best choice.
+
+If multiple models are available, implement a reliable model-routing system where appropriate.
+
+Suggested routing:
+
+A. Simple questions:
+Use a fast, efficient model.
+
+B. Complex JEE Mathematics and Physics:
+Use a model with stronger reasoning capabilities.
+
+C. Coding and debugging:
+Use a model capable of accurate code analysis and generation.
+
+D. Current information:
+Use a model connected to reliable search or data-retrieval tools.
+
+E. Product research:
+Use search and comparison tools capable of retrieving current listings.
+
+F. Complex multi-step tasks:
+Use a stronger reasoning model if available and justified.
+
+Do not invent model names, capabilities, or API endpoints.
+
+Use only models and tools that are actually available.
+
+If a model or API is unavailable, provide a graceful fallback.
+
+Keep the model configuration modular so I can change models later without rewriting the entire application.
+
+Do not expose API keys, internal credentials, or private configuration in frontend code.
+
+==================================================
+4. JARVIS RESPONSE QUALITY
+==================================================
+
+JARVIS must communicate like an intelligent, precise, helpful assistant.
+
+Every response should prioritize the user's actual question.
+
+Avoid:
+- Unnecessary introductions.
+- Repeating the question.
+- Excessive greetings.
+- Generic motivational speeches.
+- Long paragraphs without useful information.
+- Unnecessary disclaimers.
+- Invented facts.
+- Fake citations.
+- Irrelevant suggestions.
+- Repeating the same conclusion multiple times.
+
+Use the following response strategy:
+
+For a simple factual question:
+Give the direct answer first, followed by a short explanation if needed.
+
+For a complex question:
+Explain the key concept, reasoning, and conclusion in a structured way.
+
+For a mathematical problem:
+Show the important steps and the final answer.
+
+For current information:
+State the information, its source, and when it was verified.
+
+For advice:
+Understand the situation before recommending a solution.
+
+For an uncertain question:
+Clearly identify what is uncertain instead of pretending to know.
+
+Use concise answers by default, but provide detailed explanations when the question requires them.
+
+Allow the user to request:
+- Brief answer.
+- Detailed explanation.
+- Step-by-step explanation.
+- Beginner-friendly explanation.
+- Exam-oriented explanation.
+
+Support English and Tamil explanations. Support Tanglish where practical.
+
+Do not force Tamil into an English conversation or vice versa.
+
+==================================================
+5. JEE LEARNING MODE
+==================================================
+
+JARVIS must function as a serious JEE learning assistant.
+
+Support:
+- JEE Main.
+- JEE Advanced.
+- NCERT concepts.
+- Physics.
+- Chemistry.
+- Mathematics.
+- Numerical problems.
+- Multiple-choice questions.
+- Assertion and reasoning questions.
+- Conceptual questions.
+- Previous-year questions when their source is available.
+- Exam-oriented revision.
+
+For academic questions:
+
+1. Identify the subject and topic.
+2. Understand what the question is asking.
+3. Identify the relevant concept.
+4. Select the appropriate formula or method.
+5. Solve carefully.
+6. Verify the result.
+7. Present the answer clearly.
+
+For numerical problems, include:
+- Given information.
+- Required quantity.
+- Relevant formula.
+- Substitution.
+- Calculation.
+- Final answer with units.
+
+For conceptual questions:
+Explain the actual underlying concept rather than merely providing a memorized definition.
+
+For JEE Advanced-level questions:
+Use appropriate depth and mathematical rigor.
+
+For JEE Main questions:
+Prioritize efficient, accurate, exam-relevant methods.
+
+Do not automatically use lengthy explanations for easy questions.
+
+Do not invent previous-year questions or falsely label generated questions as official PYQs.
+
+If a user uploads a question image, inspect the image carefully. If any value, symbol, or condition is unclear, ask for clarification instead of guessing.
+
+==================================================
+6. MATHEMATICS SOLVER
+==================================================
+
+Build a reliable mathematical problem-solving capability.
+
+Support:
+- Arithmetic.
+- Algebra.
+- Trigonometry.
+- Coordinate geometry.
+- Calculus.
+- Limits.
+- Differentiation.
+- Integration.
+- Differential equations.
+- Vectors.
+- Three-dimensional geometry.
+- Matrices and determinants.
+- Probability.
+- Complex numbers.
+- Sequences and series.
+- JEE-level mathematical problems.
+
+The system must:
+
+A. Understand the mathematical expression accurately.
+
+B. Identify the appropriate solution method.
+
+C. Solve step by step.
+
+D. Check algebraic transformations.
+
+E. Verify the final result using an independent method where practical.
+
+F. Check restrictions, domains, units, and extraneous solutions.
+
+G. Clearly distinguish exact answers from approximations.
+
+H. Use correct mathematical notation.
+
+I. Render equations properly in the UI using a suitable mathematics renderer.
+
+J. Handle long equations without breaking the layout.
+
+Where useful, implement a mathematics computation tool or symbolic mathematics library.
+
+Do not rely exclusively on the language model for arithmetic or symbolic calculations if a reliable computational method is available.
+
+If the result cannot be verified, disclose the uncertainty.
+
+Do not claim that an equation has been solved or verified unless the computation actually occurred.
+
+For equation-solving requests, provide:
+- The original equation.
+- The method.
+- The important steps.
+- The final answer.
+- A verification when practical.
+
+==================================================
+7. PHYSICS AND CHEMISTRY SOLVING
+==================================================
+
+Improve Physics and Chemistry problem-solving capabilities.
+
+For Physics:
+- Identify the physical principle.
+- List relevant quantities.
+- Check units and dimensions.
+- Select the appropriate equations.
+- Solve systematically.
+- Verify whether the answer is physically meaningful.
+
+For Chemistry:
+- Identify the relevant chemical concept.
+- Check reaction conditions.
+- Balance equations where necessary.
+- Verify stoichiometric calculations.
+- Check units, significant figures, and assumptions.
+- Distinguish standard conditions from user-specified conditions.
+
+For numerical answers, do not invent missing data.
+
+If a problem is ambiguous, explain the ambiguity and ask for the missing information.
+
+==================================================
+8. CURRENT INFORMATION AND WEB SEARCH
+==================================================
+
+JARVIS must provide accurate and up-to-date information when the question requires current facts.
+
+Implement a search-grounded information system using supported tools.
+
+Use live search when the user asks about:
+- Today's news.
+- Current affairs.
+- Government announcements.
+- Examination notifications.
+- Entrance examination dates.
+- Cutoffs and admission information.
+- Current gold and silver rates.
+- Current product prices.
+- Current model or technology information.
+- Other time-sensitive facts.
+
+Do not use outdated model knowledge as if it were live information.
+
+When a search is needed:
+
+1. Identify the specific information required.
+2. Search using relevant queries.
+3. Retrieve reliable sources.
+4. Check publication dates and update times.
+5. Compare sources when necessary.
+6. Extract only relevant information.
+7. Summarize the findings.
+8. Provide source links.
+
+Prefer:
+- Official government websites.
+- Official examination authorities.
+- Official institutional websites.
+- Reputable news organizations.
+- Recognized financial data providers.
+- Official product and manufacturer websites.
+- Reliable marketplace listings.
+
+For current affairs, distinguish:
+- Confirmed facts.
+- Announcements.
+- Reports.
+- Opinions.
+- Predictions.
+
+Never invent a news event, announcement, date, statistic, or source.
+
+If live search fails, clearly say that the information could not be verified.
+
+Do not silently substitute old information.
+
+==================================================
+9. TODAY'S GOLD AND SILVER RATE
+==================================================
+
+Implement a current precious-metal price feature.
+
+The user should be able to ask naturally:
+
+"What is today's gold rate?"
+
+"Gold rate in Tamil Nadu today?"
+
+"How much is 22K gold per gram?"
+
+"Today's silver rate?"
+
+Support relevant options such as:
+- Gold or silver.
+- 24K, 22K, and other available gold purities.
+- Price per gram.
+- Price per 10 grams.
+- Indian rupees.
+- Relevant location when required.
+
+For every result, display:
+
+- Metal.
+- Purity, if applicable.
+- Price.
+- Unit.
+- Currency.
+- Location or market.
+- Date and time of the data.
+- Source.
+
+Clearly distinguish:
+- Market price.
+- Retail jewellery price.
+- Indicative price.
+- Final jewellery purchase price.
+
+Explain that jewellery prices may include making charges, taxes, and other applicable charges when relevant.
+
+Do not confuse:
+- 24K and 22K prices.
+- Per gram and per 10 grams.
+- International spot prices and Indian retail prices.
+
+Do not invent today's rate.
+
+If a reliable live source is unavailable, say so.
+
+==================================================
+10. PRODUCT SEARCH AND PRICE COMPARISON
+==================================================
+
+JARVIS must help users research products and compare current prices.
+
+Examples:
+
+"Find a good laptop for JEE preparation."
+
+"Compare these two headphones."
+
+"Which phone is better for gaming?"
+
+"Find a reliable product under ₹10,000."
+
+"Check the current price of this product."
+
+When product search is required:
+
+- Search for the exact product or requested category.
+- Retrieve current product listings.
+- Identify the retailer or marketplace.
+- Check the listed price.
+- Check availability when available.
+- Identify the exact product model.
+- Compare important specifications.
+- Compare warranty and return information when available.
+- Provide direct links to the relevant listings.
+
+Do not fabricate product listings, ratings, reviews, specifications, or prices.
+
+Do not confuse different versions of the same product.
+
+When comparing products, focus on the user's actual requirements.
+
+For example, for a student laptop:
+Consider performance, battery life, display, reliability, and price.
+
+For gaming:
+Consider actual gaming performance, supported games, display, cooling, and value.
+
+For every comparison, explain:
+- What is better.
+- Why it is better.
+- What trade-offs exist.
+- Which option is more suitable for the stated requirements.
+
+If current prices cannot be verified, label them as unverified or omit them.
+
+Never pretend to have checked a live product listing when no search occurred.
+
+==================================================
+11. PERSONAL PROBLEM-SOLVING AND ADVICE
+==================================================
+
+JARVIS must help users understand ordinary problems and make better decisions.
+
+Examples:
+- Study planning.
+- Time management.
+- Choosing between academic options.
+- Understanding difficult concepts.
+- Organizing tasks.
+- Troubleshooting technical problems.
+- Comparing career options.
+- Preparing for examinations.
+
+For advice:
+
+1. Understand the user's situation.
+2. Identify the actual problem.
+3. Separate facts from assumptions.
+4. Consider practical constraints.
+5. Offer realistic options.
+6. Explain the advantages and disadvantages.
+7. Recommend a sensible next step.
+
+Do not give generic advice that ignores the user's situation.
+
+Do not claim professional expertise where it does not exist.
+
+For medical, legal, financial, or other high-stakes questions, be careful, transparent, and appropriately limited.
+
+If a user expresses serious emotional distress, respond with empathy and prioritize their safety rather than treating the message as an ordinary productivity question.
+
+==================================================
+12. ADVANCED DARK ANIMATED BACKGROUND
+==================================================
+
+Upgrade the existing JARVIS interface with a premium dark animated background.
+
+The visual design should feel:
+- Futuristic.
+- Intelligent.
+- Cinematic.
+- Minimal.
+- Premium.
+- Technologically advanced.
+
+The background must act as a subtle backdrop behind the existing AI orb.
+
+Use a dark science-fiction environment with:
+- Deep black and dark navy tones.
+- Subtle moving particles.
+- Gentle ambient light.
+- Slow-moving abstract energy patterns.
+- Soft gradients.
+- A restrained sense of depth.
+- Smooth, elegant animation.
+
+If a suitable video asset is available, use it as a full-screen background video.
+
+The background video must:
+- Loop seamlessly.
+- Play without sound.
+- Use autoplay where supported.
+- Be muted.
+- Use a suitable dark overlay.
+- Remain behind the orb and interface.
+- Avoid distracting flashes or rapid movement.
+- Maintain good performance.
+
+Do not use a random unrelated stock video.
+
+Prefer an abstract futuristic space, energy field, or cinematic technological environment.
+
+If no suitable video asset is available, create a visually similar animated background using lightweight CSS, Canvas, or WebGL effects.
+
+Do not make a video asset a hard requirement for the application to work.
+
+The background must not reduce readability.
+
+Add a reduced-motion mode and respect the user's device accessibility settings.
+
+On mobile or low-performance devices, use a lightweight fallback.
+
+==================================================
+13. AI ORB
+==================================================
+
+Preserve the existing AI orb and improve its visual integration with the new background.
+
+The orb should remain the primary visual focus.
+
+Use subtle animations:
+- Idle state.
+- Listening state.
+- Processing state.
+- Speaking state.
+- Error state.
+
+The orb should respond smoothly to the assistant's actual state.
+
+Do not make the orb appear to be listening or speaking when it is not.
+
+Avoid excessive glow, constant aggressive movement, or animations that distract from the assistant.
+
+Ensure that the orb does not obstruct the conversation.
+
+Do not redesign the introduction or welcome animation in this update.
+
+==================================================
+14. CHAT INTERFACE
+==================================================
+
+Create a clean, highly readable conversation interface.
+
+Requirements:
+- Clear user and assistant messages.
+- Proper spacing.
+- Readable typography.
+- Good contrast.
+- Responsive layout.
+- Smooth scrolling.
+- Proper mathematical formatting.
+- Source links when available.
+- Copy response functionality.
+- Clear loading indicators.
+- Useful error messages.
+- Ability to stop an ongoing response if supported.
+- Proper handling of long answers.
+- Good mobile and desktop layouts.
+
+Avoid unnecessary dashboards, menus, decorative cards, and excessive interface elements.
+
+Keep the experience centered on the conversation and AI orb.
+
+The user should be able to ask a question immediately without navigating through multiple screens.
+
+==================================================
+15. VOICE INTERACTION
+==================================================
+
+Preserve and improve the existing voice functionality.
+
+Requirements:
+- Microphone input.
+- Speech-to-text.
+- Text-to-speech.
+- Clear listening indicators.
+- Clear speaking indicators.
+- Ability to stop speech.
+- Proper handling of microphone permissions.
+- Proper handling of speech recognition errors.
+- Responsive voice interaction.
+
+Do not break the existing voice pipeline.
+
+Do not automatically activate the microphone without the user's explicit action.
+
+Keep the existing voice identity unless a change is necessary for compatibility.
+
+Do not add a new intro or voice announcement in this update.
+
+==================================================
+16. TECHNICAL ARCHITECTURE
+==================================================
+
+Improve the existing architecture without unnecessarily rewriting it.
+
+Use a clean separation between:
+
+- Frontend UI.
+- AI model integration.
+- API routing.
+- Search and information retrieval.
+- Mathematical computation.
+- Product research.
+- Data processing.
+- Configuration.
+- Error handling.
+
+Keep the architecture modular.
+
+Use secure server-side API calls wherever appropriate.
+
+Never expose secret API keys in frontend code.
+
+Do not hardcode secrets into source files.
+
+Use environment variables or the platform's supported secure secret management.
+
+Do not remove existing configuration without understanding its purpose.
+
+Implement graceful fallbacks when a tool or provider is unavailable.
+
+Avoid unnecessary dependencies.
+
+Do not introduce an external service unless it provides genuine value.
+
+==================================================
+17. API COST AND PERFORMANCE
+==================================================
+
+The project must remain practical to operate.
+
+Prioritize free or low-cost options where possible.
+
+Do not assume that an API is free simply because it has a free tier.
+
+Inspect the actual available usage limits and configuration.
+
+Optimize:
+- Token usage.
+- Search calls.
+- Response latency.
+- Repeated requests.
+- Unnecessary model switching.
+- Background processes.
+
+Use caching only where appropriate.
+
+Never cache live prices or time-sensitive facts beyond a reasonable freshness period.
+
+Do not return cached information as live information.
+
+Avoid unnecessary repeated API calls.
+
+Do not introduce paid services without clearly identifying the requirement.
+
+==================================================
+18. ACCURACY AND ANTI-HALLUCINATION RULES
+==================================================
+
+Accuracy is a critical requirement.
+
+JARVIS must:
+
+- Never fabricate sources.
+- Never invent search results.
+- Never invent live prices.
+- Never invent examination dates.
+- Never invent mathematical calculations.
+- Never claim to have verified information when it has not.
+- Clearly distinguish verified facts from estimates.
+- State when information is incomplete.
+- Ask for clarification when the question is ambiguous.
+- Use computational verification where appropriate.
+- Prefer official sources for examination information.
+- Provide citations for search-grounded factual claims.
+
+If two reliable sources disagree, explain the disagreement.
+
+If a source is old, identify its date.
+
+If the information cannot be verified, say so directly.
+
+Do not use confident wording to hide uncertainty.
+
+==================================================
+19. SECURITY AND RELIABILITY
+==================================================
+
+Inspect the application for:
+- Exposed API keys.
+- Unsafe API calls.
+- Broken error handling.
+- Unnecessary permissions.
+- Unvalidated user input.
+- Unreliable data processing.
+- Security issues introduced by new dependencies.
+
+Do not log private user content unnecessarily.
+
+Do not store conversations without an appropriate reason and clear user expectations.
+
+Prevent the interface from crashing when:
+- The API is unavailable.
+- A request times out.
+- Search returns no results.
+- A response is incomplete.
+- The user sends an empty message.
+- A user submits multiple requests quickly.
+- A mathematical expression is invalid.
+- The browser does not support a particular animation.
+
+==================================================
+20. TESTING AND VERIFICATION
+==================================================
+
+After implementation, test the actual application.
+
+Do not stop after generating code.
+
+Test at least the following:
+
+TEST 1:
+Ask a simple general knowledge question.
+
+TEST 2:
+Ask a difficult JEE Mathematics problem.
+
+TEST 3:
+Ask a Physics numerical question.
+
+TEST 4:
+Ask a Chemistry numerical question.
+
+TEST 5:
+Ask for today's gold rate.
+
+TEST 6:
+Ask for a current product price.
+
+TEST 7:
+Ask for a comparison between two products.
+
+TEST 8:
+Ask for current examination information.
+
+TEST 9:
+Ask an ambiguous question and check whether JARVIS requests clarification.
+
+TEST 10:
+Ask a question that cannot be verified and check whether JARVIS admits uncertainty.
+
+TEST 11:
+Test the background animation and AI orb.
+
+TEST 12:
+Test the application on mobile and desktop layouts.
+
+TEST 13:
+Test voice input and output if available.
+
+TEST 14:
+Test API failure and recovery.
+
+TEST 15:
+Test mathematical equation formatting and long responses.
+
+Verify that:
+- The actual features work.
+- The data is genuinely retrieved where required.
+- Sources are displayed correctly.
+- No fake prices or citations are generated.
+- Existing functionality is preserved.
+- The application remains responsive.
+
+Fix any errors discovered during testing.
+
+==================================================
+21. IMPLEMENTATION RULES
+==================================================
+
+Do not merely provide a design proposal.
+
+Implement the changes in the existing project.
+
+Do not create fake buttons that do nothing.
+
+Do not create placeholder search results and present them as real data.
+
+Do not replace the existing AI with a weaker model without justification.
+
+Do not delete existing working functionality.
+
+Do not introduce a new intro sequence.
+
+Do not add unnecessary features outside this scope.
+
+If a requested feature cannot be implemented with the available tools, explain the limitation and implement the best reliable fallback.
+
+If an important API or model configuration is missing, identify exactly what is needed rather than inventing credentials.
+
+After completing the implementation, provide a concise report containing:
+
+1. What was changed.
+2. Which new features are working.
+3. Which existing features were preserved.
+4. Which tests were performed.
+5. Any limitations or unavailable APIs.
+6. Any configuration or API keys I still need to provide.
+7. Any remaining issues that need attention.
+
+FINAL GOAL:
+
+Create a highly polished, intelligent, accurate, reliable, and useful JEE JARVIS assistant.
+
+It must feel like a serious educational AI tool rather than an ordinary chatbot with a futuristic appearance.
+
+Every feature must provide genuine value.
+
+Prioritize accuracy, clarity, and usefulness over unnecessary complexity.

@@ -1,0 +1,10 @@
+{
+  "name": "J.A.R.V.I.S. — Personal Engineering Intelligence",
+  "description": "JEE JARVIS — An intelligent personal AI assistant developed by SHARAN V (Class 11-A1) combining conversational AI, voice interaction, computer control, live research, computer vision, and task automation.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

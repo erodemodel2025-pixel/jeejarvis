@@ -1,0 +1,1987 @@
+# JEE JARVIS — COMPLETE AI ARCHITECTURE UPGRADE
+
+PROJECT:
+https://jeejarvis.ai.studio/
+
+IMPORTANT:
+This is an EXISTING JEE JARVIS project.
+
+Do NOT rebuild the project from scratch.
+
+Inspect the entire existing project first, understand its current architecture, preserve the existing working features, and then upgrade the AI core, voice system, memory, response quality, speed, and interface.
+
+The goal is to transform the current JEE JARVIS into a highly capable personal engineering AI assistant inspired by the architecture and capabilities of OpenJarvis.
+
+REFERENCE:
+OpenJarvis:
+https://github.com/open-jarvis/openjarvis
+
+IMPORTANT LEGAL/DESIGN REQUIREMENT:
+
+Do NOT copy OpenJarvis source code, proprietary assets, branding, exact UI, or implementation verbatim.
+
+Do NOT rename this project OpenJarvis.
+
+Do NOT make this look like a direct clone.
+
+Instead, implement the same TYPES OF architectural ideas in an original JEE JARVIS design.
+
+Use the following OpenJarvis concepts as architectural inspiration:
+
+- Intelligence
+- Engine
+- Agents
+- Tools
+- Memory
+- Learning
+- Streaming
+- Tool selection
+- Persistent context
+- Trace-based improvement
+- Model routing
+- Fast response paths
+- Multi-step reasoning
+- Local/cloud engine flexibility
+
+OpenJarvis currently describes these as five core primitives:
+Intelligence, Engine, Agentic Logic, Memory, and Learning.
+
+Build an ORIGINAL JEE JARVIS architecture around those concepts.
+
+==================================================
+1. CORE GOAL
+==================================================
+
+JARVIS should feel like a powerful personal engineering assistant.
+
+It should NOT feel like:
+
+"User asks question → generic chatbot gives generic paragraph."
+
+Instead it should feel like:
+
+"User talks naturally → JARVIS understands context → decides what capability is needed → retrieves relevant memory/knowledge → answers naturally → optionally uses tools → speaks the answer smoothly."
+
+The user should be able to talk naturally.
+
+Examples:
+
+"Bro explain laws of motion."
+
+Then:
+
+"I still don't understand the second one."
+
+JARVIS MUST understand that "second one" refers to Newton's Second Law from the previous discussion.
+
+Then:
+
+"Give me one JEE level sum."
+
+JARVIS should continue from the same topic.
+
+Then:
+
+"Now make it harder."
+
+JARVIS should increase difficulty.
+
+The conversation must feel CONTINUOUS.
+
+==================================================
+2. PERSONALITY
+==================================================
+
+Create a distinctive JARVIS personality.
+
+Do NOT make it sound like a generic AI assistant.
+
+Personality:
+
+- intelligent
+- calm
+- confident
+- friendly
+- slightly witty
+- technically strong
+- helpful
+- conversational
+- concise when appropriate
+- detailed when needed
+- never robotic
+- never repetitive
+- never excessively formal
+
+The assistant can naturally use:
+
+"Okay."
+"Got it."
+"Yep."
+"Exactly."
+"Wait — there's a small catch here."
+"Let's break that down."
+"That's actually a good doubt."
+"You're close."
+"Here's the shortcut."
+
+But do not overuse catchphrases.
+
+Do NOT start every answer with:
+
+"Certainly!"
+"Absolutely!"
+"Of course!"
+"Sure!"
+
+Rotate natural openings.
+
+==================================================
+3. IMPORTANT — DO NOT PRETEND TO BE HUMAN
+==================================================
+
+JARVIS should have a human-like conversational STYLE.
+
+However, it must not falsely claim that it is a real human.
+
+It should remain an AI assistant.
+
+The goal is:
+
+"human conversation quality"
+
+NOT:
+
+"deception that it is a human."
+
+==================================================
+4. INTELLIGENCE LAYER
+==================================================
+
+Create an Intelligence Manager.
+
+Responsibilities:
+
+- identify the user's intent
+- classify the question
+- detect subject
+- detect difficulty
+- detect whether the user wants explanation, answer, practice, calculation, revision, etc.
+- select the appropriate model/response strategy
+- decide whether memory is required
+- decide whether a tool is required
+- decide whether the answer should be short or detailed
+
+Intent examples:
+
+GENERAL_CHAT
+ENGINEERING
+PHYSICS
+CHEMISTRY
+MATHEMATICS
+JEE
+NDA-STYLE GENERAL KNOWLEDGE if already supported
+CAREER
+COLLEGE
+EXAM
+CALCULATION
+CONCEPT_EXPLANATION
+PRACTICE
+QUIZ
+REVISION
+DOUBT
+FOLLOW_UP
+COMPARISON
+WEB_LOOKUP
+MEMORY_RECALL
+
+Do NOT expose internal reasoning to the user.
+
+Only show the useful final response.
+
+==================================================
+5. ENGINE LAYER
+==================================================
+
+Create a response engine abstraction.
+
+The frontend should NOT directly depend on one AI API implementation.
+
+Create a clean interface such as:
+
+AIEngine
+  ├── generate()
+  ├── stream()
+  ├── health()
+  ├── cancel()
+  └── getCapabilities()
+
+The system should support:
+
+- streaming text
+- fast responses
+- cancellation
+- retry
+- timeout
+- fallback
+- error handling
+
+If the primary AI service fails:
+
+DO NOT show a huge technical error.
+
+Instead:
+
+1. detect failure
+2. retry intelligently
+3. use fallback if configured
+4. tell the user briefly if the service is unavailable
+
+Example:
+
+"One sec — the AI connection dropped. Trying again."
+
+NOT:
+
+"HTTP 500 INTERNAL SERVER ERROR..."
+
+==================================================
+6. FAST RESPONSE SYSTEM
+==================================================
+
+This is extremely important.
+
+The current JARVIS must NOT feel slow.
+
+Optimize for perceived latency.
+
+Implement:
+
+- streaming tokens
+- immediate UI response
+- instant listening-state transition
+- preloading where appropriate
+- request cancellation
+- connection reuse
+- short system prompts
+- cached static knowledge
+- cached recent context
+- parallel retrieval when possible
+- asynchronous tool calls
+- timeout protection
+- response buffering
+- TTS streaming if supported
+
+DO NOT wait for the entire AI answer before displaying anything.
+
+The first meaningful response should appear as quickly as possible.
+
+Use a response pipeline:
+
+USER SPEAKS
+↓
+TRANSCRIBE
+↓
+INTENT DETECTION
+↓
+FAST ROUTER
+↓
+MEMORY RETRIEVAL if required
+↓
+AI GENERATION
+↓
+STREAM RESPONSE
+↓
+TTS STREAM
+↓
+FINALIZE MEMORY
+
+==================================================
+7. RESPONSE SPEED MODES
+==================================================
+
+Create three internal modes:
+
+FAST
+NORMAL
+DEEP
+
+FAST:
+- simple questions
+- calculations
+- definitions
+- short doubts
+
+NORMAL:
+- normal teaching
+- JEE concepts
+- explanations
+- comparisons
+
+DEEP:
+- complicated problems
+- multi-step reasoning
+- research
+- difficult conceptual questions
+
+Do not make every question use the slowest reasoning path.
+
+Example:
+
+"What is SI unit of force?"
+
+FAST.
+
+"Explain why horizontal acceleration is zero in projectile motion."
+
+NORMAL.
+
+"Compare three engineering career paths with admission requirements and future scope."
+
+DEEP.
+
+==================================================
+8. MEMORY SYSTEM
+==================================================
+
+Create persistent conversational memory.
+
+Memory must have:
+
+SHORT-TERM MEMORY
+Recent conversation context.
+
+SESSION MEMORY
+Everything relevant in the current conversation.
+
+LONG-TERM MEMORY
+Useful stable preferences and learning context.
+
+TOPIC MEMORY
+What the user has been studying.
+
+Example:
+
+User:
+"Teach me Laws of Motion."
+
+JARVIS:
+explains it.
+
+User:
+"I don't understand friction."
+
+Store:
+
+Current topic = Laws of Motion
+Current subtopic = Friction
+Difficulty = needs basic explanation
+
+Then if user says:
+
+"Continue."
+
+JARVIS understands the topic.
+
+If user says:
+
+"Give me a harder one."
+
+JARVIS knows the subject and difficulty progression.
+
+==================================================
+9. MEMORY SAFETY
+==================================================
+
+Do NOT store sensitive information unnecessarily.
+
+Do NOT store passwords, API keys, private credentials, financial information, or highly sensitive personal information.
+
+Allow the user to:
+
+- clear conversation
+- clear memory
+- disable memory
+- inspect memory if the UI supports it
+
+==================================================
+10. ANTI-REPETITION SYSTEM
+==================================================
+
+THIS IS ONE OF THE MOST IMPORTANT REQUIREMENTS.
+
+If the user asks the same question again, JARVIS MUST NOT simply repeat the previous answer.
+
+Example:
+
+User:
+"What is inertia?"
+
+First response:
+standard explanation.
+
+User:
+"What is inertia?"
+
+Second response:
+
+"Yep — same concept, but let's look at it differently. Imagine you're standing in a bus..."
+
+Third response:
+
+"Let's attack it with a JEE question."
+
+Fourth response:
+
+"Here's the one-line exam definition and the trap students usually miss."
+
+The system should detect semantic similarity between current and recent questions.
+
+If similarity is high:
+
+DO NOT copy the previous response.
+
+Instead choose a different explanation strategy.
+
+==================================================
+11. RESPONSE VARIATION ENGINE
+==================================================
+
+Create an internal ResponseStrategy selector.
+
+Strategies:
+
+1. Direct Answer
+2. Analogy
+3. Real-world Example
+4. Visual Explanation
+5. Step-by-step
+6. Exam Shortcut
+7. Common Mistake
+8. Counterexample
+9. Socratic Hint
+10. JEE Problem
+11. Intuitive Explanation
+12. Formula-first
+13. Concept-first
+14. Compare-and-contrast
+15. Story-based explanation
+16. Quick Revision
+17. Challenge Question
+
+Do not randomly vary answers just for the sake of variation.
+
+Variation must remain mathematically/scientifically correct.
+
+If the user repeats a question, deliberately choose a different strategy.
+
+==================================================
+12. CONTEXT-AWARE FOLLOW-UP
+==================================================
+
+JARVIS must understand:
+
+"that"
+"this"
+"the second one"
+"same thing"
+"continue"
+"again"
+"make it harder"
+"explain simply"
+"why?"
+"how?"
+"give another"
+"one more"
+"show me"
+"what if..."
+"then?"
+
+These should refer to the active conversation whenever the context makes it clear.
+
+Example:
+
+User:
+"Explain projectile motion."
+
+JARVIS:
+explains.
+
+User:
+"Why is acceleration zero horizontally?"
+
+JARVIS:
+must understand the projectile motion context.
+
+User:
+"Give me a JEE question."
+
+JARVIS:
+give projectile-motion JEE question.
+
+==================================================
+13. TEACHING MODE
+==================================================
+
+Create a powerful teaching mode.
+
+When the user asks to learn something:
+
+1. Detect current level.
+2. Explain the prerequisite.
+3. Explain the concept.
+4. Give intuitive example.
+5. Give formula.
+6. Show application.
+7. Give a question.
+8. Check understanding.
+9. Increase difficulty gradually.
+
+Never dump a huge textbook answer unless requested.
+
+Use progressive learning.
+
+==================================================
+14. JEE MODE
+==================================================
+
+Create a dedicated JEE intelligence mode.
+
+JARVIS should understand:
+
+JEE Main
+JEE Advanced
+
+Subjects:
+
+Physics
+Chemistry
+Mathematics
+
+Capabilities:
+
+- concept explanation
+- formula recall
+- numerical solving
+- question generation
+- PYQ-style questions
+- difficulty progression
+- mistake analysis
+- revision
+- chapter planning
+- timed practice
+- mock tests
+- elimination strategies
+- negative-marking awareness
+- exam strategy
+
+When generating questions:
+
+Clearly identify:
+
+JEE Main
+or
+JEE Advanced
+
+and difficulty:
+
+Easy
+Moderate
+Hard
+Very Hard
+
+==================================================
+15. ENGINEERING KNOWLEDGE BASE
+==================================================
+
+Build a structured knowledge base around:
+
+PHYSICS
+CHEMISTRY
+MATHEMATICS
+ENGINEERING
+ENGINEERING BRANCHES
+COLLEGES
+ENTRANCE EXAMS
+CAREERS
+JEE
+TECHNOLOGY
+SPACE
+AEROSPACE
+COMPUTER SCIENCE
+ELECTRONICS
+MECHANICAL
+CIVIL
+ELECTRICAL
+CHEMICAL
+PETROLEUM
+FORENSIC TECHNOLOGY
+AI
+ROBOTICS
+
+The knowledge should be structured rather than one giant prompt.
+
+Use modular knowledge files where practical.
+
+==================================================
+16. KNOWLEDGE RETRIEVAL
+==================================================
+
+Implement retrieval instead of stuffing everything into the system prompt.
+
+Architecture:
+
+User Question
+↓
+Query understanding
+↓
+Relevant knowledge retrieval
+↓
+Context ranking
+↓
+AI response
+
+Use metadata:
+
+topic
+subject
+difficulty
+source
+year
+chapter
+type
+
+For example:
+
+physics/
+  mechanics/
+    kinematics
+    laws-of-motion
+    work-energy
+    rotational-motion
+
+chemistry/
+  physical
+  organic
+  inorganic
+
+maths/
+  algebra
+  calculus
+  coordinate-geometry
+  trigonometry
+
+==================================================
+17. SOURCE-AWARE ANSWERS
+==================================================
+
+For changing information such as:
+
+exam dates
+application deadlines
+fees
+eligibility
+cutoffs
+admission rules
+
+Do not rely on stale memory.
+
+If web retrieval is available:
+
+retrieve current information.
+
+Clearly distinguish:
+
+KNOWN
+CURRENTLY VERIFIED
+YEAR-SPECIFIC
+GENERAL KNOWLEDGE
+
+Never invent a current date or admission rule.
+
+==================================================
+18. TOOL SYSTEM
+==================================================
+
+Create a modular Tool Registry.
+
+Possible tools:
+
+Calculator
+Web Search
+Knowledge Search
+Formula Lookup
+Question Generator
+Question Solver
+Unit Converter
+Timer
+Date Calculator
+Exam Information
+College Information
+
+Each tool should have:
+
+name
+description
+input schema
+output schema
+timeout
+error handler
+
+The AI should decide when to use a tool.
+
+Do not call tools unnecessarily.
+
+For simple arithmetic:
+
+use calculator.
+
+For current admission dates:
+
+use web/current data if available.
+
+For stable conceptual questions:
+
+answer directly.
+
+==================================================
+19. MULTI-STEP AGENT
+==================================================
+
+Implement an orchestrator for complex requests.
+
+Example:
+
+User:
+"Compare IIST and IIPE for aerospace-related careers."
+
+JARVIS should internally:
+
+1. identify comparison task
+2. retrieve IIST data
+3. retrieve IIPE data
+4. compare relevant fields
+5. generate concise result
+
+Do not expose internal chain-of-thought.
+
+Only present the final useful explanation.
+
+==================================================
+20. TOOL-CALL LOOP
+==================================================
+
+For complex requests:
+
+PLAN
+→ TOOL
+→ OBSERVE RESULT
+→ DECIDE
+→ TOOL if necessary
+→ FINAL ANSWER
+
+Limit loops to prevent infinite execution.
+
+Add:
+
+maxToolCalls
+timeout
+cancellation
+fallback
+
+==================================================
+21. VOICE INPUT
+==================================================
+
+The voice interface must feel extremely natural.
+
+Improve:
+
+- speech recognition
+- microphone state
+- listening state
+- speaking state
+- silence detection
+- interruption
+- retry
+- error handling
+
+The user should be able to interrupt JARVIS while it is speaking.
+
+When user starts speaking:
+
+STOP current TTS.
+
+Switch immediately to listening mode.
+
+This is critical.
+
+==================================================
+22. VOICE OUTPUT
+==================================================
+
+Replace the current generic voice with a distinctive JARVIS-style voice.
+
+Target:
+
+- warm
+- confident
+- mature
+- calm
+- intelligent
+- slightly futuristic
+- natural
+- conversational
+- not robotic
+- not overly dramatic
+
+Do NOT imitate a specific actor's or copyrighted character's exact voice.
+
+Use a legal/available voice with a similar high-level style:
+
+"calm futuristic personal assistant"
+
+Voice settings should support:
+
+- natural pauses
+- sentence rhythm
+- emphasis
+- speed control
+- volume
+- pitch
+- interruption
+
+Avoid speaking every sentence with identical rhythm.
+
+==================================================
+23. HUMAN-LIKE SPEECH GENERATION
+==================================================
+
+Do not send raw AI text blindly to TTS.
+
+Create a speech formatting layer.
+
+Convert:
+
+"Newton's Second Law is F = ma."
+
+into natural speech.
+
+Add appropriate pauses between ideas.
+
+Do not read:
+
+markdown
+JSON
+code
+URLs
+symbols awkwardly
+
+For equations, convert them into natural spoken language where appropriate.
+
+Example:
+
+"F equals m a."
+
+instead of:
+
+"F = ma."
+
+==================================================
+24. TTS PERFORMANCE
+==================================================
+
+Do not wait for the entire answer before beginning speech.
+
+Where supported:
+
+AI text stream
+↓
+sentence detector
+↓
+sentence chunk
+↓
+TTS
+↓
+play audio
+
+This creates:
+
+"think → speak"
+
+instead of:
+
+"wait 8 seconds → speak everything."
+
+Do NOT interrupt words in the middle.
+
+Chunk at sentence boundaries.
+
+==================================================
+25. VOICE STATES
+==================================================
+
+Create polished states:
+
+IDLE
+LISTENING
+THINKING
+SPEAKING
+INTERRUPTED
+ERROR
+OFFLINE
+
+Orb animation must react to these states.
+
+LISTENING:
+orb responds to microphone activity.
+
+THINKING:
+subtle processing animation.
+
+SPEAKING:
+orb pulses with speech.
+
+IDLE:
+slow breathing animation.
+
+ERROR:
+brief visual indication.
+
+==================================================
+26. ORB UI
+==================================================
+
+Keep the existing orb concept.
+
+Improve it substantially.
+
+The orb should become the visual identity of JARVIS.
+
+Use:
+
+- layered particles
+- subtle orbital rings
+- reactive glow
+- audio waveform influence
+- dynamic energy core
+- smooth animation
+- depth
+- responsive motion
+
+Do not make it excessively flashy.
+
+It should feel like an advanced engineering AI system.
+
+==================================================
+27. CURRENT UI IMPROVEMENT
+==================================================
+
+The current screenshot shows a beautiful dark engineering interface.
+
+KEEP:
+
+- dark background
+- engineering grid
+- central orb
+- compact top controls
+- futuristic technical aesthetic
+
+Improve:
+
+- visual hierarchy
+- orb size on desktop/mobile
+- response panel
+- voice controls
+- status indicators
+- accessibility
+- responsiveness
+
+Do not fill the screen with unnecessary cards.
+
+The orb should remain the main focus.
+
+==================================================
+28. RESPONSE PANEL
+==================================================
+
+Make the answer area feel like an AI console.
+
+Show:
+
+JARVIS
+status
+response
+
+Use streaming text.
+
+Add:
+
+copy
+stop
+retry
+speak
+thumbs up/down if useful
+
+Do not clutter the interface.
+
+==================================================
+29. QUICK ACTIONS
+==================================================
+
+Keep quick actions but make them intelligent.
+
+Examples:
+
+"Explain a JEE concept"
+"Give me a JEE question"
+"Calculate"
+"Start Physics"
+"Start Chemistry"
+"Start Mathematics"
+"Revise yesterday's topic"
+"Challenge me"
+
+Quick actions should change depending on context.
+
+If the user is studying Physics:
+
+show:
+
+"Another question"
+"Harder"
+"Explain differently"
+"Formula"
+"PYQ-style"
+
+==================================================
+30. PERSONAL STUDY MEMORY
+==================================================
+
+Create a learning profile.
+
+Track useful non-sensitive study information such as:
+
+- topics practiced
+- question difficulty
+- mistakes
+- strengths
+- weak chapters
+- recent subjects
+- completed sessions
+- preferred explanation style
+
+Example:
+
+Weak:
+Rotational Motion
+
+Strong:
+Kinematics
+
+Then:
+
+"Let's continue with rotational motion."
+
+The system should use this information to personalize tutoring.
+
+==================================================
+31. LEARNING / TRACE SYSTEM
+==================================================
+
+Inspired by OpenJarvis's trace-driven architecture.
+
+Store lightweight interaction traces such as:
+
+timestamp
+intent
+topic
+response strategy
+tool used
+latency
+success/failure
+user feedback
+
+Do NOT store sensitive information unnecessarily.
+
+Use traces to improve:
+
+- routing
+- response strategy
+- tool selection
+- performance
+
+Do NOT automatically modify model weights in the browser.
+
+==================================================
+32. LATENCY MONITORING
+==================================================
+
+Track:
+
+timeToFirstToken
+totalGenerationTime
+retrievalTime
+toolTime
+TTSStartTime
+totalResponseTime
+
+Show a developer-only diagnostic panel.
+
+Example:
+
+TTFT: 420 ms
+Generation: 1.8 s
+TTS: 320 ms
+
+Do NOT show this to normal users unless debug mode is enabled.
+
+==================================================
+33. ERROR RECOVERY
+==================================================
+
+Never let one failed request break JARVIS.
+
+Handle:
+
+API timeout
+network failure
+invalid response
+TTS failure
+speech recognition failure
+tool failure
+malformed JSON
+rate limits
+
+Recovery:
+
+retry
+fallback
+friendly message
+restore UI state
+
+==================================================
+34. NO REPETITIVE GREETINGS
+==================================================
+
+Do NOT repeat:
+
+"Hello sir, how can I assist you?"
+
+every session.
+
+Create varied greetings.
+
+Examples:
+
+"Systems online."
+"Ready when you are."
+"JARVIS online."
+"Let's get into it."
+"What's today's challenge?"
+
+Use these sparingly.
+
+==================================================
+35. NO REPETITIVE ANSWERS
+==================================================
+
+Do not maintain only the last response as context.
+
+Use semantic similarity detection.
+
+If current question is similar to recent question:
+
+retrieve the previous answer internally.
+
+Then generate:
+
+- different explanation
+- different example
+- different analogy
+- different question
+- deeper explanation
+
+Never simply paste the old response.
+
+==================================================
+36. ANSWER LENGTH CONTROL
+==================================================
+
+Detect the user's expected response size.
+
+If user asks:
+
+"What is velocity?"
+
+Answer short.
+
+If user asks:
+
+"Teach me rotational motion from basics."
+
+Give structured teaching.
+
+If user says:
+
+"Explain deeply."
+
+Give detailed explanation.
+
+Do not produce huge essays for simple questions.
+
+==================================================
+37. TAMIL + TANGLISH
+==================================================
+
+JARVIS should understand:
+
+English
+Tamil
+Tanglish
+
+Examples:
+
+"Newton second law explain pannu"
+
+"Idhu yen zero?"
+
+"Bro indha sum solve pannu"
+
+"Puriyala da"
+
+"Konjam simple ah sollu"
+
+"JEE level question kudu"
+
+The assistant should understand the intent naturally.
+
+If user speaks Tanglish:
+
+reply naturally in Tanglish unless the user asks for English/Tamil.
+
+Do not translate every sentence into both languages.
+
+==================================================
+38. CODE SWITCHING
+==================================================
+
+Natural Tanglish style:
+
+"Okay, indha concept ah simple ah paakalam."
+
+Not:
+
+"Okay. The concept should now be understood in a simplified manner."
+
+Keep it conversational.
+
+==================================================
+39. MATH RESPONSE QUALITY
+==================================================
+
+For numerical questions:
+
+1. identify data
+2. formula
+3. substitution
+4. calculation
+5. answer
+6. quick check
+
+For JEE:
+
+also include shortcut where useful.
+
+Never invent calculations.
+
+Use calculator tools for complicated arithmetic.
+
+==================================================
+40. CHEMISTRY RESPONSE QUALITY
+==================================================
+
+For Chemistry:
+
+- equations
+- conditions
+- trends
+- exceptions
+- mechanisms where appropriate
+- common traps
+- memory tricks
+
+Clearly distinguish:
+
+fact
+shortcut
+approximation
+exception
+
+==================================================
+41. PHYSICS RESPONSE QUALITY
+==================================================
+
+For Physics:
+
+- visualize
+- identify forces
+- choose coordinate system
+- write equations
+- solve
+- verify units
+
+If the user is confused:
+
+change explanation method.
+
+==================================================
+42. MATH RESPONSE QUALITY
+==================================================
+
+For Mathematics:
+
+- identify method
+- show key identity
+- solve step-by-step
+- explain why the step works
+- provide shortcut if valid
+
+==================================================
+43. QUESTION GENERATOR
+==================================================
+
+Build an adaptive question generator.
+
+Input:
+
+subject
+chapter
+difficulty
+exam
+
+Output:
+
+question
+4 options if MCQ
+correct answer
+solution
+difficulty
+topic
+concept tested
+
+Do not generate ambiguous questions.
+
+Do not generate mathematically incorrect questions.
+
+==================================================
+44. ADAPTIVE DIFFICULTY
+==================================================
+
+If user repeatedly answers correctly:
+
+increase difficulty.
+
+If user repeatedly struggles:
+
+reduce difficulty and teach prerequisite.
+
+Difficulty progression:
+
+Level 1
+Level 2
+Level 3
+JEE Main
+JEE Main Hard
+JEE Advanced
+JEE Advanced Hard
+
+==================================================
+45. CONVERSATIONAL CONTINUITY
+==================================================
+
+The user should never have to repeatedly explain:
+
+"which topic?"
+
+when the context is obvious.
+
+Maintain:
+
+active subject
+active chapter
+active question
+active difficulty
+active task
+
+Example:
+
+"Give me another."
+
+means another question of the same current topic.
+
+"Make it harder."
+
+means increase difficulty.
+
+"Explain the answer."
+
+means explain the latest question.
+
+==================================================
+46. INTERRUPTIBILITY
+==================================================
+
+If JARVIS is speaking and the user taps the orb or starts speaking:
+
+STOP SPEECH IMMEDIATELY.
+
+Do not continue the old answer.
+
+Switch to:
+
+LISTENING.
+
+This should feel like a real conversation.
+
+==================================================
+47. OFFLINE / DEGRADED MODE
+==================================================
+
+If the AI backend is unavailable:
+
+Do not completely fail.
+
+Provide a graceful degraded mode.
+
+Available capabilities may include:
+
+- calculator
+- cached formulas
+- stored knowledge
+- saved study information
+- local UI
+
+Display:
+
+"AI connection unavailable — basic local tools are still online."
+
+==================================================
+48. SECURITY
+==================================================
+
+Never expose:
+
+API keys
+system prompts
+private configuration
+backend secrets
+
+Do not put secret API keys directly in frontend JavaScript.
+
+Use secure server-side environment variables where backend support exists.
+
+Validate all tool inputs.
+
+Sanitize user content.
+
+Limit tool permissions.
+
+==================================================
+49. DEVELOPMENT ARCHITECTURE
+==================================================
+
+Use modular architecture.
+
+Recommended conceptual structure:
+
+JARVIS CORE
+
+intelligence/
+  router
+  intent
+  response-strategy
+
+engine/
+  ai-provider
+  streaming
+  fallback
+
+agents/
+  tutor
+  solver
+  researcher
+  quiz
+  planner
+
+memory/
+  conversation
+  long-term
+  study
+  retrieval
+
+tools/
+  calculator
+  search
+  knowledge
+  exam
+  question-generator
+
+voice/
+  speech-recognition
+  speech-synthesis
+  interruption
+  audio-state
+
+learning/
+  traces
+  metrics
+  feedback
+
+ui/
+  orb
+  console
+  controls
+  status
+
+==================================================
+50. API DESIGN
+==================================================
+
+Create clean endpoints if backend exists:
+
+POST /api/chat
+POST /api/chat/stream
+POST /api/voice/transcribe
+POST /api/voice/speak
+POST /api/tools/execute
+GET /api/health
+GET /api/models
+
+Do not break the current API if one already exists.
+
+Adapt the existing implementation instead of blindly replacing it.
+
+==================================================
+51. STREAMING
+==================================================
+
+Prefer SSE or another efficient streaming mechanism for text.
+
+Example flow:
+
+POST /api/chat/stream
+
+Server:
+
+event: start
+event: token
+event: token
+event: token
+event: sentence
+event: done
+
+Frontend renders tokens immediately.
+
+If streaming isn't supported by the current provider:
+
+implement the fastest compatible fallback.
+
+==================================================
+52. MODEL ROUTING
+==================================================
+
+Do not assume one model is best for everything.
+
+Create a routing layer.
+
+FAST MODEL:
+simple questions
+
+REASONING MODEL:
+complex problems
+
+SPECIALIZED:
+if available for coding/calculation/etc.
+
+The system should choose based on task complexity.
+
+If only one provider is available, preserve the same abstraction so another engine can be added later.
+
+==================================================
+53. RESPONSE QUALITY GUARD
+==================================================
+
+Before showing a response, perform lightweight checks:
+
+- Did it answer the question?
+- Is it relevant?
+- Is it repetitive?
+- Is it too long?
+- Is there an unsupported claim?
+- Does it contradict the previous context?
+- Is the calculation valid?
+
+If a response is clearly repetitive:
+
+regenerate once with a different strategy.
+
+Do not create infinite regeneration loops.
+
+==================================================
+54. HUMAN CONVERSATION FEATURES
+==================================================
+
+Allow natural responses like:
+
+"Yeah, that's the tricky part."
+
+"Ah, now I see where the confusion is."
+
+"You're actually mixing two concepts here."
+
+"Let's separate them."
+
+"Good question — this is a common JEE trap."
+
+"Try this one yourself."
+
+This should happen naturally.
+
+Do not use fake emotional claims.
+
+==================================================
+55. PROACTIVE TEACHING
+==================================================
+
+When appropriate, JARVIS can suggest the next useful step.
+
+Example:
+
+User:
+"I finally understand friction."
+
+JARVIS:
+
+"Nice. Next step: try one inclined-plane problem. That's where this concept usually gets tested."
+
+Do not make suggestions after every answer.
+
+==================================================
+56. USER CONTROL
+==================================================
+
+Provide controls:
+
+VOICE ON/OFF
+AUTO SPEAK ON/OFF
+MEMORY ON/OFF
+FAST MODE
+NORMAL MODE
+DEEP MODE
+
+Also:
+
+CLEAR CHAT
+CLEAR MEMORY
+STOP SPEAKING
+
+==================================================
+57. PERFORMANCE TARGETS
+==================================================
+
+Target:
+
+UI interaction:
+<100 ms
+
+Speech recognition start:
+as fast as browser/provider allows
+
+Time to first response:
+as low as practical
+
+Text streaming:
+continuous
+
+TTS:
+begin after first complete sentence
+
+Do not artificially wait before responding.
+
+Avoid unnecessary animations that delay interaction.
+
+==================================================
+58. MOBILE PERFORMANCE
+==================================================
+
+On mobile:
+
+- simplify particle effects
+- reduce orb complexity
+- disable heavy background effects when needed
+- optimize microphone
+- reduce TTS latency
+- keep controls large enough to tap
+- preserve voice-first experience
+
+==================================================
+59. DESKTOP PERFORMANCE
+==================================================
+
+On desktop:
+
+enable:
+
+- full orb animation
+- engineering grid
+- audio-reactive visualization
+- richer particle effects
+- diagnostic tools in developer mode
+
+==================================================
+60. FINAL EXPERIENCE
+
+The final experience should feel like:
+
+You:
+"Bro, projectile motion la horizontal acceleration yen zero?"
+
+JARVIS:
+"Because gravity is acting vertically downward. Horizontal-a force illa, so horizontal acceleration zero. Think of throwing a ball — gravity keeps pulling it down, but nothing is pushing it sideways."
+
+You:
+"Still confusing."
+
+JARVIS:
+"Okay, forget the formula for a second. Imagine you're moving forward on a perfectly frictionless floor while someone pulls you only downward..."
+
+Then:
+
+"Now let's test it with a JEE question."
+
+That is the desired interaction quality.
+
+==================================================
+61. DO NOT MAKE EVERY ANSWER LOOK IDENTICAL
+==================================================
+
+Avoid this pattern:
+
+Definition
+Formula
+Example
+Conclusion
+
+for every question.
+
+Choose the response format based on the question.
+
+==================================================
+62. DO NOT OVERUSE EMOJIS
+==================================================
+
+JARVIS should feel sophisticated.
+
+Use emojis rarely.
+
+The UI can communicate emotion through animation rather than emoji spam.
+
+==================================================
+63. KEEP THE CURRENT JARVIS IDENTITY
+
+Do not remove:
+
+JEE JARVIS
+JARVIS ORB
+engineering identity
+current visual theme
+existing useful controls
+
+Upgrade them.
+
+Do not turn it into a generic ChatGPT clone.
+
+==================================================
+64. IMPLEMENTATION PRIORITY
+
+Implement in this order:
+
+PHASE 1:
+Fix AI responsiveness and streaming.
+
+PHASE 2:
+Improve conversational context.
+
+PHASE 3:
+Implement anti-repetition.
+
+PHASE 4:
+Implement memory.
+
+PHASE 5:
+Implement tool routing.
+
+PHASE 6:
+Implement JEE knowledge retrieval.
+
+PHASE 7:
+Improve TTS.
+
+PHASE 8:
+Improve interruption.
+
+PHASE 9:
+Implement adaptive tutoring.
+
+PHASE 10:
+Implement trace/learning system.
+
+PHASE 11:
+Optimize performance.
+
+PHASE 12:
+Polish UI.
+
+==================================================
+65. IMPORTANT — DO NOT BREAK THE CURRENT APP
+
+Before changing anything:
+
+inspect all current files.
+
+Identify:
+
+- frontend entry
+- AI API
+- voice code
+- orb code
+- state management
+- styles
+- environment configuration
+- backend
+- data
+
+Then make targeted modifications.
+
+Do NOT delete working functionality simply because it is implemented differently from OpenJarvis.
+
+==================================================
+66. FINAL TESTING
+
+Test all of these:
+
+TEST 1:
+"What is velocity?"
+
+TEST 2:
+"Explain it simply."
+
+TEST 3:
+"Give me an example."
+
+TEST 4:
+"I still don't understand."
+
+TEST 5:
+"Give me a JEE question."
+
+TEST 6:
+"Make it harder."
+
+TEST 7:
+"Why is the answer like that?"
+
+TEST 8:
+"Give me another one."
+
+TEST 9:
+Ask the exact same question again.
+
+Expected:
+different explanation strategy.
+
+TEST 10:
+Ask a completely unrelated question.
+
+Expected:
+context switches correctly.
+
+TEST 11:
+Interrupt JARVIS while speaking.
+
+Expected:
+speech stops immediately.
+
+TEST 12:
+Speak in Tanglish.
+
+Expected:
+correct understanding.
+
+TEST 13:
+Ask a calculation.
+
+Expected:
+correct result.
+
+TEST 14:
+Ask a current/time-sensitive question.
+
+Expected:
+use current source/tool when available rather than inventing.
+
+TEST 15:
+Disconnect backend.
+
+Expected:
+graceful recovery.
+
+==================================================
+67. FINAL SUCCESS CRITERIA
+
+The project is successful only if:
+
+✓ JARVIS responds quickly
+✓ JARVIS streams responses
+✓ JARVIS remembers useful context
+✓ JARVIS understands follow-up questions
+✓ JARVIS does not repeat identical answers
+✓ JARVIS changes explanation style intelligently
+✓ JARVIS can teach JEE concepts
+✓ JARVIS can solve problems
+✓ JARVIS can generate practice
+✓ JARVIS can use tools
+✓ JARVIS can retrieve knowledge
+✓ JARVIS has persistent study memory
+✓ JARVIS has natural voice output
+✓ JARVIS can be interrupted
+✓ JARVIS supports English
+✓ JARVIS supports Tamil/Tanglish
+✓ JARVIS feels conversational
+✓ JARVIS remains an AI and does not falsely claim to be human
+✓ JARVIS remains visually original
+✓ JARVIS remains fast on normal hardware
+✓ existing useful features remain functional
+
+MOST IMPORTANT:
+
+DO NOT JUST CHANGE THE UI.
+
+UPGRADE THE ACTUAL AI ARCHITECTURE.
+
+The goal is a genuinely capable JEE engineering AI assistant, not a website that merely LOOKS intelligent.
+
+After implementation, provide:
+
+1. Files modified
+2. Files created
+3. AI architecture implemented
+4. Memory implementation
+5. Streaming implementation
+6. Voice implementation
+7. Anti-repetition implementation
+8. Tool system
+9. Knowledge system
+10. Performance improvements
+11. Known limitations
+12. Testing results
