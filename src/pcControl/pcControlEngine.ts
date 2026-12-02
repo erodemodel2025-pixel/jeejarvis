@@ -1,14 +1,4 @@
-/**
- * JEE JARVIS 2.0 — Module 1: PC Control Engine
- *
- * Security-first desktop & workspace automation layer:
- * - Strict application allowlist & approved website registry
- * - Zero arbitrary AI-generated shell commands (explicit metacharacter rejection)
- * - Path-confined workspace/user-approved file search across PDF, TXT, DOCX, XLSX, PPTX, CSV, images & code
- * - Confirmation token enforcement before state-changing or destructive operations
- * - Optional Python Local Companion bridge (bearer auth over localhost) with honest offline reporting
- * - Complete SQLite audit trail in pc_action_audit_logs
- */
+
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';

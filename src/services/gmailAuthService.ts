@@ -1,38 +1,30 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+/**
+ * JEE JARVIS — Client Gmail OAuth 2.0 Session Bridge
+ *
+ * Security design:
+ * - Zero access tokens, refresh tokens, or client secrets in browser JS, localStorage, or sessionStorage.
+ * - Relies strictly on server-issued HttpOnly AES-256-GCM session cookies and server-side OAuth 2.0 + PKCE.
+ */
+
 import type { GmailUserProfile } from '../types';
 import { memoryService } from './memoryService';
 
-export const GMAIL_SCOPES = [
-  'https://www.googleapis.com/auth/gmail.modify',
-  'https://www.googleapis.com/auth/gmail.compose',
-  'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/contacts.readonly',
-  'https://www.googleapis.com/auth/contacts.other.readonly',
+export const GMAIL_READONLY_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  'https://www.googleapis.com/auth/gmail.readonly',
 ];
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
-
-const provider = new GoogleAuthProvider();
-for (const scope of GMAIL_SCOPES) {
-  provider.addScope(scope);
-}
-provider.setCustomParameters({ prompt: 'consent select_account' });
-
-// Security rule: keep OAuth access token STRICTLY in JS memory — NEVER in localStorage or sessionStorage.
-let cachedAccessToken: string | null = null;
-let isSigningIn = false;
-let currentUser: User | null = null;
-let lastAuthError: string | null = null;
-let needsReconnect = false;
+export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 
 export interface GmailAuthState {
+  configured: boolean;
   connected: boolean;
   hasActiveToken: boolean;
   needsReconnect: boolean;
   isSigningIn: boolean;
+  canSend: boolean;
   user: GmailUserProfile | null;
   error: string | null;
   scopes: string[];
@@ -41,27 +33,20 @@ export interface GmailAuthState {
 type AuthListener = (state: GmailAuthState) => void;
 const listeners = new Set<AuthListener>();
 
-function buildState(): GmailAuthState {
-  return {
-    connected: Boolean(currentUser && cachedAccessToken),
-    hasActiveToken: Boolean(cachedAccessToken),
-    needsReconnect: Boolean(currentUser && !cachedAccessToken) || needsReconnect,
-    isSigningIn,
-    user: currentUser
-      ? {
-          email: currentUser.email || '',
-          displayName: currentUser.displayName || null,
-          photoUrl: currentUser.photoURL || null,
-          uid: currentUser.uid,
-        }
-      : null,
-    error: lastAuthError,
-    scopes: GMAIL_SCOPES,
-  };
-}
+let state: GmailAuthState = {
+  configured: true,
+  connected: false,
+  hasActiveToken: false,
+  needsReconnect: false,
+  isSigningIn: false,
+  canSend: false,
+  user: null,
+  error: null,
+  scopes: [],
+};
 
 function notify() {
-  const snapshot = buildState();
+  const snapshot: GmailAuthState = { ...state };
   listeners.forEach((fn) => {
     try {
       fn(snapshot);
@@ -71,80 +56,156 @@ function notify() {
   });
 }
 
-if (typeof window !== 'undefined') {
-  onAuthStateChanged(auth, (user) => {
-    currentUser = user;
-    if (user) {
-      memoryService.setActiveUserId(user.email || user.uid);
-      if (!cachedAccessToken && !isSigningIn) {
-        needsReconnect = true;
-      }
-    } else {
-      cachedAccessToken = null;
-      needsReconnect = false;
+export async function refreshGmailStatus(): Promise<GmailAuthState> {
+  if (typeof window === 'undefined') return state;
+  try {
+    const res = await fetch('/api/gmail/status', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      return state;
+    }
+    const data: any = await res.json().catch(() => null);
+    if (!data) return state;
+
+    const connected = Boolean(data.connected);
+    const email = typeof data.email === 'string' && data.email ? data.email : '';
+    const displayName = typeof data.displayName === 'string' ? data.displayName : null;
+    const scopes = Array.isArray(data.scopes) ? data.scopes.map(String) : [];
+
+    state = {
+      configured: data.configured !== false,
+      connected,
+      hasActiveToken: connected,
+      needsReconnect: Boolean(data.needsReconnect),
+      isSigningIn: false,
+      canSend: Boolean(data.canSend) || scopes.includes(GMAIL_SEND_SCOPE),
+      user:
+        connected && email
+          ? {
+              email,
+              displayName,
+              photoUrl: null,
+              uid: email,
+            }
+          : null,
+      error: typeof data.error === 'string' && data.error ? data.error : state.error,
+      scopes,
+    };
+
+    if (connected && email) {
+      memoryService.setActiveUserId(email);
+    } else if (!connected) {
       memoryService.setActiveUserId('default');
     }
     notify();
-  });
+    return { ...state };
+  } catch {
+    return { ...state };
+  }
+}
+
+if (typeof window !== 'undefined') {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const authStatus = params.get('gmail_auth');
+    const authMsg = params.get('message');
+    if (authStatus === 'error') {
+      state = {
+        ...state,
+        error: authMsg || 'Could not complete Gmail connection. Please try again.',
+      };
+    } else if (authStatus === 'connected') {
+      state = {
+        ...state,
+        error: null,
+      };
+    }
+    if (authStatus) {
+      params.delete('gmail_auth');
+      params.delete('message');
+      const cleanSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash || ''}`;
+      window.history.replaceState({}, document.title, nextUrl);
+    }
+  } catch {
+    // ignore URL cleanup error
+  }
+  void refreshGmailStatus();
 }
 
 export function subscribeGmailAuth(listener: AuthListener): () => void {
   listeners.add(listener);
-  listener(buildState());
+  listener({ ...state });
   return () => listeners.delete(listener);
 }
 
 export function getGmailAuthState(): GmailAuthState {
-  return buildState();
+  return { ...state };
 }
 
+/**
+ * Tokens are stored exclusively server-side in AES-256-GCM encrypted sessions behind HttpOnly cookies.
+ */
 export function getGmailAccessToken(): string | null {
-  return cachedAccessToken;
+  return null;
 }
 
 export function markGmailTokenExpired(reason?: string): void {
-  cachedAccessToken = null;
-  needsReconnect = true;
-  lastAuthError = reason || 'Your Gmail session expired. Please reconnect with Google.';
+  state = {
+    ...state,
+    connected: false,
+    hasActiveToken: false,
+    needsReconnect: true,
+    isSigningIn: false,
+    error: reason || 'Your Gmail session expired. Please reconnect with Google.',
+  };
   notify();
 }
 
-export async function connectGmail(): Promise<GmailAuthState> {
-  isSigningIn = true;
-  lastAuthError = null;
+export function clearGmailAuthError(): void {
+  if (!state.error) return;
+  state = { ...state, error: null };
   notify();
-  try {
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Google sign-in succeeded but no Gmail access token was issued. Please allow Gmail permissions.');
-    }
-    cachedAccessToken = credential.accessToken;
-    currentUser = result.user;
-    needsReconnect = false;
-    memoryService.setActiveUserId(result.user.email || result.user.uid);
-    notify();
-    return buildState();
-  } catch (err: any) {
-    lastAuthError = err?.message || 'Google sign-in cancelled or failed.';
-    notify();
-    throw err;
-  } finally {
-    isSigningIn = false;
-    notify();
+}
+
+export async function connectGmail(includeSend: boolean = false): Promise<GmailAuthState> {
+  state = {
+    ...state,
+    isSigningIn: true,
+    error: null,
+  };
+  notify();
+
+  const startUrl = includeSend ? '/api/auth/google?includeSend=1' : '/api/auth/google';
+  if (typeof window !== 'undefined') {
+    window.location.assign(startUrl);
   }
+  return { ...state };
 }
 
 export async function disconnectGmail(): Promise<void> {
-  cachedAccessToken = null;
-  currentUser = null;
-  needsReconnect = false;
-  lastAuthError = null;
   try {
-    await auth.signOut();
+    await fetch('/api/auth/google/disconnect', {
+      method: 'POST',
+      credentials: 'include',
+    });
   } catch {
-    // ignore signOut failure
+    // ignore disconnect network failure
   }
+  state = {
+    ...state,
+    connected: false,
+    hasActiveToken: false,
+    needsReconnect: false,
+    isSigningIn: false,
+    canSend: false,
+    user: null,
+    error: null,
+    scopes: [],
+  };
   memoryService.setActiveUserId('default');
   notify();
 }
@@ -153,14 +214,9 @@ export function getScopedAuthHeaders(extra?: Record<string, string>): Record<str
   const headers: Record<string, string> = {
     ...(extra || {}),
   };
-  if (currentUser?.email || currentUser?.uid) {
-    headers['X-Jarvis-User-Id'] = (currentUser.email || currentUser.uid).toLowerCase();
-  }
-  if (currentUser?.email) {
-    headers['X-Jarvis-User-Email'] = currentUser.email;
-  }
-  if (cachedAccessToken) {
-    headers.Authorization = `Bearer ${cachedAccessToken}`;
+  if (state.user?.email) {
+    headers['X-Jarvis-User-Id'] = state.user.email.toLowerCase();
+    headers['X-Jarvis-User-Email'] = state.user.email;
   }
   return headers;
 }
@@ -175,11 +231,12 @@ export async function gmailApiFetch(url: string, init: RequestInit = {}): Promis
 
   const res = await fetch(url, {
     ...init,
+    credentials: 'include',
     headers: getScopedAuthHeaders(incomingHeaders),
   });
 
   if (res.status === 401) {
-    markGmailTokenExpired('Gmail access token expired or missing. Please click Sign in with Google to reconnect.');
+    markGmailTokenExpired('Gmail session expired or not connected. Please click Connect Gmail to reconnect.');
   }
   return res;
 }

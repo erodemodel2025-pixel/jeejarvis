@@ -55,6 +55,30 @@ import { DiagnosticsService } from './src/services/diagnosticsService';
 import { KnowledgeBaseService } from './src/services/knowledgeBaseService';
 import { scrubSensitiveText, TaskHistoryService } from './src/services/taskHistoryService';
 import { TaskPlannerEngine } from './src/services/taskPlannerEngine';
+import {
+  buildSetCookieHeader,
+  createOAuthAuthorizationRequest,
+  ensureFreshGmailToken,
+  exchangeGoogleAuthorizationCode,
+  fetchGoogleAccountProfile,
+  getGmailSessionCookieName,
+  GMAIL_SEND_SCOPE,
+  isHttpsRequest,
+  mapSafeGoogleOAuthError,
+  OAUTH_STATE_COOKIE,
+  parseCookies,
+  randomUrlSafeString,
+  resolveGoogleOAuthConfig,
+  revokeGoogleOAuthToken,
+  sealEncryptedJson,
+  unsealEncryptedJson,
+  validateOAuthCallbackState,
+  type StoredGmailTokenBundle,
+} from './src/services/googleOAuthEdgeService';
+import {
+  buildGmailSearchFromNaturalQuery,
+  fetchEdgeGmailAttachment,
+} from './src/services/gmailEdgeClient';
 import type { EmailWritingStyle } from './src/types';
 
 dotenv.config();
@@ -266,6 +290,105 @@ async function startServer() {
   const aiRateLimiter = createRateLimiter(120, 60_000, 'ai');
   const readRateLimiter = createRateLimiter(240, 60_000, 'read');
 
+  const getExpressFullUrl = (req: express.Request): string => {
+    const xfProtoRaw = req.headers['x-forwarded-proto'];
+    const proto = (Array.isArray(xfProtoRaw) ? xfProtoRaw[0] : xfProtoRaw)?.split(',')[0]?.trim() || req.protocol || 'http';
+    const host = req.get('host') || `localhost:${PORT}`;
+    return `${proto}://${host}${req.originalUrl || req.url || '/'}`;
+  };
+
+  const getLocalOAuthEncryptionFallback = (): string => {
+    const raw = (process.env.GMAIL_TOKEN_ENCRYPTION_KEY || process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    return raw || 'jeejarvis-local-dev-ephemeral-session-key';
+  };
+
+  const resolveExpressGmailSession = async (
+    req: express.Request,
+    res: express.Response
+  ): Promise<{
+    session: StoredGmailTokenBundle | null;
+    accessToken: string | null;
+    email: string | null;
+    displayName: string | null;
+    scopes: string[];
+    fromCookieSession: boolean;
+    revoked: boolean;
+    error?: string;
+  }> => {
+    const fullUrl = getExpressFullUrl(req);
+    const isHttps = isHttpsRequest(fullUrl, req.headers);
+    const cookies = parseCookies(req.headers.cookie);
+    const cookieSessionId = (
+      cookies[getGmailSessionCookieName(isHttps)] ||
+      cookies['__Host-jeejarvis_gmail'] ||
+      cookies['jeejarvis_gmail'] ||
+      ''
+    ).trim();
+
+    if (cookieSessionId && !cookieSessionId.startsWith('v1.')) {
+      const row = db.getGmailOAuthSession(cookieSessionId);
+      if (row) {
+        const cfg = resolveGoogleOAuthConfig(process.env, fullUrl, req.headers);
+        const encSecret = cfg.encryptionSecret || getLocalOAuthEncryptionFallback();
+        const bundle = await unsealEncryptedJson<StoredGmailTokenBundle>(row.sealedPayload, encSecret, 'gmail_session');
+        if (bundle && bundle.accessToken) {
+          const ensured = await ensureFreshGmailToken(bundle, cfg);
+          if (ensured.ok && ensured.session) {
+            if (ensured.refreshed) {
+              const reSealed = await sealEncryptedJson(ensured.session, encSecret, 'gmail_session');
+              db.upsertGmailOAuthSession({
+                sessionId: ensured.session.sessionId,
+                jarvisUserKey: ensured.session.jarvisUserKey || 'default',
+                email: ensured.session.email || '',
+                sealedPayload: reSealed,
+                expiresAt: ensured.session.expiresAt,
+              });
+            }
+            return {
+              session: ensured.session,
+              accessToken: ensured.session.accessToken,
+              email: ensured.session.email || null,
+              displayName: ensured.session.displayName || null,
+              scopes: ensured.session.scopes || [],
+              fromCookieSession: true,
+              revoked: false,
+            };
+          }
+
+          if (ensured.revoked) {
+            db.deleteGmailOAuthSession(cookieSessionId);
+            res.append('Set-Cookie', buildSetCookieHeader(getGmailSessionCookieName(isHttps), '', { maxAgeSeconds: 0, isHttps }));
+            if (isHttps) {
+              res.append('Set-Cookie', buildSetCookieHeader('jeejarvis_gmail', '', { maxAgeSeconds: 0, isHttps }));
+            }
+            return {
+              session: null,
+              accessToken: null,
+              email: null,
+              displayName: null,
+              scopes: [],
+              fromCookieSession: true,
+              revoked: true,
+              error: ensured.error,
+            };
+          }
+        }
+      }
+    }
+
+    const bearer = extractBearerToken(req.headers.authorization);
+    const emailHdr = req.headers['x-jarvis-user-email'];
+    return {
+      session: null,
+      accessToken: bearer,
+      email: typeof emailHdr === 'string' && emailHdr.trim() ? emailHdr.trim() : null,
+      displayName: null,
+      scopes: [],
+      fromCookieSession: false,
+      revoked: false,
+    };
+  };
+
   // System Health & Retained Capabilities
   app.get('/api/health', (_req, res) => {
     const geminiOk = hasValidGeminiKey();
@@ -293,6 +416,9 @@ async function startServer() {
       hasClaudeKey: claudeOk,
       hasGrokKey: grokOk,
       hasFishAudioKey,
+      gmailOAuthConfigured: Boolean(
+        process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()
+      ),
       modelRouter: IntelligenceRouter.getModelConfig(),
       providers: {
         gemini: geminiOk ? 'online' : 'unavailable',
@@ -335,6 +461,10 @@ async function startServer() {
           '/api/chat',
           '/api/chat/stream',
           '/api/assistant',
+          '/api/auth/google',
+          '/api/auth/google/callback',
+          '/api/auth/google/disconnect',
+          '/api/gmail/status',
           '/api/knowledge',
           '/api/search',
           '/api/questions',
@@ -751,10 +881,10 @@ async function startServer() {
         }
       }
 
-      const userId = extractRequestUserId(req);
-      const gmailAccessToken = extractBearerToken(req.headers.authorization);
-      const emailHdr = req.headers['x-jarvis-user-email'];
-      const gmailUserEmail = typeof emailHdr === 'string' ? emailHdr : null;
+      const gmailSess = await resolveExpressGmailSession(req, res);
+      const userId = gmailSess.email ? normalizeMemoryUserId(gmailSess.email) : extractRequestUserId(req);
+      const gmailAccessToken = gmailSess.accessToken;
+      const gmailUserEmail = gmailSess.email;
 
       const turnResult = await ConversationManager.processTurn({
         ...body,
@@ -832,10 +962,10 @@ async function startServer() {
         }
       }
 
-      const userId = extractRequestUserId(req);
-      const gmailAccessToken = extractBearerToken(req.headers.authorization);
-      const emailHdr = req.headers['x-jarvis-user-email'];
-      const gmailUserEmail = typeof emailHdr === 'string' ? emailHdr : null;
+      const gmailSess = await resolveExpressGmailSession(req, res);
+      const userId = gmailSess.email ? normalizeMemoryUserId(gmailSess.email) : extractRequestUserId(req);
+      const gmailAccessToken = gmailSess.accessToken;
+      const gmailUserEmail = gmailSess.email;
 
       const turnResult = await ConversationManager.processTurn(
         {
@@ -1397,23 +1527,176 @@ async function startServer() {
   });
 
   // ============================================================
-  // GMAIL PERSONAL ASSISTANT API ROUTES (Bearer Token Pass-Through Only)
+  // OFFICIAL GOOGLE OAUTH 2.0 + GMAIL PERSONAL ASSISTANT ROUTES
   // ============================================================
+  const startGoogleOAuthHandler = async (req: express.Request, res: express.Response) => {
+    const fullUrl = getExpressFullUrl(req);
+    const isHttps = isHttpsRequest(fullUrl, req.headers);
+    const cfg = resolveGoogleOAuthConfig(process.env, fullUrl, req.headers);
+    if (!cfg.configured) {
+      const wantsHtml = (req.headers.accept || '').includes('text/html');
+      if (wantsHtml) {
+        const back = new URL('/', new URL(fullUrl).origin);
+        back.searchParams.set('gmail_auth', 'error');
+        back.searchParams.set('message', cfg.error || 'Google authentication is not configured.');
+        return res.redirect(302, back.toString());
+      }
+      return res.status(503).json({ ok: false, configured: false, error: cfg.error });
+    }
+
+    const includeSend = req.query.includeSend === '1' || req.query.includeSend === 'true';
+    const { authUrl, stateCookieValue } = await createOAuthAuthorizationRequest({
+      config: cfg,
+      jarvisUserKey: extractRequestUserId(req),
+      includeSend,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, stateCookieValue, { maxAgeSeconds: 600, isHttps }));
+    return res.redirect(302, authUrl);
+  };
+  app.get('/api/auth/google', readRateLimiter, startGoogleOAuthHandler);
+  app.get('/api/gmail/auth/start', readRateLimiter, startGoogleOAuthHandler);
+
+  app.get('/api/auth/google/callback', readRateLimiter, async (req, res) => {
+    const fullUrl = getExpressFullUrl(req);
+    const origin = new URL(fullUrl).origin;
+    const isHttps = isHttpsRequest(fullUrl, req.headers);
+    const cfg = resolveGoogleOAuthConfig(process.env, fullUrl, req.headers);
+
+    const redirectWithStatus = (statusVal: 'connected' | 'error', msg?: string) => {
+      const dest = new URL('/', origin);
+      dest.searchParams.set('gmail_auth', statusVal);
+      if (msg) dest.searchParams.set('message', msg.slice(0, 180));
+      res.setHeader('Cache-Control', 'no-store');
+      res.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, '', { maxAgeSeconds: 0, isHttps }));
+      return res.redirect(302, dest.toString());
+    };
+
+    const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+    if (oauthError) {
+      return redirectWithStatus('error', mapSafeGoogleOAuthError(oauthError));
+    }
+
+    if (!cfg.configured) {
+      return redirectWithStatus('error', cfg.error || 'Google authentication is not configured.');
+    }
+
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const returnedState = typeof req.query.state === 'string' ? req.query.state : '';
+    const cookies = parseCookies(req.headers.cookie);
+    const stateCheck = await validateOAuthCallbackState({
+      stateCookieValue: cookies[OAUTH_STATE_COOKIE],
+      returnedState,
+      encryptionSecret: cfg.encryptionSecret,
+    });
+    if (!stateCheck.ok || !stateCheck.payload || !code) {
+      return redirectWithStatus('error', stateCheck.error || 'Missing authorization code from Google.');
+    }
+
+    const tokenRes = await exchangeGoogleAuthorizationCode({
+      config: cfg,
+      code,
+      codeVerifier: stateCheck.payload.codeVerifier,
+      redirectUri: stateCheck.payload.redirectUri,
+    });
+    if (!tokenRes.ok || !tokenRes.accessToken) {
+      return redirectWithStatus('error', tokenRes.error);
+    }
+
+    const prof = await fetchGoogleAccountProfile(tokenRes.accessToken);
+    const sessionId = randomUrlSafeString(24);
+    const bundle: StoredGmailTokenBundle = {
+      sessionId,
+      jarvisUserKey: stateCheck.payload.jarvisUserKey || 'default',
+      email: prof.email || '',
+      displayName: prof.displayName || null,
+      accessToken: tokenRes.accessToken,
+      refreshToken: tokenRes.refreshToken || null,
+      expiresAt: tokenRes.expiresAt || Date.now() + 3500_000,
+      scopes: tokenRes.scopes || [],
+      connectedAt: Date.now(),
+    };
+
+    const sealed = await sealEncryptedJson(bundle, cfg.encryptionSecret || getLocalOAuthEncryptionFallback(), 'gmail_session');
+    db.upsertGmailOAuthSession({
+      sessionId,
+      jarvisUserKey: bundle.jarvisUserKey,
+      email: bundle.email,
+      sealedPayload: sealed,
+      expiresAt: bundle.expiresAt,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, '', { maxAgeSeconds: 0, isHttps }));
+    res.append(
+      'Set-Cookie',
+      buildSetCookieHeader(getGmailSessionCookieName(isHttps), sessionId, {
+        maxAgeSeconds: 60 * 60 * 24 * 30,
+        isHttps,
+      })
+    );
+    return res.redirect(302, new URL('/?gmail_auth=connected', origin).toString());
+  });
+
+  app.get('/api/gmail/status', readRateLimiter, async (req, res) => {
+    const fullUrl = getExpressFullUrl(req);
+    const cfg = resolveGoogleOAuthConfig(process.env, fullUrl, req.headers);
+    const sess = await resolveExpressGmailSession(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      configured: cfg.configured,
+      oauthConfigured: cfg.configured,
+      connected: Boolean(sess.accessToken),
+      needsReconnect: Boolean(sess.revoked),
+      email: sess.email,
+      displayName: sess.displayName,
+      scopes: sess.scopes,
+      canSend: sess.session ? sess.scopes.includes(GMAIL_SEND_SCOPE) : Boolean(sess.accessToken),
+      error: sess.revoked ? sess.error || 'Your Gmail session expired. Please reconnect.' : null,
+    });
+  });
+
+  const disconnectGoogleOAuthHandler = async (req: express.Request, res: express.Response) => {
+    const fullUrl = getExpressFullUrl(req);
+    const isHttps = isHttpsRequest(fullUrl, req.headers);
+    const sess = await resolveExpressGmailSession(req, res);
+    if (sess.session) {
+      await revokeGoogleOAuthToken(sess.session.refreshToken || sess.session.accessToken);
+      db.deleteGmailOAuthSession(sess.session.sessionId);
+    }
+    const cookies = parseCookies(req.headers.cookie);
+    const cookieSid = (cookies[getGmailSessionCookieName(isHttps)] || cookies['__Host-jeejarvis_gmail'] || cookies['jeejarvis_gmail'] || '').trim();
+    if (cookieSid) {
+      db.deleteGmailOAuthSession(cookieSid);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.append('Set-Cookie', buildSetCookieHeader(getGmailSessionCookieName(isHttps), '', { maxAgeSeconds: 0, isHttps }));
+    if (isHttps) {
+      res.append('Set-Cookie', buildSetCookieHeader('jeejarvis_gmail', '', { maxAgeSeconds: 0, isHttps }));
+    }
+    return res.json({ ok: true, connected: false, message: 'Gmail disconnected safely.' });
+  };
+  app.post('/api/auth/google/disconnect', readRateLimiter, disconnectGoogleOAuthHandler);
+  app.post('/api/gmail/disconnect', readRateLimiter, disconnectGoogleOAuthHandler);
+
   app.get('/api/gmail/profile', readRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
-    const prof = await GmailService.getProfile(token);
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    const prof = await GmailService.getProfile(sess.accessToken);
     return res.status(prof.status || 200).json({ ok: prof.ok, profile: prof.data, error: prof.error });
   });
 
-  app.get('/api/gmail/messages', readRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
-    const q = typeof req.query.q === 'string' ? req.query.q.trim() : undefined;
+  const listOrSearchMessagesHandler = async (req: express.Request, res: express.Response) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const q = rawQ ? buildGmailSearchFromNaturalQuery(rawQ) : undefined;
     const scope = typeof req.query.scope === 'string' ? req.query.scope.trim().toLowerCase() : '';
     const maxResults = req.query.maxResults ? Number(req.query.maxResults) : 15;
     if (scope === 'sent' || scope === 'received' || scope === 'all') {
-      const historyResult = await GmailService.searchHistoryAcrossSentAndReceived(token, {
+      const historyResult = await GmailService.searchHistoryAcrossSentAndReceived(sess.accessToken, {
         query: q,
         scope: scope as 'sent' | 'received' | 'all',
         maxResults,
@@ -1422,18 +1705,21 @@ async function startServer() {
     }
     const labelIds =
       typeof req.query.label === 'string' && req.query.label.trim() ? [req.query.label.trim()] : undefined;
-    const result = await GmailService.listMessages(token, { q, labelIds, maxResults });
+    const result = await GmailService.listMessages(sess.accessToken, { q, labelIds, maxResults });
     return res.status(result.status || 200).json(result);
-  });
+  };
+  app.get('/api/gmail/messages', readRateLimiter, listOrSearchMessagesHandler);
+  app.get('/api/gmail/search', readRateLimiter, listOrSearchMessagesHandler);
 
   app.get('/api/gmail/history', readRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
-    const q = typeof req.query.q === 'string' ? req.query.q.trim() : undefined;
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const q = rawQ ? buildGmailSearchFromNaturalQuery(rawQ) : undefined;
     const rawScope = typeof req.query.scope === 'string' ? req.query.scope.trim().toLowerCase() : 'all';
     const scope = rawScope === 'sent' || rawScope === 'received' ? rawScope : 'all';
     const maxResults = req.query.maxResults ? Number(req.query.maxResults) : 15;
-    const result = await GmailService.searchHistoryAcrossSentAndReceived(token, {
+    const result = await GmailService.searchHistoryAcrossSentAndReceived(sess.accessToken, {
       query: q,
       scope,
       maxResults,
@@ -1447,25 +1733,41 @@ async function startServer() {
     return res.json({ ok: true, logs: db.listEmailAuditLogs(userId, limit) });
   });
 
+  app.get('/api/gmail/messages/:id/attachments/:attachmentId', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    const result = await fetchEdgeGmailAttachment(
+      sess.accessToken,
+      clampText(req.params.id, 128),
+      clampText(req.params.attachmentId, 256)
+    );
+    return res.status(result.status || 200).json(result);
+  });
+
   app.get('/api/gmail/messages/:id', readRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
-    const result = await GmailService.getMessageDetail(token, clampText(req.params.id, 128));
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    const result = await GmailService.getMessageDetail(sess.accessToken, clampText(req.params.id, 128));
     return res.status(result.status || 200).json(result);
   });
 
   app.post('/api/gmail/summarize', aiRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
     const ids: string[] = Array.isArray(req.body?.messageIds) ? req.body.messageIds.map(String).slice(0, 6) : [];
     const targetIds =
       ids.length > 0
         ? ids
-        : (await GmailService.listMessages(token, { q: req.body?.query || 'is:unread', maxResults: 5 })).messages.map((m) => m.id);
+        : (
+            await GmailService.listMessages(sess.accessToken, {
+              q: typeof req.body?.query === 'string' && req.body.query.trim() ? buildGmailSearchFromNaturalQuery(req.body.query) : 'is:unread',
+              maxResults: 5,
+            })
+          ).messages.map((m) => m.id);
     if (targetIds.length === 0) {
       return res.json({ ok: true, count: 0, summary: 'No matching emails found to summarize.' });
     }
-    const details = await Promise.all(targetIds.map((id) => GmailService.getMessageDetail(token, id)));
+    const details = await Promise.all(targetIds.map((id) => GmailService.getMessageDetail(sess.accessToken!, id)));
     const valid = details.filter((d) => d.ok && d.message).map((d) => d.message!);
     const out = await GmailService.summarizeMessagesWithAi(valid);
     return res.json({ ok: true, count: valid.length, summary: out.summary });
@@ -1493,10 +1795,10 @@ async function startServer() {
   });
 
   app.post('/api/gmail/drafts', aiRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
     const body = req.body || {};
-    const result = await GmailService.saveDraft(token, {
+    const result = await GmailService.saveDraft(sess.accessToken, {
       mode: body.mode || 'compose',
       to: clampText(body.to, 300),
       cc: clampText(body.cc, 300),
@@ -1510,10 +1812,16 @@ async function startServer() {
   });
 
   app.post('/api/gmail/send', aiRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    if (sess.fromCookieSession && !sess.scopes.includes(GMAIL_SEND_SCOPE)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Gmail send permission was not granted. Enable "Also allow sending emails" in Settings and reconnect Gmail.',
+      });
+    }
     const body = req.body || {};
-    const userId = extractRequestUserId(req);
+    const userId = sess.email ? normalizeMemoryUserId(sess.email) : extractRequestUserId(req);
     const sessionId = sanitizeSessionId(body.sessionId);
     const draft = {
       mode: (body.mode === 'reply' || body.mode === 'reply_all' || body.mode === 'forward' ? body.mode : 'compose') as
@@ -1581,7 +1889,7 @@ async function startServer() {
       });
     }
 
-    const sent = await GmailService.sendVerifiedMessage(token, draft);
+    const sent = await GmailService.sendVerifiedMessage(sess.accessToken, draft);
     db.logEmailAudit({
       userId,
       sessionId,
@@ -1597,21 +1905,24 @@ async function startServer() {
   });
 
   app.post('/api/gmail/messages/:id/modify', readRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
     const addLabelIds = Array.isArray(req.body?.addLabelIds) ? req.body.addLabelIds.map(String) : [];
     const removeLabelIds = Array.isArray(req.body?.removeLabelIds) ? req.body.removeLabelIds.map(String) : [];
-    const result = await GmailService.modifyMessageLabels(token, clampText(req.params.id, 128), { addLabelIds, removeLabelIds });
+    if (req.body?.bulk === true && req.body?.confirmed !== true) {
+      return res.status(400).json({ ok: false, error: 'Bulk label modifications require explicit confirmation.' });
+    }
+    const result = await GmailService.modifyMessageLabels(sess.accessToken, clampText(req.params.id, 128), { addLabelIds, removeLabelIds });
     return res.status(result.status || 200).json({ ok: result.ok, error: result.error, data: result.data });
   });
 
   app.post('/api/gmail/messages/:id/trash', readRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required.' });
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
     if (req.body?.confirmed !== true) {
       return res.status(400).json({ ok: false, error: 'Moving an email to Trash requires explicit confirmation.' });
     }
-    const result = await GmailService.trashMessage(token, clampText(req.params.id, 128));
+    const result = await GmailService.trashMessage(sess.accessToken, clampText(req.params.id, 128));
     return res.status(result.status || 200).json({ ok: result.ok, error: result.error, data: result.data });
   });
 
@@ -1654,13 +1965,19 @@ async function startServer() {
   });
 
   app.post('/api/gmail/scheduled/:id/deliver', aiRateLimiter, async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) return res.status(401).json({ ok: false, error: 'Gmail OAuth access token required to deliver scheduled email.' });
-    const userId = extractRequestUserId(req);
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required to deliver scheduled email.' });
+    if (sess.fromCookieSession && !sess.scopes.includes(GMAIL_SEND_SCOPE)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Gmail send permission was not granted. Enable "Also allow sending emails" in Settings and reconnect Gmail.',
+      });
+    }
+    const userId = sess.email ? normalizeMemoryUserId(sess.email) : extractRequestUserId(req);
     const list = db.listScheduledEmails(userId);
     const rec = list.find((s) => s.id === clampText(req.params.id, 64));
     if (!rec) return res.status(404).json({ ok: false, error: 'Scheduled email not found.' });
-    const sent = await GmailService.sendVerifiedMessage(token, {
+    const sent = await GmailService.sendVerifiedMessage(sess.accessToken, {
       mode: 'compose',
       to: rec.toList,
       cc: rec.ccList || undefined,
@@ -2020,11 +2337,12 @@ async function startServer() {
   });
 
   app.post('/api/confirmations/:token/resolve', readRateLimiter, async (req, res) => {
-    const token = clampText(req.params.token, 64);
+    const token = clampText(req.params.token, 512);
     const decision = req.body?.decision === 'reject' ? 'reject' : 'approve';
     const sessionId = sanitizeSessionId(req.body?.sessionId);
-    const userId = extractRequestUserId(req);
-    const gmailAccessToken = extractBearerToken(req.headers.authorization);
+    const sess = await resolveExpressGmailSession(req, res);
+    const userId = sess.email ? normalizeMemoryUserId(sess.email) : extractRequestUserId(req);
+    const gmailAccessToken = sess.accessToken;
     const outcome = await CentralToolRouter.resolvePendingConfirmation({
       token,
       sessionId,

@@ -705,6 +705,23 @@ export class JarvisDatabase {
           CREATE INDEX IF NOT EXISTS idx_diag_time ON diagnostics_events(created_at DESC);
         `,
       },
+      {
+        version: 10,
+        name: 'gmail_oauth_sessions',
+        sql: `
+          CREATE TABLE IF NOT EXISTS gmail_oauth_sessions (
+            session_id TEXT PRIMARY KEY,
+            jarvis_user_key TEXT NOT NULL,
+            email TEXT NOT NULL,
+            sealed_payload TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_gmail_sess_user ON gmail_oauth_sessions(jarvis_user_key, updated_at DESC);
+        `,
+      },
     ];
 
     for (const m of migrations) {
@@ -3729,6 +3746,72 @@ export class JarvisDatabase {
       suggestion: r.suggestion ? String(r.suggestion) : null,
       createdAt: String(r.created_at),
     }));
+  }
+
+  // =========================================================================
+  // ENCRYPTED GOOGLE OAUTH GMAIL SESSIONS
+  // =========================================================================
+  public upsertGmailOAuthSession(input: {
+    sessionId: string;
+    jarvisUserKey: string;
+    email: string;
+    sealedPayload: string;
+    expiresAt: number;
+  }): void {
+    if (this.closed) return;
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO gmail_oauth_sessions (
+          session_id, jarvis_user_key, email, sealed_payload, expires_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(session_id) DO UPDATE SET
+          jarvis_user_key = excluded.jarvis_user_key,
+          email = excluded.email,
+          sealed_payload = excluded.sealed_payload,
+          expires_at = excluded.expires_at,
+          updated_at = excluded.updated_at`
+      )
+      .run(
+        input.sessionId.slice(0, 128),
+        this.normalizeUserId(input.jarvisUserKey),
+        input.email.trim().toLowerCase().slice(0, 200),
+        input.sealedPayload,
+        Math.floor(input.expiresAt || Date.now() + 3600_000),
+        nowIso,
+        nowIso
+      );
+  }
+
+  public getGmailOAuthSession(sessionId: string): {
+    sessionId: string;
+    jarvisUserKey: string;
+    email: string;
+    sealedPayload: string;
+    expiresAt: number;
+    updatedAt: string;
+  } | null {
+    if (this.closed || !sessionId) return null;
+    const row = this.db
+      .prepare('SELECT * FROM gmail_oauth_sessions WHERE session_id = ?')
+      .get(sessionId.slice(0, 128)) as any;
+    if (!row) return null;
+    return {
+      sessionId: String(row.session_id),
+      jarvisUserKey: String(row.jarvis_user_key || 'default'),
+      email: String(row.email || ''),
+      sealedPayload: String(row.sealed_payload),
+      expiresAt: Number(row.expires_at || 0),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public deleteGmailOAuthSession(sessionId: string): boolean {
+    if (this.closed || !sessionId) return false;
+    const res = this.db
+      .prepare('DELETE FROM gmail_oauth_sessions WHERE session_id = ?')
+      .run(sessionId.slice(0, 128));
+    return Number(res.changes ?? 0) > 0;
   }
 
   public close(): void {

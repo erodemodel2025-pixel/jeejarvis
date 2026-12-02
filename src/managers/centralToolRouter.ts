@@ -388,6 +388,72 @@ export class CentralToolRouter {
       };
     }
 
+    if (record.module === 'email' && record.action === 'trash_email') {
+      if (!params.gmailAccessToken) {
+        return {
+          handled: true,
+          pendingConfirmation: record,
+          reply: 'Your Gmail account needs to be connected before moving this email to Trash. Please click Connect Gmail below.',
+          sources: [],
+          toolTraces: [{ step: 1, module: 'email', action: 'trash_email', status: 'failed', summary: 'Gmail authentication required' }],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Gmail Security Gate',
+            routingMode: 'auto',
+            intent: 'email_auth_required',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      db.resolvePendingConfirmation(record.token, 'approved');
+      const trashRes = await GmailService.trashMessage(params.gmailAccessToken, String(record.params?.messageId || ''));
+      if (!trashRes.ok) {
+        return {
+          handled: true,
+          reply: `Unable to move email to Trash: ${trashRes.error || 'Gmail API error'}.`,
+          sources: [],
+          toolTraces: [{ step: 1, module: 'email', action: 'trash_email', status: 'failed', summary: trashRes.error || 'Trash failed' }],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Gmail Security Gate',
+            routingMode: 'auto',
+            intent: trashRes.status === 401 ? 'email_auth_required' : 'email_trash_failed',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      db.logEmailAudit({
+        userId: normalizeMemoryUserId(params.userId),
+        sessionId: params.sessionId,
+        action: 'trash_email',
+        recipientTo: String(record.params?.from || ''),
+        subject: String(record.params?.subject || ''),
+        gmailMessageId: String(record.params?.messageId || ''),
+        confirmationToken: record.token,
+        status: 'executed',
+        detail: 'Moved email to Trash after explicit confirmation',
+      });
+      return {
+        handled: true,
+        reply: `Moved "${record.params?.subject || 'email'}" (${record.params?.from || 'sender'}) to Gmail Trash.`,
+        sources: [],
+        toolTraces: [{ step: 1, module: 'email', action: 'trash_email', status: 'executed', summary: `Trashed ${record.params?.subject || record.params?.messageId}` }],
+        routing: {
+          activeProvider: 'knowledge',
+          activeProviderName: 'Gmail API',
+          routingMode: 'auto',
+          intent: 'email_trashed',
+          answerDepth: 'simple',
+          fallbackUsed: false,
+          verificationStatus: 'verified',
+        },
+      };
+    }
+
     if (record.module === 'memory' && record.action === 'save_sensitive_memory') {
       db.resolvePendingConfirmation(record.token, 'approved');
       const saved = MemoryManager.saveMemory(
@@ -1807,31 +1873,35 @@ export class CentralToolRouter {
           continue;
         }
 
-        // Summarize Unread
-        if (emailIntent.type === 'summarize_unread') {
-          const listRes = await GmailService.listMessages(input.gmailAccessToken, { q: 'is:unread', maxResults: 5 });
+        // Summarize Unread / Latest
+        if (emailIntent.type === 'summarize_unread' || emailIntent.type === 'summarize_latest') {
+          const isUnread = emailIntent.type === 'summarize_unread';
+          const listRes = await GmailService.listMessages(input.gmailAccessToken, {
+            q: isUnread ? 'is:unread' : undefined,
+            maxResults: 5,
+          });
           if (!listRes.ok) {
             if (listRes.status === 401) handleAuthExpired(listRes.error);
             else {
-              const msg = `Unable to read unread emails: ${listRes.error}.`;
+              const msg = `Unable to read ${isUnread ? 'unread ' : 'recent '}emails: ${listRes.error}.`;
               replySegments.push(msg);
-              traces.push({ step: idx + 1, module: 'email', action: 'summarize_unread', status: 'failed', summary: msg });
+              traces.push({ step: idx + 1, module: 'email', action: emailIntent.type, status: 'failed', summary: msg });
             }
             continue;
           }
           ConversationContextEngine.saveRecentListedMessages(input.sessionId, userId, listRes.messages);
           if (listRes.messages.length === 0) {
-            const msg = 'You have zero unread emails right now.';
+            const msg = isUnread ? 'You have zero unread emails right now.' : 'No recent emails found in your inbox.';
             replySegments.push(msg);
-            traces.push({ step: idx + 1, module: 'email', action: 'summarize_unread', status: 'executed', summary: msg });
+            traces.push({ step: idx + 1, module: 'email', action: emailIntent.type, status: 'executed', summary: msg });
             continue;
           }
           const details = await Promise.all(listRes.messages.slice(0, 5).map((m) => GmailService.getMessageDetail(input.gmailAccessToken!, m.id)));
           const validMsgs = details.filter((d) => d.ok && d.message).map((d) => d.message!);
           const sum = await GmailService.summarizeMessagesWithAi(validMsgs);
-          const msg = `Unread Email Summary (${validMsgs.length} message${validMsgs.length === 1 ? '' : 's'}):\n\n${sum.summary}`;
+          const msg = `${isUnread ? 'Unread' : 'Recent'} Email Summary (${validMsgs.length} message${validMsgs.length === 1 ? '' : 's'}):\n\n${sum.summary}`;
           replySegments.push(msg);
-          traces.push({ step: idx + 1, module: 'email', action: 'summarize_unread', status: 'executed', summary: msg });
+          traces.push({ step: idx + 1, module: 'email', action: emailIntent.type, status: 'executed', summary: msg });
           continue;
         }
 
@@ -1863,6 +1933,41 @@ export class CentralToolRouter {
           const msg = `Thread Summary ("${targetSummary.subject}", ${threadRes.messages.length} messages):\n\n${summary}`;
           replySegments.push(msg);
           traces.push({ step: idx + 1, module: 'email', action: 'summarize_thread', status: 'executed', summary: msg });
+          continue;
+        }
+
+        // Confirmation-gated Trash Email
+        if (emailIntent.type === 'trash') {
+          const cachedMsgs = ConversationContextEngine.getState(input.sessionId, userId)?.lastListedMessages || [];
+          let target = cachedMsgs[emailIntent.index || 0];
+          if (!target) {
+            const latest = await GmailService.listMessages(input.gmailAccessToken, { maxResults: 5 });
+            if (latest.status === 401) {
+              handleAuthExpired(latest.error);
+              continue;
+            }
+            target = latest.messages[emailIntent.index || 0] || latest.messages[0];
+          }
+          if (!target) {
+            replySegments.push('No email found to move to Trash.');
+            continue;
+          }
+          const pending = db.createPendingConfirmation({
+            module: 'email',
+            action: 'trash_email',
+            title: 'Confirm Moving Email to Trash',
+            description: `Subject: ${target.subject}\nFrom: ${target.from}\nMove this email to Gmail Trash?`,
+            params: {
+              messageId: target.id,
+              subject: target.subject,
+              from: target.from,
+            },
+            sessionId: input.sessionId,
+          });
+          pendingConf = pending;
+          const msg = `Please confirm if you want to move **"${target.subject}"** (from ${target.from}) to Gmail Trash.`;
+          replySegments.push(msg);
+          traces.push({ step: idx + 1, module: 'email', action: 'trash_email', status: 'awaiting_confirmation', summary: msg });
           continue;
         }
 
@@ -1924,8 +2029,8 @@ export class CentralToolRouter {
           continue;
         }
 
-        // Compose / Reply / Reply-All / Forward / Schedule
-        if (['compose', 'reply', 'reply_all', 'forward', 'schedule'].includes(emailIntent.type)) {
+        // Compose / Send / Reply / Reply-All / Forward / Schedule
+        if (['compose', 'send', 'reply', 'reply_all', 'forward', 'schedule'].includes(emailIntent.type)) {
           let sourceEmail = null;
           let threadMessages: any[] = [];
           let replyAllRecips: { to: string; cc?: string } | undefined;

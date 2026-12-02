@@ -28,6 +28,7 @@ import {
   ShieldAlert,
   ChevronDown,
   Laptop,
+  Mail,
 } from 'lucide-react';
 import type { DailyMissionPlan } from '../jee/jeeIntelligenceEngine';
 import { CREATOR_IDENTITY } from '../intelligence/creatorIdentity';
@@ -113,7 +114,7 @@ interface CompressedHubDrawerProps {
   onConnectCompanion?: (url: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   onDisconnectCompanion?: () => void;
   gmailState?: GmailAuthState;
-  onConnectGmail?: () => void;
+  onConnectGmail?: (includeSend?: boolean) => void;
   onDisconnectGmail?: () => Promise<void> | void;
 }
 
@@ -203,8 +204,13 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
   companionState,
   onConnectCompanion,
   onDisconnectCompanion,
+  gmailState,
+  onConnectGmail,
+  onDisconnectGmail,
 }) => {
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const [gmailAllowSendOptIn, setGmailAllowSendOptIn] = useState<boolean>(false);
+  const [disconnectingGmail, setDisconnectingGmail] = useState<boolean>(false);
   const [companionUrlInput, setCompanionUrlInput] = useState<string>(companionState?.url || 'http://127.0.0.1:8765');
   const [companionTokenInput, setCompanionTokenInput] = useState<string>('');
   const [companionConnectStatus, setCompanionConnectStatus] = useState<string | null>(null);
@@ -621,6 +627,101 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Gmail Integration (Official Google OAuth 2.0) */}
+        {onConnectGmail && (
+          <section aria-label="Gmail Integration" className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Gmail Integration
+            </h3>
+            <div className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
+                    <span>{gmailState?.connected ? 'Gmail Connected ✓' : 'Gmail Assistant'}</span>
+                  </div>
+                  {gmailState?.connected ? (
+                    <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5">
+                      <p className="font-mono truncate">{gmailState.user?.email || 'Google account verified'}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Permissions: {gmailState.canSend ? 'Read & Send (with confirmation)' : 'Read-only (search & summarize)'}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Connect with Google OAuth 2.0 so JARVIS can read, search, and summarize your emails. Read-only access is requested by default.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {gmailState?.error && (
+                <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                  {gmailState.error}
+                </p>
+              )}
+
+              {!gmailState?.connected && gmailState?.configured === false && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Google authentication is not configured yet on this server.
+                </p>
+              )}
+
+              {!gmailState?.connected ? (
+                <div className="space-y-2.5">
+                  <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={gmailAllowSendOptIn}
+                      onChange={(e) => setGmailAllowSendOptIn(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 dark:border-white/20 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span>Also allow sending emails (always requires your explicit confirmation before sending)</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={gmailState?.isSigningIn || gmailState?.configured === false}
+                    onClick={() => onConnectGmail(gmailAllowSendOptIn)}
+                    className="w-full min-h-[38px] px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-medium text-xs transition-colors disabled:opacity-50"
+                  >
+                    {gmailState?.isSigningIn ? 'Redirecting to Google...' : 'Connect Gmail'}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {!gmailState.canSend && (
+                    <button
+                      type="button"
+                      disabled={gmailState.isSigningIn}
+                      onClick={() => onConnectGmail(true)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 dark:bg-cyan-500/15 text-sky-800 dark:text-cyan-200 text-xs font-medium hover:bg-sky-500/20 transition-colors"
+                    >
+                      Enable Send Permission
+                    </button>
+                  )}
+                  {onDisconnectGmail && (
+                    <button
+                      type="button"
+                      disabled={disconnectingGmail}
+                      onClick={async () => {
+                        setDisconnectingGmail(true);
+                        try {
+                          await onDisconnectGmail();
+                        } finally {
+                          setDisconnectingGmail(false);
+                        }
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-medium hover:bg-rose-500/20 transition-colors disabled:opacity-50"
+                    >
+                      {disconnectingGmail ? 'Disconnecting...' : 'Disconnect Gmail'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Optional Collapsed Advanced Settings */}
         <div className="pt-1 border-t border-slate-200/80 dark:border-white/[0.08]">

@@ -29,7 +29,7 @@ import { voiceController } from './services/voiceController';
 import {
   connectGmail,
   disconnectGmail,
-  getGmailAccessToken,
+  getGmailAuthState,
   getScopedAuthHeaders,
   markGmailTokenExpired,
   subscribeGmailAuth,
@@ -228,15 +228,7 @@ export default function App() {
 
   const [memoryEnabled, setMemoryEnabled] = useState<boolean>(true);
   const [needsGmailAuth, setNeedsGmailAuth] = useState<boolean>(false);
-  const [gmailState, setGmailState] = useState<GmailAuthState>({
-    connected: false,
-    hasActiveToken: false,
-    needsReconnect: false,
-    isSigningIn: false,
-    user: null,
-    error: null,
-    scopes: [],
-  });
+  const [gmailState, setGmailState] = useState<GmailAuthState>(() => getGmailAuthState());
   const [companionState, setCompanionState] = useState<CompanionBridgeState>(() => companionClientService.getState());
   const pendingGmailRetryPromptRef = useRef<string | null>(null);
 
@@ -339,6 +331,11 @@ export default function App() {
     });
     const unsubGmail = subscribeGmailAuth((st) => {
       setGmailState(st);
+      if (st.connected) {
+        setNeedsGmailAuth(false);
+      } else if (st.error) {
+        setNoticeMessage(st.error);
+      }
     });
     const unsubComp = companionClientService.subscribe((st) => {
       setCompanionState(st);
@@ -1387,6 +1384,7 @@ export default function App() {
       try {
         const response = await fetch('/api/chat/stream', {
           method: 'POST',
+          credentials: 'include',
           headers: getScopedAuthHeaders({ 'Content-Type': 'application/json' }),
           signal: abortController.signal,
           body: JSON.stringify({
@@ -1526,8 +1524,8 @@ export default function App() {
           nextToolTraces.some(
             (t) => t?.module === 'email' && t?.status === 'failed' && /authentication required/i.test(String(t?.summary || ''))
           );
-        if (requiresGmailSignIn && getGmailAccessToken()) {
-          markGmailTokenExpired('Your Gmail session expired. Please click Sign in with Google to reconnect.');
+        if (requiresGmailSignIn && gmailState.connected) {
+          markGmailTokenExpired('Your Gmail session expired. Please click Connect Gmail to reconnect.');
         }
         setNeedsGmailAuth(requiresGmailSignIn);
         if (requiresGmailSignIn && queryToSend && !/\b(connect|sign\s*in|login|link)\b.*\b(gmail|e-?mail)\b/i.test(queryToSend)) {
@@ -1870,6 +1868,7 @@ export default function App() {
       try {
         const res = await fetch(`/api/confirmations/${encodeURIComponent(token)}/resolve`, {
           method: 'POST',
+          credentials: 'include',
           headers: getScopedAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ decision, sessionId: sessionIdRef.current }),
         });
@@ -1877,8 +1876,8 @@ export default function App() {
         setPendingConfirmation(data?.pendingConfirmation || null);
         setEmailPreview(data?.emailPreview || null);
         if (data?.routing?.intent === 'email_auth_required') {
-          if (getGmailAccessToken()) {
-            markGmailTokenExpired('Your Gmail session expired. Please click Sign in with Google to reconnect.');
+          if (gmailState.connected) {
+            markGmailTokenExpired('Your Gmail session expired. Please click Connect Gmail to reconnect.');
           }
           setNeedsGmailAuth(true);
         }
@@ -2011,9 +2010,9 @@ export default function App() {
     ? 'text-amber-600 dark:text-amber-300'
     : 'text-sky-600 dark:text-[#2dd4ff]';
 
-  const handleConnectGmailInline = useCallback(async () => {
+  const handleConnectGmailInline = useCallback(async (includeSend: boolean = false) => {
     try {
-      const res = await connectGmail();
+      const res = await connectGmail(includeSend);
       if (res.connected) {
         setNeedsGmailAuth(false);
         setNoticeMessage(`Gmail connected${res.user?.email ? `: ${res.user.email}` : ''}.`);
@@ -2245,7 +2244,7 @@ export default function App() {
             emailPreview={emailPreview}
             needsGmailAuth={needsGmailAuth}
             isSigningInGmail={gmailState.isSigningIn}
-            onConnectGmail={() => void handleConnectGmailInline()}
+            onConnectGmail={(includeSend) => void handleConnectGmailInline(includeSend)}
             researchReport={lastResearchReport}
             visionAnalysis={lastVisionAnalysis}
             transcriptCorrection={lastTranscriptCorrection}
@@ -2581,7 +2580,7 @@ export default function App() {
             memoryEnabled={memoryEnabled}
             onToggleMemoryEnabled={() => void handleToggleMemoryEnabled()}
             gmailState={gmailState}
-            onConnectGmail={() => void handleConnectGmailInline()}
+            onConnectGmail={(includeSend) => void handleConnectGmailInline(includeSend)}
             onDisconnectGmail={async () => {
               await disconnectGmail();
               setNeedsGmailAuth(false);

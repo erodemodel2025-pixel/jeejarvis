@@ -51,7 +51,7 @@ interface ResponsePanelProps {
   emailPreview?: EmailComposePreview | null;
   needsGmailAuth?: boolean;
   isSigningInGmail?: boolean;
-  onConnectGmail?: () => void;
+  onConnectGmail?: (includeSend?: boolean) => void;
   researchReport?: ResearchReport | null;
   visionAnalysis?: VisionAnalysisResult | null;
   transcriptCorrection?: TranscriptCorrectionMeta | null;
@@ -256,6 +256,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
     requestError,
     onRetryConnection,
     lastReplySources,
+    lastRouting,
     smartBoardMode,
     suggestedFollowUps = [],
     onSelectFollowUp,
@@ -376,17 +377,21 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
                 </div>
               )}
 
-            {/* Inline Google Gmail Sign-In Prompt (when Gmail action requested while signed out) */}
-            {needsGmailAuth && !isProcessing && onConnectGmail && (
+            {/* Inline Google Gmail Connect Prompt */}
+            {(needsGmailAuth || lastRouting?.intent === 'email_send_scope_required') && !isProcessing && onConnectGmail && (
               <div className="rounded-xl border border-sky-500/35 bg-sky-50/80 dark:bg-cyan-950/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
                 <div className="flex items-center gap-2 text-sky-900 dark:text-cyan-100">
                   <Mail className="w-4 h-4 text-sky-600 dark:text-cyan-300 shrink-0" />
-                  <span>Connect your Google account in this session to read, summarize, or draft Gmail messages.</span>
+                  <span>
+                    {lastRouting?.intent === 'email_send_scope_required'
+                      ? 'Your Gmail account is connected read-only. Grant send permission to send this draft (with confirmation).'
+                      : 'Connect your Gmail account in this session to search, read, or summarize your emails (read-only by default).'}
+                  </span>
                 </div>
                 <button
                   type="button"
                   disabled={isSigningInGmail}
-                  onClick={onConnectGmail}
+                  onClick={() => onConnectGmail(lastRouting?.intent === 'email_send_scope_required')}
                   className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-sm text-xs font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60 shrink-0"
                 >
                   <svg viewBox="0 0 48 48" className="w-4 h-4 shrink-0" aria-hidden="true">
@@ -395,7 +400,13 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
                     <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
                     <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
                   </svg>
-                  <span>{isSigningInGmail ? 'Connecting...' : 'Sign in with Google'}</span>
+                  <span>
+                    {isSigningInGmail
+                      ? 'Redirecting...'
+                      : lastRouting?.intent === 'email_send_scope_required'
+                      ? 'Enable Send Access'
+                      : 'Connect Gmail'}
+                  </span>
                 </button>
               </div>
             )}
