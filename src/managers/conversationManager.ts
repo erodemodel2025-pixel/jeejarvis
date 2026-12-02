@@ -19,6 +19,7 @@ import type {
   ConversationSummaryRecord,
   DocumentAnalysisResult,
   DocumentAttachment,
+  EmailComposePreview,
   PendingConfirmationRecord,
   QuestionDomain,
   ResearchMode,
@@ -35,6 +36,8 @@ export interface ConversationTurnInput {
   message?: unknown;
   sessionId?: unknown;
   userId?: string;
+  gmailAccessToken?: string | null;
+  gmailUserEmail?: string | null;
   languageMode?: unknown;
   conversationHistory?: unknown;
   history?: unknown;
@@ -72,6 +75,7 @@ export interface ConversationTurnOutput {
   suggestedFollowUps: string[];
   summary: ConversationSummaryRecord | null;
   pendingConfirmation?: PendingConfirmationRecord | null;
+  emailPreview?: EmailComposePreview | null;
   researchReport?: ResearchReport | null;
   visionAnalysis?: VisionAnalysisResult | null;
   documentAnalysis?: DocumentAnalysisResult | null;
@@ -260,14 +264,16 @@ export class ConversationManager {
       ? input.history
       : [];
 
-    const contextWindow = MemoryManager.buildContextWindow(sid, incomingRaw as any[], 12);
+    const contextWindow = MemoryManager.buildContextWindow(sid, incomingRaw as any[], 10);
     const resolvedActiveTopic = clampText(input.activeTopic, 200) || contextWindow.activeTopic || null;
 
-    // Step 1: Central AI Tool Router interception (Confirmations, Memory, PC Control, Research Modes, Vision/OCR, Document Parsing, Automation)
+    // Step 1: Central AI Tool Router interception (Confirmations, Memory, PC Control, Research Modes, Vision/OCR, Document Parsing, Automation, Planner, KB)
     const toolRoute = await CentralToolRouter.interceptAndRoute({
       userText,
       sessionId: sid,
       userId,
+      gmailAccessToken: input.gmailAccessToken ?? null,
+      gmailUserEmail: input.gmailUserEmail ?? null,
       effectiveLang,
       educationalMode,
       voiceMode: typeof input.voiceMode === 'string' ? input.voiceMode : prefs.voiceMode,
@@ -316,6 +322,7 @@ export class ConversationManager {
         suggestedFollowUps: toolRoute.suggestedFollowUps || [],
         summary: updatedSummary,
         pendingConfirmation: toolRoute.pendingConfirmation || null,
+        emailPreview: toolRoute.emailPreview || null,
         researchReport: toolRoute.researchReport || null,
         visionAnalysis: toolRoute.visionAnalysis || null,
         documentAnalysis: toolRoute.documentAnalysis || null,

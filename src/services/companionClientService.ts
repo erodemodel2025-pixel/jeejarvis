@@ -227,6 +227,14 @@ export const companionClientService = {
         const res = await this.call('/pc/files/create-folder', { path: params.folderPath || params.path });
         return { ok: res.ok, data: res.data, message: res.data?.message || res.error || 'Folder created.' };
       }
+      case 'create_file': {
+        const res = await this.call('/pc/files/create-file', {
+          path: params.filePath || params.path,
+          content: params.content || '',
+          overwrite: Boolean(params.overwrite),
+        });
+        return { ok: res.ok, data: res.data, message: res.data?.message || res.error || 'File created.' };
+      }
       case 'rename_file': {
         const res = await this.call('/pc/files/rename', { sourcePath: params.sourcePath, newName: params.newName });
         return { ok: res.ok, data: res.data, message: res.data?.message || res.error || 'Renamed.' };
@@ -256,8 +264,11 @@ export const companionClientService = {
       }
       case 'keyboard_type':
       case 'keyboard_shortcut':
+      case 'mouse_move':
       case 'mouse_scroll':
-      case 'mouse_click': {
+      case 'mouse_click':
+      case 'mouse_double_click':
+      case 'mouse_right_click': {
         const res = await this.call('/pc/input', { action, ...params });
         return { ok: res.ok, data: res.data, message: res.data?.message || res.error || 'Input action executed.' };
       }

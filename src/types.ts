@@ -576,6 +576,11 @@ export interface UserPreferences {
   silenceThresholdMs: number;
   autoSummarize: boolean;
   memoryEnabled?: boolean;
+  notificationsEnabled?: boolean;
+  quietHoursStart?: string | null;
+  quietHoursEnd?: string | null;
+  systemMonitoringEnabled?: boolean;
+  taskRetentionDays?: number;
   dailyRequestBudget: number;
   dailyTokenBudget: number;
   updatedAt?: string;
@@ -662,10 +667,14 @@ export type PcControlActionType =
   | 'open_file'
   | 'open_folder'
   | 'create_folder'
+  | 'create_file'
+  | 'read_file'
   | 'rename_file'
   | 'copy_file'
   | 'move_file'
   | 'delete_file'
+  | 'duplicate_scan'
+  | 'organize_files'
   | 'open_project'
   | 'run_project'
   | 'volume_set'
@@ -673,10 +682,14 @@ export type PcControlActionType =
   | 'volume_unmute'
   | 'brightness_set'
   | 'wifi_status'
+  | 'net_connectivity'
   | 'keyboard_type'
   | 'keyboard_shortcut'
+  | 'mouse_move'
   | 'mouse_scroll'
   | 'mouse_click'
+  | 'mouse_double_click'
+  | 'mouse_right_click'
   | 'system_info'
   | 'battery_status'
   | 'storage_info'
@@ -787,13 +800,15 @@ export interface AutomationNotification {
   reminderId: string | null;
   title: string;
   message: string;
+  priority?: 'reminder' | 'system_error' | 'task_completion';
+  category?: string;
   delivered: boolean;
   createdAt: string;
 }
 
 export interface PendingConfirmationRecord {
   token: string;
-  module: 'pc_control' | 'automation' | 'research' | 'vision' | 'email' | 'memory';
+  module: 'pc_control' | 'automation' | 'research' | 'vision' | 'email' | 'memory' | 'task_planner' | 'knowledge_base' | 'browser';
   action: string;
   title: string;
   description: string;
@@ -806,7 +821,22 @@ export interface PendingConfirmationRecord {
 
 export interface CentralToolTrace {
   step: number;
-  module: 'pc_control' | 'research' | 'vision' | 'automation' | 'jee_tool' | 'document' | 'curiosity' | 'email' | 'memory';
+  module:
+    | 'pc_control'
+    | 'research'
+    | 'vision'
+    | 'automation'
+    | 'jee_tool'
+    | 'document'
+    | 'curiosity'
+    | 'email'
+    | 'memory'
+    | 'knowledge_base'
+    | 'browser'
+    | 'clipboard'
+    | 'diagnostics'
+    | 'task_planner'
+    | 'system_monitor';
   action: string;
   status: 'executed' | 'awaiting_confirmation' | 'blocked' | 'failed';
   summary: string;
@@ -1016,3 +1046,149 @@ export interface ScheduledEmailRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+// ============================================================
+// ADVANCED AI ASSISTANT UPGRADE — CONTEXT, TASKS, KB, BROWSER, CLIPBOARD & DIAGNOSTICS
+// ============================================================
+
+export interface SessionTaskContext {
+  sessionId: string;
+  lastSearchResults: Array<{ title: string; url: string; domain?: string; snippet?: string }>;
+  lastFileResults: FileSearchResultItem[];
+  lastOpenedUrl: string | null;
+  lastOpenedApp: string | null;
+  lastCommand: string | null;
+  lastProjectPath: string | null;
+  activeTaskId: string | null;
+  updatedAt: string;
+}
+
+export type TaskStepStatus = 'pending' | 'running' | 'completed' | 'failed' | 'awaiting_confirmation' | 'skipped' | 'cancelled';
+
+export interface AutonomousTaskStep {
+  id: string;
+  index: number;
+  tool:
+    | 'pc_control'
+    | 'browser'
+    | 'research'
+    | 'automation'
+    | 'knowledge_base'
+    | 'memory'
+    | 'diagnostics'
+    | 'clipboard'
+    | 'task_history'
+    | 'llm_summarize';
+  action: string;
+  description: string;
+  params: Record<string, any>;
+  dependsOnStep?: number;
+  requiresConfirmation?: boolean;
+  status: TaskStepStatus;
+  outputSummary?: string;
+  outputData?: any;
+  error?: string | null;
+  attempts: number;
+}
+
+export type AutonomousTaskStatus =
+  | 'pending'
+  | 'running'
+  | 'paused'
+  | 'awaiting_confirmation'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface AutonomousTaskRecord {
+  id: string;
+  sessionId: string;
+  userId: string;
+  goal: string;
+  status: AutonomousTaskStatus;
+  currentStepIndex: number;
+  steps: AutonomousTaskStep[];
+  contextData: Record<string, any>;
+  resultSummary: string | null;
+  errorMessage: string | null;
+  confirmationToken: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface TaskHistoryRecord {
+  id: string;
+  taskId: string | null;
+  sessionId: string;
+  userId: string;
+  command: string;
+  status: 'completed' | 'failed' | 'cancelled' | 'paused' | 'awaiting_confirmation' | 'executed';
+  actionsSummary: string;
+  resultSummary: string | null;
+  errorSummary: string | null;
+  confirmedByUser: boolean;
+  startedAt: string;
+  completedAt: string | null;
+  durationMs: number | null;
+}
+
+export interface KnowledgeDocRecord {
+  id: string;
+  userId: string;
+  title: string;
+  fileName: string;
+  format: string;
+  contentHash: string;
+  sourcePath: string | null;
+  wordCount: number;
+  chunkCount: number;
+  summary: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeChunkMatch {
+  docId: string;
+  docTitle: string;
+  fileName: string;
+  chunkIndex: number;
+  pageOrSection: string;
+  content: string;
+  score: number;
+}
+
+export type DiagnosticCategory =
+  | 'ai_provider'
+  | 'api_request'
+  | 'authentication'
+  | 'database'
+  | 'voice_stt'
+  | 'voice_tts'
+  | 'automation'
+  | 'pc_control'
+  | 'browser'
+  | 'config'
+  | 'unknown';
+
+export interface DiagnosticEventRecord {
+  id: number;
+  category: DiagnosticCategory;
+  source: string;
+  severity: 'info' | 'warn' | 'error' | 'critical';
+  message: string;
+  suggestion: string | null;
+  createdAt: string;
+}
+
+export interface BrowserPageExtraction {
+  ok: boolean;
+  url: string;
+  finalUrl: string;
+  title: string;
+  textContent: string;
+  links: Array<{ text: string; url: string }>;
+  restrictedReason?: 'captcha_detected' | 'paywall_or_login_required' | 'ssrf_blocked' | 'fetch_failed' | null;
+  error?: string;
+}
+

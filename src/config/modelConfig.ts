@@ -113,6 +113,11 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   silenceThresholdMs: 1800,
   autoSummarize: true,
   memoryEnabled: true,
+  notificationsEnabled: true,
+  quietHoursStart: null,
+  quietHoursEnd: null,
+  systemMonitoringEnabled: true,
+  taskRetentionDays: 30,
   dailyRequestBudget: 400,
   dailyTokenBudget: 250000,
 };

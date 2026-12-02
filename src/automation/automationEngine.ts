@@ -21,12 +21,13 @@ import type {
 } from '../types';
 
 export interface ParsedReminderIntent {
-  operation: 'create' | 'list' | 'complete' | 'delete' | 'update';
+  operation: 'create' | 'list' | 'complete' | 'delete' | 'update' | 'snooze';
   title?: string;
   dueAtIso?: string;
   recurrence?: RecurrencePattern;
   timezone?: string;
   targetQuery?: string;
+  snoozeMinutes?: number;
 }
 
 export interface WorkflowDefinition {
@@ -217,6 +218,34 @@ export function parseNaturalReminderRequest(
     return { operation: 'delete', targetQuery: deleteMatch[1].trim() };
   }
 
+  // 3b. Snoozing reminders ("snooze my physics reminder for 15 minutes", "snooze reminder for 10 mins")
+  const snoozeMatch = clean.match(/\bsnooze\s+(?:the\s+|my\s+)?(?:(.+?)\s+)?reminders?(?:\s+(?:for|by)\s+(\d+)\s*(minute|minutes|min|mins|hour|hours|hr|hrs))?/i);
+  if (snoozeMatch) {
+    const qty = snoozeMatch[2] ? Math.max(1, Number(snoozeMatch[2])) : 10;
+    const unit = (snoozeMatch[3] || 'min').toLowerCase();
+    const snoozeMinutes = unit.startsWith('h') ? qty * 60 : qty;
+    return {
+      operation: 'snooze',
+      targetQuery: (snoozeMatch[1] || '').trim(),
+      snoozeMinutes: Math.min(1440, snoozeMinutes),
+    };
+  }
+
+  // 3c. Updating / rescheduling reminders ("reschedule my physics reminder to 7 PM")
+  const updateMatch = clean.match(/\b(?:update|reschedule|change|move)\s+(?:the\s+|my\s+)?(.+?)\s+reminder\s+(?:to|for)\s+(.+)$/i);
+  if (updateMatch) {
+    const timeSpec = updateMatch[2].trim();
+    const synthetic = parseNaturalReminderRequest(`remind me to ${updateMatch[1].trim()} ${timeSpec}`, nowDate, preferredTimezone);
+    if (synthetic && synthetic.dueAtIso) {
+      return {
+        operation: 'update',
+        targetQuery: updateMatch[1].trim(),
+        dueAtIso: synthetic.dueAtIso,
+        recurrence: synthetic.recurrence,
+      };
+    }
+  }
+
   // 4. Creating reminders
   if (!/\b(remind\s+me|set\s+(?:a\s+)?reminder|schedule\s+(?:a\s+)?(?:reminder|task)|alert\s+me)\b/i.test(lower)) {
     return null;
@@ -363,12 +392,15 @@ export class AutomationEngine {
         nextRunAt: nextIso,
       });
 
-      const notif = db.pushAutomationNotification({
+      const smart = this.pushSmartNotification({
         reminderId: rem.id,
         title: recovered ? `Recovered Missed Reminder: ${rem.title}` : `Reminder Due: ${rem.title}`,
         message: nextIso
           ? `"${rem.title}" triggered (${rem.recurrence}). Next scheduled run: ${new Date(nextIso).toLocaleString()}.`
           : `"${rem.title}" scheduled for ${new Date(rem.dueAt).toLocaleString()}.`,
+        priority: 'reminder',
+        category: 'reminder',
+        dedupeWindowMinutes: 10,
       });
 
       db.addAutomationLog({
@@ -378,14 +410,82 @@ export class AutomationEngine {
         scheduledFor: rem.nextRunAt || rem.dueAt,
         status: recovered ? 'recovered' : 'success',
         approvalStatus: 'auto',
-        resultSummary: notif.message,
+        resultSummary: smart.notification?.message || smart.suppressedReason || 'Triggered reminder',
       });
 
       if (updated) triggered.push(updated);
-      notifications.push(notif);
+      if (smart.notification) notifications.push(smart.notification);
     }
 
     return { triggered, notifications };
+  }
+
+  static isInsideQuietHours(startHHMM?: string | null, endHHMM?: string | null, nowDate: Date = new Date()): boolean {
+    if (!startHHMM || !endHHMM) return false;
+    const parseHm = (s: string) => {
+      const m = String(s).trim().match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return null;
+      const h = Number(m[1]);
+      const min = Number(m[2]);
+      if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+      return h * 60 + min;
+    };
+    const startMin = parseHm(startHHMM);
+    const endMin = parseHm(endHHMM);
+    if (startMin === null || endMin === null || startMin === endMin) return false;
+    const curMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+    if (startMin < endMin) {
+      return curMin >= startMin && curMin < endMin;
+    }
+    // Overnight quiet hours (e.g. 22:00 to 07:00)
+    return curMin >= startMin || curMin < endMin;
+  }
+
+  static pushSmartNotification(input: {
+    reminderId?: string | null;
+    title: string;
+    message: string;
+    priority?: 'reminder' | 'system_error' | 'task_completion';
+    category?: string;
+    dedupeWindowMinutes?: number;
+  }): { pushed: boolean; suppressedReason?: string; notification?: AutomationNotification } {
+    const db = getJarvisDatabase();
+    const prefs = db.getUserPreferences();
+    const priority = input.priority || 'reminder';
+
+    if (prefs.notificationsEnabled === false && priority !== 'system_error') {
+      return { pushed: false, suppressedReason: 'Notifications paused by user preference.' };
+    }
+    if (priority !== 'system_error' && this.isInsideQuietHours(prefs.quietHoursStart, prefs.quietHoursEnd)) {
+      return {
+        pushed: false,
+        suppressedReason: `Held back during quiet hours (${prefs.quietHoursStart} - ${prefs.quietHoursEnd}).`,
+      };
+    }
+
+    const windowMin = input.dedupeWindowMinutes ?? 5;
+    if (windowMin > 0) {
+      const pending = db.listPendingNotifications(false);
+      const cutoff = Date.now() - windowMin * 60_000;
+      const dup = pending.find(
+        (n) =>
+          n.title.toLowerCase() === input.title.trim().toLowerCase() &&
+          (n.category || n.priority) === (input.category || priority) &&
+          Date.parse(n.createdAt) >= cutoff
+      );
+      if (dup) {
+        return { pushed: false, suppressedReason: 'Duplicate notification suppressed.', notification: dup };
+      }
+    }
+
+    const notif = db.pushAutomationNotification({
+      reminderId: input.reminderId ?? null,
+      title: input.title,
+      message: input.message,
+      priority,
+      category: input.category || priority,
+    });
+    return { pushed: true, notification: notif };
   }
 
   static startScheduler(pollMs: number = 15_000): void {
@@ -423,6 +523,7 @@ export class AutomationEngine {
     dueAt: string;
     recurrence?: RecurrencePattern;
     timezone?: string;
+    sourceTaskId?: string | null;
   }) {
     const db = getJarvisDatabase();
     const res = db.createReminder(input);

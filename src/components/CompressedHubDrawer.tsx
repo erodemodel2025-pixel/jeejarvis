@@ -33,6 +33,7 @@ import type { DailyMissionPlan } from '../jee/jeeIntelligenceEngine';
 import { CREATOR_IDENTITY } from '../intelligence/creatorIdentity';
 import { memoryService, type ServerMemoryRecord } from '../services/memoryService';
 import type { CompanionBridgeState } from '../services/companionClientService';
+import type { GmailAuthState } from '../services/gmailAuthService';
 import type {
   ApiProviderInfo,
   AutomationLogRecord,
@@ -111,6 +112,9 @@ interface CompressedHubDrawerProps {
   companionState?: CompanionBridgeState;
   onConnectCompanion?: (url: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   onDisconnectCompanion?: () => void;
+  gmailState?: GmailAuthState;
+  onConnectGmail?: () => void;
+  onDisconnectGmail?: () => Promise<void> | void;
 }
 
 const VOICE_MODES: Array<{ id: VoiceMode; label: string }> = [

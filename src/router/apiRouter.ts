@@ -21,6 +21,7 @@ import { searchModularKnowledge } from '../knowledge/modular/modularKnowledgeSer
 import { ToolExecutionManager } from '../managers/toolExecutionManager';
 import { VisionManager } from '../managers/visionManager';
 import { getJarvisDatabase } from '../db/jarvisDatabase';
+import { scrubSensitiveText } from '../services/taskHistoryService';
 import {
   DEFAULT_CLAUDE_MODEL,
   DEFAULT_FREE_FALLBACK_MODEL,
@@ -811,7 +812,8 @@ function recordProviderFailure(
     d.latencySamples += 1;
   }
 
-  getJarvisDatabase().recordProviderModelUsage({
+  const db = getJarvisDatabase();
+  db.recordProviderModelUsage({
     usageDate: d.date,
     providerId: id,
     modelId: modelId || m.activeModel || 'default',
@@ -821,6 +823,24 @@ function recordProviderFailure(
     rateLimitHitsDelta: isRateLimit ? 1 : 0,
     latencyMs: latencyMs ?? 0,
   });
+
+  try {
+    const safeReason = scrubSensitiveText(reason);
+    const suggestion = isRateLimit
+      ? 'Free-tier rate limit reached; fallback to another free provider (Groq/Cerebras/Gemini Flash Lite) or deterministic engine is active.'
+      : isAuthOrConfig
+      ? 'Verify the provider API key configuration in environment variables.'
+      : 'Check network connectivity; fallback routing will switch to available providers.';
+    db.logDiagnosticEvent({
+      category: 'ai_provider',
+      source: id,
+      severity: isAuthOrConfig || m.consecutiveFailures >= 2 ? 'error' : 'warn',
+      message: safeReason,
+      suggestion,
+    });
+  } catch {
+    // non-fatal diagnostics logging
+  }
 }
 
 export function getProvidersStatus(): ApiProviderInfo[] {

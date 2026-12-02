@@ -46,6 +46,11 @@ import {
 } from '../services/gmailService';
 import { RecipientResolutionEngine } from '../services/recipientResolutionEngine';
 import { parseNaturalReminderRequest as parseEmailScheduleTime } from '../automation/automationEngine';
+import { BrowserAutomationService } from '../services/browserAutomationService';
+import { DiagnosticsService } from '../services/diagnosticsService';
+import { KnowledgeBaseService } from '../services/knowledgeBaseService';
+import { TaskHistoryService } from '../services/taskHistoryService';
+import { TaskPlannerEngine } from '../services/taskPlannerEngine';
 
 export interface CentralRouteInput {
   userText: string;
@@ -280,6 +285,13 @@ export class CentralToolRouter {
 
     if (params.decision === 'reject') {
       db.resolvePendingConfirmation(record.token, 'rejected');
+      if (record.module === 'task_planner' && record.params?.taskId) {
+        db.updateAutonomousTask(String(record.params.taskId), {
+          status: 'cancelled',
+          confirmationToken: null,
+          errorMessage: 'Cancelled by user confirmation rejection.',
+        });
+      }
       db.logPcActionAudit({
         action: record.action,
         target: JSON.stringify(record.params).slice(0, 120),
@@ -432,6 +444,30 @@ export class CentralToolRouter {
           answerDepth: 'basic',
           fallbackUsed: false,
           verificationStatus: 'not_applicable',
+        },
+      };
+    }
+
+    if (record.module === 'task_planner' && record.params?.taskId) {
+      db.resolvePendingConfirmation(record.token, 'approved');
+      const runOutcome = await TaskPlannerEngine.runTaskFromCurrentStep(String(record.params.taskId), {
+        userId: normalizeMemoryUserId(params.userId),
+        approvedConfirmationStep: Number(record.params.stepIndex ?? 0),
+      });
+      return {
+        handled: true,
+        pendingConfirmation: runOutcome.pendingConfirmation || null,
+        reply: runOutcome.reply,
+        sources: runOutcome.sources || [],
+        routing: {
+          activeProvider: 'knowledge',
+          activeProviderName: 'Autonomous Task Planner',
+          freeOnlyEnforced: true,
+          routingMode: 'auto',
+          intent: `task_planner_${runOutcome.status}`,
+          answerDepth: 'basic',
+          fallbackUsed: false,
+          verificationStatus: runOutcome.sources.length > 0 ? 'verified' : 'not_applicable',
         },
       };
     }
@@ -630,6 +666,10 @@ export class CentralToolRouter {
         isDangerousShellCommandAttempt(cleanText) ||
         Boolean(NluEngine.parseMemoryIntent(cleanText)) ||
         Boolean(NluEngine.parseEmailIntent(cleanText)) ||
+        Boolean(NluEngine.parseKnowledgeBaseIntent(cleanText)) ||
+        Boolean(NluEngine.parseDiagnosticsIntent(cleanText)) ||
+        Boolean(NluEngine.parseTaskControlIntent(cleanText)) ||
+        Boolean(NluEngine.parseNotificationPreferenceIntent(cleanText)) ||
         Boolean(NluEngine.parseExtendedPcIntent(cleanText)) ||
         Boolean(parseNaturalReminderRequest(cleanText, new Date(), input.timezone)) ||
         detectWorkflowCommand(cleanText).matched ||
@@ -813,6 +853,57 @@ export class CentralToolRouter {
         };
       }
 
+      if (/\b(?:add|save|index|ingest|store|import)\b.*\bknowledge\s+base\b/i.test(cleanText)) {
+        const kbIngest = KnowledgeBaseService.ingestDocumentAttachment({
+          userId,
+          attachment: input.documentAttachment,
+        });
+        if (kbIngest.ok && kbIngest.doc) {
+          TaskHistoryService.record({
+            sessionId: input.sessionId,
+            userId,
+            command: cleanText,
+            status: 'completed',
+            actionsSummary: `Indexed document "${kbIngest.doc.fileName}" into Personal Knowledge Base`,
+            resultSummary: `${kbIngest.doc.chunkCount} section(s) indexed (${kbIngest.doc.wordCount} words)`,
+          });
+          return {
+            handled: true,
+            documentAnalysis: docAnalysis,
+            reply: `${kbIngest.reindexed ? 'Updated and re-indexed' : 'Indexed'} **${kbIngest.doc.fileName}** into your Personal Knowledge Base (${kbIngest.doc.wordCount} words across ${kbIngest.doc.chunkCount} cited section(s)). You can now ask questions like "According to my notes, ..." or "Summarize my document ${kbIngest.doc.fileName}".`,
+            sources: [
+              {
+                id: 'KB-DOC-1',
+                category: 'Personal Knowledge Base',
+                sourceName: kbIngest.doc.fileName,
+                verificationStatus: 'verified',
+                retrievalTimestamp: new Date().toISOString(),
+              },
+            ],
+            toolTraces: [
+              {
+                step: 1,
+                module: 'document',
+                action: 'kb_ingest_attachment',
+                status: 'executed',
+                summary: `Indexed ${kbIngest.doc.fileName}`,
+                data: kbIngest.doc,
+              },
+            ],
+            routing: {
+              activeProvider: 'knowledge',
+              activeProviderName: 'Personal Knowledge Base',
+              freeOnlyEnforced: true,
+              routingMode: 'auto',
+              intent: 'kb_document_indexed',
+              answerDepth: 'basic',
+              fallbackUsed: false,
+              verificationStatus: 'verified',
+            },
+          };
+        }
+      }
+
       const keys = IntelligenceRouter.hasKeys();
       const freeOnly = IntelligenceRouter.getModelConfig().freeOnlyMode !== false;
       const hasUsableLlmKey =
@@ -929,6 +1020,493 @@ export class CentralToolRouter {
           verificationStatus: 'not_applicable',
         },
       };
+    }
+
+    // 5a-0. Emergency Stop ("Emergency stop", "Stop all actions", "Abort everything", "Halt all tasks")
+    if (/^(?:please\s+)?(?:emergency\s+stop|stop\s+(?:all\s+)?(?:actions|automation|tasks|everything)|abort\s+(?:all\s+)?(?:actions|tasks|everything)|halt\s+(?:all\s+)?(?:actions|tasks|everything))[.?!]*$/i.test(cleanText)) {
+      const cancelledConfirmations = db.expireAllPendingConfirmations(input.sessionId);
+      const cancelledTasks = TaskPlannerEngine.cancelActiveTask(input.sessionId);
+      db.clearEmailWorkflowSession(input.sessionId);
+      const companionCfg = PcControlEngine.getCompanionConfig();
+      let companionNote = '';
+      if (companionCfg.configured && companionCfg.token) {
+        const compRes = await PcControlEngine.callCompanion('/emergency-stop', { sessionId: input.sessionId }).catch(() => ({ ok: false, error: 'unreachable' }));
+        companionNote = compRes.ok ? ' Local companion automation halted.' : ' Local companion was unreachable.';
+      }
+      db.logPcActionAudit({
+        action: 'emergency_stop',
+        target: input.sessionId || 'global',
+        status: 'executed',
+        approved: true,
+      });
+      TaskHistoryService.record({
+        sessionId: input.sessionId,
+        userId,
+        command: cleanText,
+        status: 'cancelled',
+        actionsSummary: `Emergency stop (${cancelledTasks} task(s), ${cancelledConfirmations} confirmation(s))`,
+        resultSummary: 'Emergency stop activated.',
+        confirmedByUser: true,
+      });
+      return {
+        handled: true,
+        reply: `Emergency stop activated. Cancelled ${cancelledTasks} active task(s) and aborted ${cancelledConfirmations} pending confirmation(s).${companionNote}`,
+        sources: [],
+        toolTraces: [
+          {
+            step: 1,
+            module: 'pc_control',
+            action: 'emergency_stop',
+            status: 'executed',
+            summary: `Cancelled ${cancelledTasks} task(s) and ${cancelledConfirmations} pending confirmation(s).`,
+          },
+        ],
+        routing: {
+          activeProvider: 'knowledge',
+          activeProviderName: 'JARVIS Emergency Control',
+          freeOnlyEnforced: true,
+          routingMode: 'auto',
+          intent: 'emergency_stop',
+          answerDepth: 'simple',
+          fallbackUsed: false,
+          verificationStatus: 'not_applicable',
+        },
+      };
+    }
+
+    // 5a. Task Lifecycle Control & History Queries
+    const taskCtrl = NluEngine.parseTaskControlIntent(cleanText);
+    if (taskCtrl) {
+      if (taskCtrl.type === 'pause') {
+        const paused = TaskPlannerEngine.pauseActiveTask(input.sessionId);
+        return {
+          handled: true,
+          reply: paused
+            ? `Paused active task "${paused.goal}" at Step ${paused.currentStepIndex + 1}/${paused.steps.length}. Say "resume task" when ready.`
+            : 'There is no active autonomous task to pause in this session.',
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Autonomous Task Planner',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'task_paused',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      if (taskCtrl.type === 'cancel') {
+        const count = TaskPlannerEngine.cancelActiveTask(input.sessionId);
+        return {
+          handled: true,
+          reply: count > 0 ? `Cancelled ${count} active task(s) cleanly.` : 'No active or paused task found to cancel.',
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Autonomous Task Planner',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'task_cancelled',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      if (taskCtrl.type === 'resume') {
+        const resumed = await TaskPlannerEngine.resumeLatestTask(input.sessionId, userId);
+        return {
+          handled: true,
+          reply: resumed ? resumed.reply : 'No paused or pending autonomous task found to resume in this session.',
+          sources: resumed?.sources || [],
+          pendingConfirmation: resumed?.pendingConfirmation || null,
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Autonomous Task Planner',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: resumed ? `task_resumed_${resumed.status}` : 'task_resume_none',
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: resumed?.sources?.length ? 'verified' : 'not_applicable',
+          },
+        };
+      }
+      if (taskCtrl.type === 'history_delete') {
+        const deleted = TaskHistoryService.delete({ userId });
+        return {
+          handled: true,
+          reply: `Deleted ${deleted} task history record(s) for your session/account.`,
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Task History Manager',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'task_history_deleted',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      if (taskCtrl.type === 'history_query') {
+        const sinceIso = taskCtrl.sinceDaysAgo
+          ? new Date(Date.now() - taskCtrl.sinceDaysAgo * 86_400_000).toISOString()
+          : undefined;
+        const recs = TaskHistoryService.search({
+          userId,
+          status: taskCtrl.statusFilter,
+          sinceIso,
+          limit: 12,
+        });
+        const label = taskCtrl.statusFilter === 'failed' ? 'failed tasks' : taskCtrl.sinceDaysAgo ? 'recent task history' : 'task history';
+        return {
+          handled: true,
+          reply: TaskHistoryService.formatConversationalReport(recs, label),
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Task History Manager',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'task_history_query',
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+    }
+
+    // 5b. Self-Diagnostics & Error Explanation
+    const diagIntent = NluEngine.parseDiagnosticsIntent(cleanText);
+    if (diagIntent) {
+      if (diagIntent.type === 'run_diagnostics') {
+        const fullDiag = await DiagnosticsService.runFullDiagnostics();
+        return {
+          handled: true,
+          reply: fullDiag.summary,
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'JARVIS Self-Diagnostics',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'diagnostics_report',
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      const events = DiagnosticsService.listRecentEvents(10).filter((e) => e.severity === 'error' || e.severity === 'critical' || e.severity === 'warn');
+      const failedTasks = TaskHistoryService.search({ userId, status: 'failed', limit: 3 });
+      const lines: string[] = [];
+      if (events[0]) {
+        lines.push(`Latest Diagnostic Issue [${events[0].category} · ${events[0].source}]: ${events[0].message}`);
+        if (events[0].suggestion) lines.push(`Suggested Fix: ${events[0].suggestion}`);
+      }
+      if (failedTasks[0]) {
+        lines.push(`Latest Failed Task: "${failedTasks[0].command}" — ${failedTasks[0].errorSummary || failedTasks[0].resultSummary || 'Failed'}`);
+      }
+      return {
+        handled: true,
+        reply: lines.length > 0 ? lines.join('\n') : 'No recent command failures or diagnostic errors have been recorded.',
+        sources: [],
+        routing: {
+          activeProvider: 'knowledge',
+          activeProviderName: 'JARVIS Self-Diagnostics',
+          freeOnlyEnforced: true,
+          routingMode: 'auto',
+          intent: 'diagnostics_last_error',
+          answerDepth: 'basic',
+          fallbackUsed: false,
+          verificationStatus: 'not_applicable',
+        },
+      };
+    }
+
+    // 5c. Notification & Quiet-Hours Controls
+    const notifPref = NluEngine.parseNotificationPreferenceIntent(cleanText);
+    if (notifPref) {
+      const patch: Record<string, any> = {};
+      if (typeof notifPref.notificationsEnabled === 'boolean') patch.notificationsEnabled = notifPref.notificationsEnabled;
+      if (notifPref.clearQuietHours) {
+        patch.quietHoursStart = null;
+        patch.quietHoursEnd = null;
+      } else if (notifPref.quietHoursStart && notifPref.quietHoursEnd) {
+        patch.quietHoursStart = notifPref.quietHoursStart;
+        patch.quietHoursEnd = notifPref.quietHoursEnd;
+      }
+      const updated = MemoryManager.updatePreferences(patch);
+      const summary =
+        typeof notifPref.notificationsEnabled === 'boolean'
+          ? `Proactive non-critical notifications are now ${updated.notificationsEnabled === false ? 'paused' : 'enabled'} (critical system alerts still surface if repeated failures occur).`
+          : notifPref.clearQuietHours
+          ? 'Quiet hours cleared. Scheduled reminders and task completion alerts will deliver normally.'
+          : `Quiet hours set to ${updated.quietHoursStart} – ${updated.quietHoursEnd}. Reminders are saved without interruption during that window.`;
+      return {
+        handled: true,
+        reply: summary,
+        sources: [],
+        routing: {
+          activeProvider: 'knowledge',
+          activeProviderName: 'Notification Preferences',
+          freeOnlyEnforced: true,
+          routingMode: 'auto',
+          intent: 'notification_preferences_updated',
+          answerDepth: 'simple',
+          fallbackUsed: false,
+          verificationStatus: 'not_applicable',
+        },
+      };
+    }
+
+    // 5d. Contextual Follow-Ups ("open it", "open the official result", "summarize that page", "do the same thing")
+    const followUpOutcome = await TaskPlannerEngine.handleContextualFollowUp({
+      userText: cleanText,
+      sessionId: input.sessionId,
+      userId,
+      useGeminiGrounding: IntelligenceRouter.hasKeys().gemini,
+    });
+    if (followUpOutcome?.handled) {
+      return {
+        handled: true,
+        reply: followUpOutcome.reply,
+        sources: followUpOutcome.sources || [],
+        pendingConfirmation: followUpOutcome.pendingConfirmation || null,
+        suggestedFollowUps: ['Summarize that page', 'Do the same thing'],
+        routing: {
+          activeProvider: 'knowledge',
+          activeProviderName: 'Context & Browser Engine',
+          freeOnlyEnforced: true,
+          routingMode: 'auto',
+          intent: `contextual_followup_${followUpOutcome.status}`,
+          answerDepth: 'basic',
+          fallbackUsed: false,
+          verificationStatus: followUpOutcome.sources.length > 0 ? 'verified' : 'not_applicable',
+        },
+      };
+    }
+
+    // 5e. Multi-Step Autonomous Planner (only when not an Email or Memory command)
+    if (!NluEngine.parseEmailIntent(cleanText) && !NluEngine.parseMemoryIntent(cleanText)) {
+      const planRes = await TaskPlannerEngine.executeMultiStepGoal({
+        goal: cleanText,
+        sessionId: input.sessionId,
+        userId,
+        useGeminiGrounding: IntelligenceRouter.hasKeys().gemini,
+      });
+      if (planRes?.handled) {
+        return {
+          handled: true,
+          reply: planRes.reply,
+          sources: planRes.sources || [],
+          pendingConfirmation: planRes.pendingConfirmation || null,
+          suggestedFollowUps: planRes.pendingConfirmation ? ['Confirm', 'Cancel'] : ['Show task history', 'Open the official result'],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Autonomous Task Planner',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: `autonomous_task_${planRes.status}`,
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: planRes.sources.length > 0 ? 'verified' : 'not_applicable',
+          },
+        };
+      }
+    }
+
+    // 5f. Personal Knowledge Base Queries & Management
+    const kbIntent = NluEngine.parseKnowledgeBaseIntent(cleanText);
+    if (kbIntent) {
+      if (kbIntent.type === 'list') {
+        const docs = KnowledgeBaseService.listDocuments(userId);
+        return {
+          handled: true,
+          reply:
+            docs.length === 0
+              ? 'Your Personal Knowledge Base has no saved documents yet. Attach a PDF/DOCX/TXT/MD/CSV file and say "Add this to my knowledge base", or specify a file inside ./workspace.'
+              : `Your Personal Knowledge Base (${docs.length} document${docs.length === 1 ? '' : 's'}):\n` +
+                docs.map((d, i) => `${i + 1}. **${d.fileName}** (${d.format.toUpperCase()}, ${d.wordCount} words, ${d.chunkCount} cited sections)`).join('\n'),
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Personal Knowledge Base',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'kb_list',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      if (kbIntent.type === 'ingest_file' && kbIntent.filePath) {
+        const ing = KnowledgeBaseService.ingestAllowedWorkspaceFile({ userId, filePath: kbIntent.filePath });
+        return {
+          handled: true,
+          reply: ing.ok && ing.doc
+            ? `${ing.reindexed ? 'Re-indexed' : 'Indexed'} **${ing.doc.fileName}** (${ing.doc.wordCount} words, ${ing.doc.chunkCount} sections) into your Personal Knowledge Base.`
+            : ing.error || 'Failed to index file into Personal Knowledge Base.',
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Personal Knowledge Base',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'kb_ingest_file',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: ing.ok ? 'verified' : 'not_applicable',
+          },
+        };
+      }
+      if (kbIntent.type === 'remove' && kbIntent.targetName) {
+        const removed = KnowledgeBaseService.removeDocument(kbIntent.targetName, userId);
+        return {
+          handled: true,
+          reply: removed
+            ? `Removed "${kbIntent.targetName}" and all its indexed sections from your Personal Knowledge Base.`
+            : `No document matching "${kbIntent.targetName}" was found in your Personal Knowledge Base.`,
+          sources: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Personal Knowledge Base',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'kb_remove',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+      if (kbIntent.type === 'summarize' && kbIntent.targetName) {
+        const sumRes = KnowledgeBaseService.summarizeDocument(kbIntent.targetName, userId);
+        return {
+          handled: true,
+          reply: sumRes.ok && sumRes.summaryText ? sumRes.summaryText : sumRes.error || 'Document not found.',
+          sources: sumRes.doc
+            ? [{ id: 'KB-1', category: 'Personal Knowledge Base', sourceName: sumRes.doc.fileName, verificationStatus: 'verified' }]
+            : [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Personal Knowledge Base',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'kb_summarize',
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: sumRes.ok ? 'verified' : 'not_applicable',
+          },
+        };
+      }
+      if (kbIntent.type === 'compare' && kbIntent.targetName && kbIntent.targetNameB) {
+        const cmp = KnowledgeBaseService.compareDocuments(kbIntent.targetName, kbIntent.targetNameB, userId);
+        if (!cmp.ok || !cmp.comparisonPrompt) {
+          return {
+            handled: true,
+            reply: cmp.error || 'Could not locate both documents in your Knowledge Base.',
+            sources: [],
+            routing: {
+              activeProvider: 'knowledge',
+              activeProviderName: 'Personal Knowledge Base',
+              freeOnlyEnforced: true,
+              routingMode: 'auto',
+              intent: 'kb_compare_missing',
+              answerDepth: 'simple',
+              fallbackUsed: false,
+              verificationStatus: 'not_applicable',
+            },
+          };
+        }
+        const synth = await IntelligenceRouter.summarizeWithFreeModel(cmp.comparisonPrompt);
+        const reply = synth.ok && synth.summary ? synth.summary : cmp.comparisonPrompt;
+        return {
+          handled: true,
+          reply,
+          sources: [cmp.docA!, cmp.docB!].map((d, i) => ({
+            id: `KB-${i + 1}`,
+            category: 'Personal Knowledge Base',
+            sourceName: d.fileName,
+            verificationStatus: 'verified',
+          })),
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Personal Knowledge Base',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'kb_compare',
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: 'verified',
+          },
+        };
+      }
+      if (kbIntent.type === 'query') {
+        const matches = KnowledgeBaseService.searchPassages(kbIntent.query || cleanText, { userId, limit: 5 });
+        const docs = KnowledgeBaseService.listDocuments(userId);
+        if (matches.length === 0) {
+          return {
+            handled: true,
+            reply:
+              docs.length === 0
+                ? 'Your Personal Knowledge Base is currently empty, so I cannot cite any uploaded notes yet. Attach a PDF/DOCX/TXT/MD/CSV file to index it first.'
+                : `I searched your ${docs.length} saved document(s) (${docs.map((d) => d.fileName).join(', ')}), but found no passages matching "${kbIntent.query || cleanText}". I will not fabricate document citations.`,
+            sources: [],
+            routing: {
+              activeProvider: 'knowledge',
+              activeProviderName: 'Personal Knowledge Base',
+              freeOnlyEnforced: true,
+              routingMode: 'auto',
+              intent: 'kb_query_no_match',
+              answerDepth: 'simple',
+              fallbackUsed: false,
+              verificationStatus: 'not_applicable',
+            },
+          };
+        }
+        const evidenceBlock = matches
+          .map((m, i) => `[Citation ${i + 1}] According to "${m.fileName}" (${m.pageOrSection}):\n${m.content.slice(0, 550)}`)
+          .join('\n\n');
+
+        let finalKbReply = `**From your uploaded document(s):**\n${evidenceBlock}`;
+        if (IntelligenceRouter.hasKeys().gemini || IntelligenceRouter.hasKeys().groq || IntelligenceRouter.hasKeys().cerebras) {
+          const synth = await IntelligenceRouter.summarizeWithFreeModel(
+            `Answer the user question strictly using ONLY the document excerpts below for the "From your uploaded document(s)" section (always cite exact file name & section/page). If helpful, add a separate clearly labeled "General AI Context" section at the bottom.\n\nQuestion: ${kbIntent.query || cleanText}\n\nDocument Excerpts:\n${evidenceBlock}`
+          );
+          if (synth.ok && synth.summary) {
+            finalKbReply = `${synth.summary}\n\n**Verified Citations:**\n${matches
+              .map((m) => `• ${m.fileName} — ${m.pageOrSection}`)
+              .join('\n')}`;
+          }
+        }
+        return {
+          handled: true,
+          reply: finalKbReply,
+          sources: matches.map((m, i) => ({
+            id: `KB-${i + 1}`,
+            category: 'Personal Knowledge Base',
+            sourceName: `${m.fileName} (${m.pageOrSection})`,
+            verificationStatus: 'verified',
+          })),
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Personal Knowledge Base',
+            freeOnlyEnforced: true,
+            routingMode: 'auto',
+            intent: 'kb_query_cited',
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: 'verified',
+          },
+        };
+      }
     }
 
     // 6. Multi-step / Single-step tool dispatch across [MEMORY | GMAIL | PC CONTROL | AUTOMATION | EXPLICIT LIVE RESEARCH]
@@ -1673,12 +2251,61 @@ export class CentralToolRouter {
           continue;
         }
 
+        if (remIntent.operation === 'update' && remIntent.dueAtIso) {
+          const all = AutomationEngine.listReminders('pending');
+          const target = all.find((r) => r.title.toLowerCase().includes((remIntent.targetQuery || '').toLowerCase())) || all[0];
+          if (!target) {
+            const msg = `I couldn't find a pending reminder matching "${remIntent.targetQuery || ''}" to update.`;
+            replySegments.push(msg);
+            traces.push({ step: idx + 1, module: 'automation', action: 'update_reminder', status: 'failed', summary: msg });
+          } else {
+            const updated = db.updateReminder(target.id, {
+              dueAt: remIntent.dueAtIso,
+              nextRunAt: remIntent.dueAtIso,
+              ...(remIntent.recurrence ? { recurrence: remIntent.recurrence } : {}),
+            });
+            const dueDisplay = new Date(remIntent.dueAtIso).toLocaleString();
+            const msg = `Updated reminder "${updated?.title || target.title}" to ${dueDisplay}.`;
+            replySegments.push(msg);
+            traces.push({ step: idx + 1, module: 'automation', action: 'update_reminder', status: 'executed', summary: msg, data: updated });
+          }
+          continue;
+        }
+
+        if (remIntent.operation === 'snooze') {
+          const mins = remIntent.snoozeMinutes || 10;
+          const all = AutomationEngine.listReminders('all').filter((r) => r.status === 'pending' || r.status === 'triggered' || r.status === 'missed_recovered');
+          const target =
+            (remIntent.targetQuery
+              ? all.find((r) => r.title.toLowerCase().includes(remIntent.targetQuery!.toLowerCase()))
+              : all[0]) || all[0];
+          if (!target) {
+            const msg = `No active reminder found to snooze.`;
+            replySegments.push(msg);
+            traces.push({ step: idx + 1, module: 'automation', action: 'snooze_reminder', status: 'failed', summary: msg });
+          } else {
+            const newIso = new Date(Date.now() + mins * 60_000).toISOString();
+            const updated = db.updateReminder(target.id, {
+              dueAt: newIso,
+              nextRunAt: newIso,
+              status: 'pending',
+              snoozeCount: (target.snoozeCount || 0) + 1,
+            });
+            const msg = `Snoozed reminder "${target.title}" for ${mins} minute(s) until ${new Date(newIso).toLocaleTimeString()}.`;
+            replySegments.push(msg);
+            traces.push({ step: idx + 1, module: 'automation', action: 'snooze_reminder', status: 'executed', summary: msg, data: updated });
+          }
+          continue;
+        }
+
         if (remIntent.operation === 'create' && remIntent.title && remIntent.dueAtIso) {
+          const activeTask = db.getLatestResumableTask(input.sessionId);
           const created = AutomationEngine.createReminder({
             title: remIntent.title,
             dueAt: remIntent.dueAtIso,
             recurrence: remIntent.recurrence,
             timezone: remIntent.timezone,
+            sourceTaskId: activeTask?.id || null,
           });
           const dueDisplay = new Date(created.reminder.dueAt).toLocaleString();
           const msg = created.duplicate
@@ -1738,6 +2365,23 @@ export class CentralToolRouter {
           sessionId: input.sessionId,
         });
         if (exec.pendingConfirmation && !pendingConf) pendingConf = exec.pendingConfirmation;
+        if (exec.ok && targetAction === 'file_search' && Array.isArray(exec.data?.results)) {
+          db.upsertSessionTaskContext(input.sessionId, {
+            lastFileResults: exec.data.results.slice(0, 8),
+            lastCommand: clause,
+          });
+        } else if (exec.ok) {
+          db.upsertSessionTaskContext(input.sessionId, { lastCommand: clause });
+        }
+        if (!exec.ok && exec.status !== 'blocked') {
+          DiagnosticsService.recordError({
+            category: 'pc_control',
+            source: String(targetAction),
+            severity: 'warn',
+            message: exec.message,
+            notifyIfRepeated: false,
+          });
+        }
         replySegments.push(exec.message);
         traces.push({
           step: idx + 1,
@@ -1760,6 +2404,14 @@ export class CentralToolRouter {
           sessionId: input.sessionId,
         });
         if (exec.pendingConfirmation && !pendingConf) pendingConf = exec.pendingConfirmation;
+        if (exec.ok && pcIntent.action === 'file_search' && Array.isArray(exec.data?.results)) {
+          db.upsertSessionTaskContext(input.sessionId, {
+            lastFileResults: exec.data.results.slice(0, 8),
+            lastCommand: clause,
+          });
+        } else if (exec.ok) {
+          db.upsertSessionTaskContext(input.sessionId, { lastCommand: clause });
+        }
         replySegments.push(exec.message);
         traces.push({
           step: idx + 1,
@@ -1785,6 +2437,29 @@ export class CentralToolRouter {
         });
         researchReport = report;
         collectedSources = [...collectedSources, ...report.sources];
+
+        const mappedSearchResults = report.sources
+          .filter((s) => Boolean(s.sourceUrl))
+          .map((s) => {
+            let domain = '';
+            try {
+              domain = new URL(s.sourceUrl!).hostname;
+            } catch {
+              domain = '';
+            }
+            return {
+              title: s.sourceName,
+              url: s.sourceUrl!,
+              domain,
+              snippet: report.claims.find((c) => c.supportingSourceIds.includes(s.id))?.claim || '',
+            };
+          });
+        if (mappedSearchResults.length > 0) {
+          db.upsertSessionTaskContext(input.sessionId, {
+            lastSearchResults: mappedSearchResults,
+            lastCommand: `search ${resIntent.query}`,
+          });
+        }
 
         let summaryText = report.consensusSummary;
         if (report.ok && IntelligenceRouter.hasKeys().gemini && !input.testOverrides?.simulateGeminiUnavailable) {
@@ -1819,6 +2494,18 @@ export class CentralToolRouter {
     }
 
     const finalReply = replySegments.filter(Boolean).join('\n\n') || 'Action processed.';
+    TaskHistoryService.record({
+      sessionId: input.sessionId,
+      userId,
+      command: cleanText,
+      status: traces.some((t) => t.status === 'failed' || t.status === 'blocked') && !traces.some((t) => t.status === 'executed')
+        ? 'failed'
+        : traces.some((t) => t.status === 'awaiting_confirmation')
+        ? 'paused'
+        : 'completed',
+      actionsSummary: traces.map((t) => `${t.module}:${t.action}`).join(' -> '),
+      resultSummary: finalReply.slice(0, 400),
+    });
     const dedupedSources = Array.from(new Map(collectedSources.map((s) => [s.sourceUrl || s.id, s])).values()).slice(0, 6);
 
     const followUps: string[] = [];

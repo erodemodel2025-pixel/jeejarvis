@@ -50,6 +50,21 @@ def open_approved_app(app_id: str) -> Dict[str, Any]:
     pkey = _platform_key()
     cmd = list(entry[pkey])  # type: ignore[index]
 
+    # Duplicate-launch check: focus existing window instead of spawning duplicate process if already active
+    if psutil is not None:
+        targets = {p.lower() for p in entry["process_names"]}  # type: ignore[attr-defined]
+        already_running = any((proc.info.get("name") or "").lower() in targets for proc in psutil.process_iter(["name"]))
+        if already_running and clean not in ("terminal", "cmd", "powershell", "notepad"):
+            focus = control_app_window(clean, "switch")
+            if focus.get("ok"):
+                return {
+                    "ok": True,
+                    "status": "executed",
+                    "appId": clean,
+                    "alreadyRunning": True,
+                    "message": f"{entry['label']} was already running; brought its window to focus.",
+                }
+
     exe = shutil.which(cmd[0])
     if exe is None and pkey == "linux":
         return {
@@ -59,7 +74,7 @@ def open_approved_app(app_id: str) -> Dict[str, Any]:
         }
 
     try:
-        subprocess.Popen(
+        proc = subprocess.Popen(
             cmd,
             shell=False,
             stdout=subprocess.DEVNULL,
@@ -70,7 +85,8 @@ def open_approved_app(app_id: str) -> Dict[str, Any]:
             "ok": True,
             "status": "executed",
             "appId": clean,
-            "message": f"Opening {entry['label']}.",
+            "pid": proc.pid,
+            "message": f"Launched {entry['label']} (PID {proc.pid}).",
         }
     except OSError as exc:
         return {"ok": False, "status": "failed", "error": f"Failed to launch {entry['label']}: {exc}"}
@@ -378,6 +394,23 @@ def create_confined_folder(folder_path: str, allowed_roots: List[Path] | None = 
         return {"ok": False, "status": "failed", "error": str(exc)}
 
 
+def create_confined_file(
+    file_path: str, content: str = "", overwrite: bool = False, allowed_roots: List[Path] | None = None
+) -> Dict[str, Any]:
+    clean = (file_path or "").strip()
+    if not clean or has_shell_injection_risk(clean) or not is_path_confined(clean, allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Access denied: file path must remain inside approved roots."}
+    resolved = Path(clean).resolve()
+    if resolved.exists() and not overwrite:
+        return {"ok": False, "status": "failed", "error": f"File '{resolved.name}' already exists (overwrite disabled)."}
+    try:
+        resolved.parent.mkdir(parents=True, exist_ok=True)
+        resolved.write_text(str(content or ""), encoding="utf-8")
+        return {"ok": True, "status": "executed", "path": str(resolved), "message": f"Created file {resolved.name}."}
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+
 def rename_confined_path(source_path: str, new_name: str, allowed_roots: List[Path] | None = None) -> Dict[str, Any]:
     clean_src = (source_path or "").strip()
     clean_new = (new_name or "").strip()
@@ -654,8 +687,19 @@ def perform_input_action(
     shortcut: str = "",
     delta: int = 0,
     button: str = "left",
+    x: int | None = None,
+    y: int | None = None,
 ) -> Dict[str, Any]:
-    if action not in ("keyboard_type", "keyboard_shortcut", "mouse_scroll", "mouse_click"):
+    allowed_input = (
+        "keyboard_type",
+        "keyboard_shortcut",
+        "mouse_move",
+        "mouse_scroll",
+        "mouse_click",
+        "mouse_double_click",
+        "mouse_right_click",
+    )
+    if action not in allowed_input:
         return {"ok": False, "status": "blocked", "error": f"Unsupported input action '{action}'."}
 
     if action == "keyboard_type":
@@ -672,6 +716,7 @@ def perform_input_action(
 
     try:
         import pyautogui  # type: ignore
+        pyautogui.FAILSAFE = True
     except ImportError:
         return {"ok": False, "status": "unavailable", "error": "pyautogui is not installed on the local companion."}
 
@@ -689,13 +734,36 @@ def perform_input_action(
             pyautogui.hotkey(*keys)
         return {"ok": True, "status": "executed", "message": f"Executed shortcut {clean_sc}."}
 
+    if action == "mouse_move":
+        if x is None or y is None:
+            return {"ok": False, "status": "failed", "error": "Mouse move requires x and y coordinates."}
+        pyautogui.moveTo(max(0, int(x)), max(0, int(y)), duration=0.25)
+        return {"ok": True, "status": "executed", "message": f"Moved cursor to ({int(x)}, {int(y)})."}
+
     if action == "mouse_scroll":
         safe_delta = max(-10, min(10, int(delta)))
         pyautogui.scroll(safe_delta * 120)
         return {"ok": True, "status": "executed", "message": f"Scrolled mouse by {safe_delta}."}
 
+    if action == "mouse_double_click":
+        if x is not None and y is not None:
+            pyautogui.doubleClick(x=max(0, int(x)), y=max(0, int(y)))
+        else:
+            pyautogui.doubleClick()
+        return {"ok": True, "status": "executed", "message": "Performed mouse double click."}
+
+    if action == "mouse_right_click":
+        if x is not None and y is not None:
+            pyautogui.rightClick(x=max(0, int(x)), y=max(0, int(y)))
+        else:
+            pyautogui.rightClick()
+        return {"ok": True, "status": "executed", "message": "Performed mouse right click."}
+
     safe_btn = "right" if str(button).lower() == "right" else "left"
-    pyautogui.click(button=safe_btn)
+    if x is not None and y is not None:
+        pyautogui.click(x=max(0, int(x)), y=max(0, int(y)), button=safe_btn)
+    else:
+        pyautogui.click(button=safe_btn)
     return {"ok": True, "status": "executed", "message": f"Performed {safe_btn} mouse click."}
 
 

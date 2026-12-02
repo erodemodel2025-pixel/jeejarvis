@@ -27,6 +27,7 @@ from companion.pc_control import (
     collect_system_metrics,
     control_app_window,
     copy_confined_file,
+    create_confined_file,
     create_confined_folder,
     list_confined_directory,
     list_running_apps,
@@ -154,6 +155,14 @@ def dispatch_request(
         res = create_confined_folder(str(body.get("path", "")))
         return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 400), res
 
+    if method == "POST" and path == "/pc/files/create-file":
+        res = create_confined_file(
+            str(body.get("path", "")),
+            str(body.get("content", "")),
+            bool(body.get("overwrite", False)),
+        )
+        return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 400), res
+
     if method == "POST" and path == "/pc/files/rename":
         res = rename_confined_path(str(body.get("sourcePath", "")), str(body.get("newName", "")))
         return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 400), res
@@ -187,12 +196,16 @@ def dispatch_request(
         return (200 if res.get("ok") else 400), res
 
     if method == "POST" and path == "/pc/input":
+        raw_x = body.get("x")
+        raw_y = body.get("y")
         res = perform_input_action(
             action=str(body.get("action", "")),
             text=str(body.get("text", "")),
             shortcut=str(body.get("shortcut", "")),
             delta=int(body.get("delta", 0) or 0),
             button=str(body.get("button", "left")),
+            x=int(raw_x) if raw_x is not None else None,
+            y=int(raw_y) if raw_y is not None else None,
         )
         return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 400), res
 

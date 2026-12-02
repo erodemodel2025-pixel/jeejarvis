@@ -10,6 +10,7 @@
  * - Complete SQLite audit trail in pc_action_audit_logs
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -150,13 +151,21 @@ export const SUPPORTED_SEARCH_EXTENSIONS = new Set([
 const APPROVED_KEY_SHORTCUTS = new Set([
   'ctrl+c',
   'ctrl+v',
+  'ctrl+x',
   'ctrl+s',
   'ctrl+a',
   'ctrl+z',
+  'ctrl+f',
+  'ctrl+n',
+  'ctrl+w',
   'alt+tab',
+  'alt+f4',
   'win+d',
   'enter',
   'escape',
+  'tab',
+  'backspace',
+  'space',
 ]);
 
 const SENSITIVE_ACTIONS = new Set<PcControlActionType>([
@@ -173,6 +182,7 @@ const SENSITIVE_ACTIONS = new Set<PcControlActionType>([
   'copy_file',
   'move_file',
   'delete_file',
+  'organize_files',
   'open_project',
   'run_project',
   'volume_set',
@@ -181,8 +191,11 @@ const SENSITIVE_ACTIONS = new Set<PcControlActionType>([
   'brightness_set',
   'keyboard_type',
   'keyboard_shortcut',
+  'mouse_move',
   'mouse_scroll',
   'mouse_click',
+  'mouse_double_click',
+  'mouse_right_click',
 ]);
 
 const SHELL_METACHARACTER_RE = /[;&|`$<>\\!\n\r]|\$\(/;
@@ -207,6 +220,39 @@ export function hasRawShellInjectionRisk(input: string): boolean {
   return SHELL_METACHARACTER_RE.test(input);
 }
 
+export function ensureSafeWorkspaceDir(): string {
+  const ws = path.resolve(process.cwd(), 'workspace');
+  try {
+    if (!fs.existsSync(ws)) fs.mkdirSync(ws, { recursive: true });
+  } catch {
+    // ignore mkdir failure in read-only env
+  }
+  return ws;
+}
+
+export function getAllowedMutableRoots(extraTestRoots?: string[]): string[] {
+  const roots: string[] = [];
+  const envDirs = (process.env.JARVIS_ALLOWED_DIRS || '')
+    .split(path.delimiter)
+    .map((d) => d.trim())
+    .filter(Boolean);
+  for (const d of envDirs) {
+    const resolved = path.resolve(d);
+    if (fs.existsSync(resolved)) roots.push(resolved);
+  }
+  const ws = ensureSafeWorkspaceDir();
+  if (fs.existsSync(ws)) roots.push(ws);
+  if (Array.isArray(extraTestRoots)) {
+    for (const r of extraTestRoots) {
+      if (r) {
+        const resolved = path.resolve(r);
+        if (fs.existsSync(resolved)) roots.push(resolved);
+      }
+    }
+  }
+  return Array.from(new Set(roots));
+}
+
 export function getAllowedSearchRoots(extraTestRoots?: string[]): string[] {
   const roots: string[] = [];
   const envDirs = (process.env.JARVIS_ALLOWED_DIRS || '')
@@ -220,13 +266,15 @@ export function getAllowedSearchRoots(extraTestRoots?: string[]): string[] {
   }
 
   // Default safe workspace roots (never exposes system root or sensitive dotfiles)
-  const workspace = process.cwd();
+  const projectRoot = process.cwd();
+  const safeWorkspace = ensureSafeWorkspaceDir();
+  if (fs.existsSync(safeWorkspace)) roots.push(safeWorkspace);
   for (const sub of ['docs', 'companion', 'src', 'scripts']) {
-    const candidate = path.resolve(workspace, sub);
+    const candidate = path.resolve(projectRoot, sub);
     if (fs.existsSync(candidate)) roots.push(candidate);
   }
   // Include top-level README / docs markdown files inside workspace safely
-  roots.push(workspace);
+  roots.push(projectRoot);
 
   if (Array.isArray(extraTestRoots)) {
     for (const r of extraTestRoots) {
@@ -621,7 +669,7 @@ export class PcControlEngine {
 
         if (ent.isDirectory()) {
           // Only recurse inside dedicated non-workspace-root subdirectories when walking workspace root
-          if (dir === process.cwd() && ent.name !== 'docs' && ent.name !== 'src' && ent.name !== 'companion' && ent.name !== 'scripts') {
+          if (dir === process.cwd() && ent.name !== 'workspace' && ent.name !== 'docs' && ent.name !== 'src' && ent.name !== 'companion' && ent.name !== 'scripts') {
             continue;
           }
           walk(full, root, depth + 1);
@@ -697,6 +745,150 @@ export class PcControlEngine {
     };
   }
 
+  static resolveConfinedPath(
+    rawPath: string,
+    allowedRootsOverride?: string[],
+    preferMutableWorkspace: boolean = false
+  ): { ok: true; resolved: string } | { ok: false; error: string } {
+    const clean = String(rawPath || '').trim();
+    if (!clean || clean.includes('\0') || hasRawShellInjectionRisk(clean)) {
+      return { ok: false, error: 'Invalid or unsafe file path.' };
+    }
+    const roots = preferMutableWorkspace
+      ? getAllowedMutableRoots(allowedRootsOverride)
+      : getAllowedSearchRoots(allowedRootsOverride);
+
+    let candidate: string;
+    if (path.isAbsolute(clean)) {
+      candidate = path.resolve(clean);
+    } else if (preferMutableWorkspace) {
+      const ws = ensureSafeWorkspaceDir();
+      const stripped = clean.replace(/^workspace[\\/]/i, '');
+      candidate = path.resolve(ws, stripped);
+    } else {
+      const ws = ensureSafeWorkspaceDir();
+      const wsCand = path.resolve(ws, clean.replace(/^workspace[\\/]/i, ''));
+      const cwdCand = path.resolve(process.cwd(), clean);
+      candidate = fs.existsSync(wsCand) ? wsCand : cwdCand;
+    }
+
+    if (!isPathConfinedToRoots(candidate, roots)) {
+      return {
+        ok: false,
+        error: `Access denied: "${path.basename(clean)}" resolves outside approved ${preferMutableWorkspace ? 'workspace / JARVIS_ALLOWED_DIRS' : 'search'} roots.`,
+      };
+    }
+    return { ok: true, resolved: candidate };
+  }
+
+  static async checkInternetConnectivity(): Promise<{
+    online: boolean;
+    latencyMs: number | null;
+    interfaces: string[];
+    message: string;
+  }> {
+    const ifaces = os.networkInterfaces();
+    const activeNames = Object.entries(ifaces)
+      .filter(([name, addrs]) => name !== 'lo' && Array.isArray(addrs) && addrs.some((a) => !a.internal))
+      .map(([name]) => name);
+
+    const t0 = Date.now();
+    try {
+      const res = await fetch('https://dns.google/resolve?name=example.com&type=A', {
+        signal: AbortSignal.timeout(3500),
+      });
+      const latencyMs = Date.now() - t0;
+      const online = res.ok;
+      return {
+        online,
+        latencyMs,
+        interfaces: activeNames,
+        message: online
+          ? `Internet connection verified (${latencyMs}ms latency via ${activeNames[0] || 'network interface'}).`
+          : `Network interface active, but live DNS check returned HTTP ${res.status}.`,
+      };
+    } catch {
+      return {
+        online: false,
+        latencyMs: null,
+        interfaces: activeNames,
+        message: activeNames.length > 0
+          ? `Local network interfaces detected (${activeNames.join(', ')}), but public internet check timed out or is offline.`
+          : 'No active internet connection detected.',
+      };
+    }
+  }
+
+  static scanDuplicateFiles(opts?: { folder?: string; allowedRootsOverride?: string[] }): {
+    ok: boolean;
+    error?: string;
+    totalScanned: number;
+    duplicateGroups: Array<{ hash: string; sizeBytes: number; files: string[] }>;
+  } {
+    const roots = getAllowedMutableRoots(opts?.allowedRootsOverride);
+    const scanTarget = opts?.folder ? this.resolveConfinedPath(opts.folder, opts.allowedRootsOverride, true) : null;
+    if (scanTarget && !scanTarget.ok) {
+      return { ok: false, error: scanTarget.error, totalScanned: 0, duplicateGroups: [] };
+    }
+    const targetDirs = scanTarget?.ok ? [scanTarget.resolved] : roots;
+    const bySize = new Map<number, string[]>();
+    let totalScanned = 0;
+
+    const walk = (dir: string, depth: number) => {
+      if (depth > 4 || totalScanned >= 500) return;
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const ent of entries) {
+        if (totalScanned >= 500) break;
+        if (BLOCKED_PATH_SEGMENTS.has(ent.name) || ent.name.startsWith('.env')) continue;
+        const full = path.join(dir, ent.name);
+        if (!isPathConfinedToRoots(full, roots)) continue;
+        if (ent.isDirectory()) {
+          walk(full, depth + 1);
+        } else if (ent.isFile()) {
+          try {
+            const st = fs.statSync(full);
+            if (st.size > 0 && st.size <= 15 * 1024 * 1024) {
+              totalScanned += 1;
+              const list = bySize.get(st.size) || [];
+              list.push(full);
+              bySize.set(st.size, list);
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    };
+
+    for (const d of targetDirs) walk(d, 0);
+
+    const byHash = new Map<string, { sizeBytes: number; files: string[] }>();
+    for (const [size, paths] of bySize.entries()) {
+      if (paths.length < 2) continue;
+      for (const p of paths) {
+        try {
+          const hash = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+          const cur = byHash.get(hash) || { sizeBytes: size, files: [] };
+          cur.files.push(p);
+          byHash.set(hash, cur);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const duplicateGroups = Array.from(byHash.entries())
+      .filter(([, v]) => v.files.length >= 2)
+      .map(([hash, v]) => ({ hash: hash.slice(0, 16), sizeBytes: v.sizeBytes, files: v.files }));
+
+    return { ok: true, totalScanned, duplicateGroups };
+  }
+
   static async executeAction(input: {
     action: PcControlActionType;
     params?: Record<string, any>;
@@ -750,6 +942,38 @@ export class PcControlEngine {
       }
       db.resolvePendingConfirmation(pending.token, 'approved');
       approvedByToken = true;
+    }
+
+    // Validate allowlists and security guards BEFORE creating a confirmation prompt
+    if (action === 'open_app' || action === 'close_app' || action === 'switch_app' || action === 'minimize_app' || action === 'maximize_app') {
+      const rawApp = String(params.appId || params.app || '').replace(/\s+(?:please|app|application)$/i, '').trim();
+      if (!this.resolveApprovedApp(rawApp)) {
+        const msg = `"${rawApp || 'app'}" is not in the approved application allowlist (${APPROVED_APPS.map((a) => a.label).join(', ')}). Unsupported or unapproved apps cannot be launched.`;
+        db.logPcActionAudit({ action, target: rawApp, params, status: 'blocked', requiresConfirmation: false, approved: false, errorMessage: msg });
+        return { ok: false, status: 'blocked', executor: 'server_sandbox', message: msg };
+      }
+    }
+
+    if (action === 'open_website') {
+      const rawSite = String(params.url || params.website || '').trim();
+      if (!this.resolveApprovedWebsite(rawSite)) {
+        const msg = `"${rawSite}" is not in the approved website registry.`;
+        db.logPcActionAudit({ action, target: rawSite, params, status: 'blocked', requiresConfirmation: false, approved: false, errorMessage: msg });
+        return { ok: false, status: 'blocked', executor: 'server_sandbox', message: msg };
+      }
+    }
+
+    if (action === 'keyboard_type') {
+      const fieldHint = String(params.fieldHint || params.target || '').toLowerCase();
+      const textVal = String(params.text || '').toLowerCase();
+      if (
+        /\b(password|passcode|pin|otp|cvv|secret)\b/i.test(fieldHint) ||
+        /\b(?:into|in|to|on)\s+(?:the\s+)?(?:password|passcode|pin|otp|cvv|secret)(?:\s+(?:field|box|input))?\b/i.test(textVal)
+      ) {
+        const msg = 'Refusing automated typing into password or credential fields for safety.';
+        db.logPcActionAudit({ action, target: fieldHint || 'password_field', status: 'blocked', requiresConfirmation: false, approved: false, errorMessage: msg });
+        return { ok: false, status: 'blocked', executor: 'server_sandbox', message: msg };
+      }
     }
 
     // Require explicit user confirmation for sensitive/destructive actions
@@ -924,40 +1148,180 @@ export class PcControlEngine {
         };
       }
 
+      case 'read_file': {
+        const targetPath = String(params.filePath || params.target || '').trim();
+        const resolved = this.resolveConfinedPath(targetPath, input.allowedRootsOverride, false);
+        if (!resolved.ok || !fs.existsSync(resolved.resolved) || !fs.statSync(resolved.resolved).isFile()) {
+          return {
+            ok: false,
+            status: 'blocked',
+            executor: 'server_sandbox',
+            message: resolved.ok ? 'Requested file does not exist.' : resolved.error,
+          };
+        }
+        const ext = path.extname(resolved.resolved).slice(1).toLowerCase();
+        const text = extractSearchableFileText(resolved.resolved, ext);
+        db.logPcActionAudit({ action, target: resolved.resolved, status: 'executed', approved: true });
+        return {
+          ok: true,
+          status: 'executed',
+          executor: 'server_sandbox',
+          data: { path: resolved.resolved, fileName: path.basename(resolved.resolved), content: text },
+          message: text
+            ? `Read ${path.basename(resolved.resolved)} (${text.length} chars):\n\n${text.slice(0, 1200)}${text.length > 1200 ? '...' : ''}`
+            : `Verified file ${path.basename(resolved.resolved)} (binary or empty text content).`,
+        };
+      }
+
+      case 'create_file': {
+        const targetPath = String(params.filePath || params.target || '').trim();
+        const resolved = this.resolveConfinedPath(targetPath, input.allowedRootsOverride, true);
+        if (!resolved.ok) {
+          return { ok: false, status: 'blocked', executor: 'server_sandbox', message: resolved.error };
+        }
+        const content = typeof params.content === 'string' ? params.content : '';
+        if (fs.existsSync(resolved.resolved) && !approvedByToken) {
+          const pending = db.createPendingConfirmation({
+            module: 'pc_control',
+            action: 'create_file',
+            title: `Overwrite Existing File: ${path.basename(resolved.resolved)}`,
+            description: `File "${path.basename(resolved.resolved)}" already exists. Confirm overwriting it?`,
+            params: { ...params, filePath: resolved.resolved },
+            sessionId,
+          });
+          return {
+            ok: true,
+            status: 'awaiting_confirmation',
+            executor: 'server_sandbox',
+            pendingConfirmation: pending,
+            message: `File "${path.basename(resolved.resolved)}" already exists. Reply "confirm" or click Approve before I overwrite it.`,
+          };
+        }
+        fs.mkdirSync(path.dirname(resolved.resolved), { recursive: true });
+        fs.writeFileSync(resolved.resolved, content, 'utf8');
+        db.logPcActionAudit({ action, target: resolved.resolved, status: 'executed', approved: true });
+        return {
+          ok: true,
+          status: 'executed',
+          executor: 'server_sandbox',
+          data: { path: resolved.resolved, bytes: Buffer.byteLength(content, 'utf8') },
+          message: `Created file ${path.basename(resolved.resolved)} inside workspace.`,
+        };
+      }
+
+      case 'duplicate_scan': {
+        const scan = this.scanDuplicateFiles({
+          folder: params.folder ? String(params.folder) : undefined,
+          allowedRootsOverride: input.allowedRootsOverride,
+        });
+        if (!scan.ok) {
+          return { ok: false, status: 'blocked', executor: 'server_sandbox', message: scan.error || 'Duplicate scan blocked.' };
+        }
+        db.logPcActionAudit({ action, target: String(params.folder || 'workspace'), status: 'executed', approved: true });
+        return {
+          ok: true,
+          status: 'executed',
+          executor: 'server_sandbox',
+          data: scan,
+          message:
+            scan.duplicateGroups.length > 0
+              ? `Scanned ${scan.totalScanned} file(s) and found ${scan.duplicateGroups.length} duplicate group(s):\n${scan.duplicateGroups
+                  .slice(0, 5)
+                  .map((g, i) => `${i + 1}. (${g.sizeBytes} bytes, hash ${g.hash}): ${g.files.map((f) => path.relative(process.cwd(), f)).join(' == ')}`)
+                  .join('\n')}`
+              : `Scanned ${scan.totalScanned} file(s) in workspace; no duplicate files were found.`,
+        };
+      }
+
+      case 'organize_files': {
+        const targetDir = params.folder ? String(params.folder) : ensureSafeWorkspaceDir();
+        const resolved = this.resolveConfinedPath(targetDir, input.allowedRootsOverride, true);
+        if (!resolved.ok || !fs.existsSync(resolved.resolved) || !fs.statSync(resolved.resolved).isDirectory()) {
+          return {
+            ok: false,
+            status: 'blocked',
+            executor: 'server_sandbox',
+            message: resolved.ok ? 'Target folder does not exist inside approved workspace.' : resolved.error,
+          };
+        }
+        const entries = fs.readdirSync(resolved.resolved, { withFileTypes: true }).filter((e) => e.isFile());
+        const moved: Array<{ file: string; destFolder: string }> = [];
+        const categoryForExt = (ext: string) => {
+          if (['pdf', 'docx', 'txt', 'md'].includes(ext)) return 'documents';
+          if (['csv', 'xlsx', 'json'].includes(ext)) return 'data';
+          if (['png', 'jpg', 'jpeg'].includes(ext)) return 'images';
+          if (['ts', 'tsx', 'js', 'py', 'html', 'css'].includes(ext)) return 'code';
+          return 'other';
+        };
+        for (const ent of entries) {
+          if (BLOCKED_PATH_SEGMENTS.has(ent.name) || ent.name.startsWith('.env')) continue;
+          const ext = path.extname(ent.name).slice(1).toLowerCase();
+          const bucket = categoryForExt(ext);
+          const bucketDir = path.join(resolved.resolved, bucket);
+          fs.mkdirSync(bucketDir, { recursive: true });
+          const src = path.join(resolved.resolved, ent.name);
+          const dst = path.join(bucketDir, ent.name);
+          if (!fs.existsSync(dst)) {
+            fs.renameSync(src, dst);
+            moved.push({ file: ent.name, destFolder: bucket });
+          }
+        }
+        db.logPcActionAudit({ action, target: resolved.resolved, status: 'executed', requiresConfirmation: true, approved: true });
+        return {
+          ok: true,
+          status: 'executed',
+          executor: 'server_sandbox',
+          data: { baseDir: resolved.resolved, moved },
+          message:
+            moved.length > 0
+              ? `Organized ${moved.length} file(s) by type inside ${path.basename(resolved.resolved)} (${Array.from(new Set(moved.map((m) => m.destFolder))).join(', ')}).`
+              : `No loose files to organize inside ${path.basename(resolved.resolved)}.`,
+        };
+      }
+
+      case 'net_connectivity': {
+        const netReport = await this.checkInternetConnectivity();
+        db.logPcActionAudit({ action, target: 'internet', status: 'executed', approved: true });
+        return {
+          ok: true,
+          status: 'executed',
+          executor: 'server_sandbox',
+          data: netReport,
+          message: netReport.message,
+        };
+      }
+
       case 'delete_file': {
         const targetPath = String(params.filePath || params.target || '').trim();
-        const roots = getAllowedSearchRoots(input.allowedRootsOverride);
-        // Double protection: never allow deleting files directly inside src/ or root configs even if confirmed; only inside explicit JARVIS_ALLOWED_DIRS or temp test dirs
-        const mutableRoots = input.allowedRootsOverride?.length
-          ? input.allowedRootsOverride.map((r) => path.resolve(r))
-          : (process.env.JARVIS_ALLOWED_DIRS || '').split(path.delimiter).map((d) => d.trim()).filter(Boolean);
-        if (mutableRoots.length === 0 || !isPathConfinedToRoots(targetPath, mutableRoots) || !isPathConfinedToRoots(targetPath, roots)) {
+        const mutableRoots = getAllowedMutableRoots(input.allowedRootsOverride);
+        const resolved = this.resolveConfinedPath(targetPath, input.allowedRootsOverride, true);
+        if (!resolved.ok || !isPathConfinedToRoots(resolved.resolved, mutableRoots)) {
           db.logPcActionAudit({
             action,
             target: targetPath,
             status: 'blocked',
             requiresConfirmation: true,
             approved: true,
-            errorMessage: 'Delete restricted to user-configured JARVIS_ALLOWED_DIRS only.',
+            errorMessage: 'Delete restricted to workspace / JARVIS_ALLOWED_DIRS only.',
           });
           return {
             ok: false,
             status: 'blocked',
             executor: 'server_sandbox',
-            message: 'File deletion is restricted to user-configured JARVIS_ALLOWED_DIRS folders for safety.',
+            message: 'File deletion is restricted to approved workspace / JARVIS_ALLOWED_DIRS folders for safety.',
           };
         }
-        if (!fs.existsSync(targetPath)) {
+        if (!fs.existsSync(resolved.resolved)) {
           return { ok: false, status: 'failed', executor: 'server_sandbox', message: 'Target file does not exist.' };
         }
-        fs.unlinkSync(path.resolve(targetPath));
-        db.logPcActionAudit({ action, target: targetPath, status: 'executed', requiresConfirmation: true, approved: true });
+        fs.unlinkSync(resolved.resolved);
+        db.logPcActionAudit({ action, target: resolved.resolved, status: 'executed', requiresConfirmation: true, approved: true });
         return {
           ok: true,
           status: 'executed',
           executor: 'server_sandbox',
-          data: { deleted: path.resolve(targetPath) },
-          message: `Confirmed and deleted ${path.basename(targetPath)}.`,
+          data: { deleted: resolved.resolved },
+          message: `Confirmed and deleted ${path.basename(resolved.resolved)}.`,
         };
       }
 
@@ -1096,11 +1460,10 @@ export class PcControlEngine {
       case 'rename_file':
       case 'copy_file':
       case 'move_file': {
-        const mutableRoots = input.allowedRootsOverride?.length
-          ? input.allowedRootsOverride.map((r) => path.resolve(r))
-          : (process.env.JARVIS_ALLOWED_DIRS || '').split(path.delimiter).map((d) => d.trim()).filter(Boolean);
-        const targetPath = String(params.folderPath || params.sourcePath || params.filePath || params.target || '').trim();
-        if (mutableRoots.length === 0 || !isPathConfinedToRoots(targetPath, mutableRoots)) {
+        const mutableRoots = getAllowedMutableRoots(input.allowedRootsOverride);
+        const rawTarget = String(params.folderPath || params.sourcePath || params.filePath || params.target || '').trim();
+        const confinedTarget = this.resolveConfinedPath(rawTarget, input.allowedRootsOverride, true);
+        if (!confinedTarget.ok || !isPathConfinedToRoots(confinedTarget.resolved, mutableRoots)) {
           const compEndpoint =
             action === 'create_folder'
               ? '/pc/files/create-folder'
@@ -1111,7 +1474,7 @@ export class PcControlEngine {
               : '/pc/files/move';
           const compRes = await this.callCompanion(compEndpoint, params);
           if (compRes.ok) {
-            db.logPcActionAudit({ action, target: targetPath, status: 'executed', requiresConfirmation: true, approved: true, executor: 'companion_bridge' });
+            db.logPcActionAudit({ action, target: rawTarget, status: 'executed', requiresConfirmation: true, approved: true, executor: 'companion_bridge' });
             return {
               ok: true,
               status: 'executed',
@@ -1125,45 +1488,54 @@ export class PcControlEngine {
             status: 'blocked',
             executor: 'server_sandbox',
             data: { companionRequired: true, action, params },
-            message: `File mutation "${action.replace(/_/g, ' ')}" requires either JARVIS_ALLOWED_DIRS or your Local Windows Companion connected.`,
+            message: `File mutation "${action.replace(/_/g, ' ')}" requires an approved path inside workspace/ or JARVIS_ALLOWED_DIRS (or Local Windows Companion connected).`,
           };
         }
 
+        const resolvedTarget = confinedTarget.resolved;
         if (action === 'create_folder') {
-          fs.mkdirSync(path.resolve(targetPath), { recursive: true });
-          db.logPcActionAudit({ action, target: targetPath, status: 'executed', requiresConfirmation: true, approved: true });
-          return { ok: true, status: 'executed', executor: 'server_sandbox', data: { path: path.resolve(targetPath) }, message: `Created folder ${path.basename(targetPath)}.` };
+          fs.mkdirSync(resolvedTarget, { recursive: true });
+          db.logPcActionAudit({ action, target: resolvedTarget, status: 'executed', requiresConfirmation: true, approved: true });
+          return { ok: true, status: 'executed', executor: 'server_sandbox', data: { path: resolvedTarget }, message: `Created folder ${path.basename(resolvedTarget)} in workspace.` };
         }
         if (action === 'rename_file') {
           const newName = String(params.newName || '').trim();
           if (!newName || newName.includes('/') || newName.includes('\\')) {
             return { ok: false, status: 'blocked', executor: 'server_sandbox', message: 'Invalid new file name.' };
           }
-          const dest = path.resolve(path.dirname(targetPath), newName);
+          const dest = path.resolve(path.dirname(resolvedTarget), newName);
           if (!isPathConfinedToRoots(dest, mutableRoots) || fs.existsSync(dest)) {
             return { ok: false, status: 'blocked', executor: 'server_sandbox', message: 'Destination name invalid or already exists.' };
           }
-          fs.renameSync(path.resolve(targetPath), dest);
+          if (!fs.existsSync(resolvedTarget)) {
+            return { ok: false, status: 'failed', executor: 'server_sandbox', message: 'Source file does not exist.' };
+          }
+          fs.renameSync(resolvedTarget, dest);
           db.logPcActionAudit({ action, target: dest, status: 'executed', requiresConfirmation: true, approved: true });
           return { ok: true, status: 'executed', executor: 'server_sandbox', data: { path: dest }, message: `Renamed to ${newName}.` };
         }
-        const destPath = String(params.destPath || '').trim();
-        if (!isPathConfinedToRoots(destPath, mutableRoots)) {
+        const rawDest = String(params.destPath || '').trim();
+        const confinedDest = this.resolveConfinedPath(rawDest, input.allowedRootsOverride, true);
+        if (!confinedDest.ok || !isPathConfinedToRoots(confinedDest.resolved, mutableRoots)) {
           return { ok: false, status: 'blocked', executor: 'server_sandbox', message: 'Destination path must stay inside allowed directories.' };
         }
-        const resolvedDest = fs.existsSync(destPath) && fs.statSync(destPath).isDirectory()
-          ? path.join(path.resolve(destPath), path.basename(targetPath))
-          : path.resolve(destPath);
+        if (!fs.existsSync(resolvedTarget)) {
+          return { ok: false, status: 'failed', executor: 'server_sandbox', message: 'Source file does not exist.' };
+        }
+        const resolvedDest = fs.existsSync(confinedDest.resolved) && fs.statSync(confinedDest.resolved).isDirectory()
+          ? path.join(confinedDest.resolved, path.basename(resolvedTarget))
+          : confinedDest.resolved;
         if (fs.existsSync(resolvedDest) && !params.overwrite) {
           return { ok: false, status: 'failed', executor: 'server_sandbox', message: `Target "${path.basename(resolvedDest)}" already exists (overwrite disabled).` };
         }
+        fs.mkdirSync(path.dirname(resolvedDest), { recursive: true });
         if (action === 'copy_file') {
-          fs.copyFileSync(path.resolve(targetPath), resolvedDest);
+          fs.copyFileSync(resolvedTarget, resolvedDest);
         } else {
-          fs.renameSync(path.resolve(targetPath), resolvedDest);
+          fs.renameSync(resolvedTarget, resolvedDest);
         }
         db.logPcActionAudit({ action, target: resolvedDest, status: 'executed', requiresConfirmation: true, approved: true });
-        return { ok: true, status: 'executed', executor: 'server_sandbox', data: { path: resolvedDest }, message: `${action === 'copy_file' ? 'Copied' : 'Moved'} ${path.basename(targetPath)} to ${path.basename(resolvedDest)}.` };
+        return { ok: true, status: 'executed', executor: 'server_sandbox', data: { path: resolvedDest }, message: `${action === 'copy_file' ? 'Copied' : 'Moved'} ${path.basename(resolvedTarget)} to ${path.relative(process.cwd(), resolvedDest)}.` };
       }
 
       case 'open_project':
@@ -1310,8 +1682,23 @@ export class PcControlEngine {
 
       case 'keyboard_type':
       case 'keyboard_shortcut':
+      case 'mouse_move':
       case 'mouse_scroll':
-      case 'mouse_click': {
+      case 'mouse_click':
+      case 'mouse_double_click':
+      case 'mouse_right_click': {
+        if (action === 'keyboard_type') {
+          const txt = String(params.text || '');
+          if (/\b(?:password|passcode|pin|otp|api[_\s]?key)\b/i.test(String(params.fieldHint || '')) || txt.length === 0) {
+            db.logPcActionAudit({ action, target: 'blocked_input', status: 'blocked', errorMessage: 'Empty text or sensitive password field blocked.' });
+            return {
+              ok: false,
+              status: 'blocked',
+              executor: 'server_sandbox',
+              message: txt.length === 0 ? 'Text to type cannot be empty.' : 'Refusing automated typing into password or credential fields for safety.',
+            };
+          }
+        }
         if (action === 'keyboard_shortcut') {
           const sc = String(params.shortcut || '').trim().toLowerCase();
           if (!APPROVED_KEY_SHORTCUTS.has(sc)) {
@@ -1330,6 +1717,8 @@ export class PcControlEngine {
           shortcut: params.shortcut,
           delta: params.delta,
           button: params.button,
+          x: params.x,
+          y: params.y,
         });
         if (!compRes.ok) {
           db.logPcActionAudit({ action, target: String(params.shortcut || params.text || action), status: 'companion_offline', requiresConfirmation: true, approved: true, errorMessage: compRes.error });
@@ -1338,7 +1727,7 @@ export class PcControlEngine {
             status: 'failed',
             executor: 'server_sandbox',
             data: { companionRequired: true, action, params },
-            message: `Controlled input "${action.replace(/_/g, ' ')}" requires your Local Windows Companion connected (${compRes.error}).`,
+            message: `Desktop input action "${action.replace(/_/g, ' ')}" cannot execute directly because your Local Windows Companion is not connected (${compRes.error}). Start companion/jarvis_companion.py on your PC to enable real OS mouse & keyboard control.`,
           };
         }
         db.logPcActionAudit({ action, target: String(params.shortcut || action), status: 'executed', requiresConfirmation: true, approved: true, executor: 'companion_bridge' });

@@ -101,13 +101,21 @@ APPROVED_APPS: Dict[str, Dict[str, object]] = {
 APPROVED_KEY_SHORTCUTS = {
     "ctrl+c",
     "ctrl+v",
+    "ctrl+x",
     "ctrl+s",
     "ctrl+a",
     "ctrl+z",
+    "ctrl+f",
+    "ctrl+n",
+    "ctrl+w",
     "alt+tab",
+    "alt+f4",
     "win+d",
     "enter",
     "escape",
+    "tab",
+    "backspace",
+    "space",
 }
 
 SUPPORTED_FILE_EXTENSIONS = {

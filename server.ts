@@ -50,6 +50,11 @@ import { CREATOR_IDENTITY } from './src/intelligence/creatorIdentity';
 import { FREE_TIER_GEMINI_MODELS, resolveSafeFreeGeminiModel } from './src/config/modelConfig';
 import { computeDraftHash, extractBearerToken, GmailService, isValidEmailRecipientList } from './src/services/gmailService';
 import { EmailCompositionEngine } from './src/services/emailCompositionEngine';
+import { BrowserAutomationService } from './src/services/browserAutomationService';
+import { DiagnosticsService } from './src/services/diagnosticsService';
+import { KnowledgeBaseService } from './src/services/knowledgeBaseService';
+import { scrubSensitiveText, TaskHistoryService } from './src/services/taskHistoryService';
+import { TaskPlannerEngine } from './src/services/taskPlannerEngine';
 import type { EmailWritingStyle } from './src/types';
 
 dotenv.config();
@@ -416,6 +421,21 @@ async function startServer() {
     if (typeof body.dailyTokenBudget === 'number' && Number.isFinite(body.dailyTokenBudget)) {
       patch.dailyTokenBudget = Math.max(2000, Math.min(2000000, Math.round(body.dailyTokenBudget)));
     }
+    if (typeof body.notificationsEnabled === 'boolean') {
+      patch.notificationsEnabled = body.notificationsEnabled;
+    }
+    if (body.quietHoursStart === null || (typeof body.quietHoursStart === 'string' && /^\d{1,2}:\d{2}$/.test(body.quietHoursStart.trim()))) {
+      patch.quietHoursStart = body.quietHoursStart ? body.quietHoursStart.trim() : null;
+    }
+    if (body.quietHoursEnd === null || (typeof body.quietHoursEnd === 'string' && /^\d{1,2}:\d{2}$/.test(body.quietHoursEnd.trim()))) {
+      patch.quietHoursEnd = body.quietHoursEnd ? body.quietHoursEnd.trim() : null;
+    }
+    if (typeof body.systemMonitoringEnabled === 'boolean') {
+      patch.systemMonitoringEnabled = body.systemMonitoringEnabled;
+    }
+    if (typeof body.taskRetentionDays === 'number' && Number.isFinite(body.taskRetentionDays)) {
+      patch.taskRetentionDays = Math.max(1, Math.min(365, Math.round(body.taskRetentionDays)));
+    }
 
     const updated = MemoryManager.updatePreferences(patch);
     IntelligenceRouter.updateModelConfig(updated);
@@ -428,6 +448,33 @@ async function startServer() {
 
   app.get('/api/diagnostics', readRateLimiter, (_req, res) => {
     res.json(DiagnosticsManager.getSystemReport());
+  });
+
+  app.get('/api/diagnostics/full', readRateLimiter, async (_req, res) => {
+    const report = await DiagnosticsManager.getFullDiagnosticsReport();
+    res.json({ ok: true, ...report });
+  });
+
+  app.post('/api/diagnostics/report', readRateLimiter, (req, res) => {
+    const body = req.body || {};
+    const category = ['ai_provider', 'authentication', 'database', 'voice_stt', 'voice_tts', 'automation', 'pc_control', 'browser', 'client'].includes(
+      String(body.category || '')
+    )
+      ? (String(body.category) as any)
+      : 'client';
+    const message = clampText(body.message, 600);
+    if (!message) {
+      return res.status(400).json({ ok: false, error: 'Diagnostic message is required.' });
+    }
+    const ev = DiagnosticsService.recordError({
+      category,
+      source: clampText(body.source, 80) || 'client_ui',
+      severity: ['info', 'warn', 'error', 'critical'].includes(String(body.severity || '')) ? (body.severity as any) : 'warn',
+      message,
+      suggestion: typeof body.suggestion === 'string' ? body.suggestion.slice(0, 300) : null,
+      notifyIfRepeated: true,
+    });
+    return res.json({ ok: true, event: ev });
   });
 
   // Retained API Providers & Daily Usage
@@ -1784,6 +1831,192 @@ async function startServer() {
   app.get('/api/automation/notifications', readRateLimiter, (req, res) => {
     const markDelivered = req.query.markDelivered === 'true' || req.query.markDelivered === '1';
     return res.json({ ok: true, notifications: AutomationEngine.consumeNotifications(markDelivered) });
+  });
+
+  app.post('/api/automation/notifications/dismiss', readRateLimiter, (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : undefined;
+    const count = db.dismissNotifications(ids);
+    return res.json({ ok: true, dismissed: count });
+  });
+
+  // ============================================================
+  // AUTONOMOUS TASK PLANNER, TASK HISTORY, KB, CLIPBOARD & BROWSER
+  // ============================================================
+  app.get('/api/tasks/history', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : undefined;
+    const sinceIso = typeof req.query.since === 'string' ? req.query.since.trim() : undefined;
+    const query = clampText(req.query.q, 160) || undefined;
+    const limit = req.query.limit ? Number(req.query.limit) : 40;
+    const records = TaskHistoryService.search({ userId, status, sinceIso, query, limit });
+    return res.json({ ok: true, records });
+  });
+
+  app.delete('/api/tasks/history', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const id = typeof req.query.id === 'string' ? req.query.id.trim() : undefined;
+    const deleted = TaskHistoryService.delete({ userId, id });
+    return res.json({ ok: true, deleted });
+  });
+
+  app.get('/api/tasks', readRateLimiter, (req, res) => {
+    const sessionId = sanitizeSessionId(req.query.sessionId);
+    const tasks = db.listAutonomousTasks(sessionId, 20);
+    return res.json({ ok: true, tasks });
+  });
+
+  app.post('/api/tasks/:id/pause', readRateLimiter, (req, res) => {
+    const id = clampText(req.params.id, 64);
+    const task = db.updateAutonomousTask(id, { status: 'paused' });
+    if (!task) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    return res.json({ ok: true, task });
+  });
+
+  app.post('/api/tasks/:id/resume', aiRateLimiter, async (req, res) => {
+    const id = clampText(req.params.id, 64);
+    const userId = extractRequestUserId(req);
+    const task = db.getAutonomousTask(id);
+    if (!task) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    const result = await TaskPlannerEngine.runTaskFromCurrentStep(id, {
+      userId,
+      approvedConfirmationStep: task.status === 'awaiting_confirmation' ? task.currentStepIndex : undefined,
+    });
+    return res.json({ ok: true, ...result });
+  });
+
+  app.post('/api/tasks/:id/cancel', readRateLimiter, (req, res) => {
+    const id = clampText(req.params.id, 64);
+    const task = db.updateAutonomousTask(id, { status: 'cancelled', confirmationToken: null });
+    if (!task) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    return res.json({ ok: true, task });
+  });
+
+  app.get('/api/kb/documents', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    return res.json({ ok: true, documents: KnowledgeBaseService.listDocuments(userId) });
+  });
+
+  app.post('/api/kb/documents', aiRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    if (body.documentAttachment) {
+      const resKb = KnowledgeBaseService.ingestDocumentAttachment({
+        userId,
+        attachment: body.documentAttachment,
+        title: clampText(body.title, 160) || undefined,
+      });
+      return res.status(resKb.ok ? 200 : 400).json(resKb);
+    }
+    if (typeof body.filePath === 'string' && body.filePath.trim()) {
+      const resKb = KnowledgeBaseService.ingestAllowedWorkspaceFile({
+        userId,
+        filePath: body.filePath.trim(),
+      });
+      return res.status(resKb.ok ? 200 : 400).json(resKb);
+    }
+    return res.status(400).json({ ok: false, error: 'documentAttachment or workspace filePath is required.' });
+  });
+
+  app.delete('/api/kb/documents/:idOrName', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const idOrName = decodeURIComponent(clampText(req.params.idOrName, 160));
+    if (!idOrName) return res.status(400).json({ ok: false, error: 'Document ID or filename is required.' });
+    const removed = KnowledgeBaseService.removeDocument(idOrName, userId);
+    return res.json({ ok: removed });
+  });
+
+  app.post('/api/kb/query', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const query = clampText(req.body?.query, 600);
+    if (!query) return res.status(400).json({ ok: false, error: 'query is required.' });
+    const matches = KnowledgeBaseService.searchPassages(query, {
+      userId,
+      docFilter: clampText(req.body?.fileName, 160) || undefined,
+      limit: 6,
+    });
+    return res.json({ ok: true, query, matches });
+  });
+
+  app.post('/api/clipboard/analyze', aiRateLimiter, async (req, res) => {
+    const body = req.body || {};
+    const text = typeof body.text === 'string' ? body.text.trim().slice(0, 12000) : '';
+    const operation = ['read', 'summarize', 'translate', 'fix_grammar', 'rewrite', 'explain'].includes(String(body.operation))
+      ? String(body.operation)
+      : 'summarize';
+    const targetLanguage = clampText(body.targetLanguage, 40) || 'English';
+    const allowSensitiveConfirmed = body.allowSensitiveConfirmed === true;
+
+    if (!text) {
+      return res.status(400).json({ ok: false, error: 'Clipboard text is empty.' });
+    }
+
+    const sensitiveReasons: string[] = [];
+    if (/\bAIza[0-9A-Za-z\-_]{20,}\b|\b(?:sk|gsk|xai|ghp|glpat)-[A-Za-z0-9\-_]{16,}\b/i.test(text)) {
+      sensitiveReasons.push('API key or token');
+    }
+    if (/\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b/.test(text)) {
+      sensitiveReasons.push('JWT / OAuth bearer token');
+    }
+    if (/\b(?:password|passcode|pin|secret|private[_\s-]?key|cvv)\s*[:=]\s*\S+/i.test(text) || /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i.test(text)) {
+      sensitiveReasons.push('password or private credential');
+    }
+    if (/\b(?:otp|verification\s+code|one[-\s]?time\s+(?:password|code))\b.*\b\d{4,8}\b|\b\d{4,8}\b.*\b(?:otp|verification\s+code)\b/i.test(text)) {
+      sensitiveReasons.push('OTP / verification code');
+    }
+    if (/\b(?:\d[ -]*?){13,19}\b/.test(text.replace(/https?:\/\/\S+/g, ''))) {
+      sensitiveReasons.push('card-like digit sequence');
+    }
+
+    if (sensitiveReasons.length > 0 && !allowSensitiveConfirmed) {
+      return res.json({
+        ok: false,
+        requiresSensitiveConfirmation: true,
+        reasons: sensitiveReasons,
+        message: `Sensitive clipboard content detected (${sensitiveReasons.join(', ')}). Confirm explicitly before sending clipboard text to AI.`,
+      });
+    }
+
+    if (operation === 'read') {
+      return res.json({
+        ok: true,
+        operation,
+        result: `Clipboard content (${text.length} chars):\n${scrubSensitiveText(text.slice(0, 1200))}`,
+      });
+    }
+
+    const instructionMap: Record<string, string> = {
+      summarize: 'Summarize this text concisely in 2-4 bullet points:',
+      translate: `Translate this text naturally into ${targetLanguage}:`,
+      fix_grammar: 'Fix grammar, spelling, and punctuation while keeping the original meaning. Return the corrected version clearly:',
+      rewrite: 'Rewrite this text cleanly to make it clearer and well-structured:',
+      explain: 'Explain this text/snippet clearly in plain language:',
+    };
+
+    const synth = await IntelligenceRouter.summarizeWithFreeModel(`${instructionMap[operation]}\n\n${text.slice(0, 6000)}`);
+    if (synth.ok && synth.summary) {
+      return res.json({ ok: true, operation, result: synth.summary });
+    }
+    return res.json({
+      ok: true,
+      operation,
+      result:
+        operation === 'summarize'
+          ? `Clipboard summary preview (${text.length} chars): ${text.slice(0, 320)}${text.length > 320 ? '...' : ''}`
+          : `AI provider offline; clipboard text (${text.length} chars) received safely.`,
+    });
+  });
+
+  app.get('/api/system/connectivity', readRateLimiter, async (_req, res) => {
+    const conn = await PcControlEngine.checkInternetConnectivity();
+    return res.json({ ok: true, connectivity: conn });
+  });
+
+  app.post('/api/browser/read', aiRateLimiter, async (req, res) => {
+    const url = clampText(req.body?.url, 1200);
+    const sessionId = sanitizeSessionId(req.body?.sessionId);
+    if (!url) return res.status(400).json({ ok: false, error: 'URL is required.' });
+    const page = await BrowserAutomationService.fetchPublicPage(url, sessionId);
+    return res.status(page.restrictedReason === 'ssrf_blocked' ? 403 : 200).json(page);
   });
 
   app.post('/api/confirmations/:token/resolve', readRateLimiter, async (req, res) => {

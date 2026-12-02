@@ -11,6 +11,7 @@ import { getQuestionBankStats } from '../jee/jeeQuestionBank';
 import { FREE_TIER_GEMINI_MODELS } from '../config/modelConfig';
 import { IntelligenceRouter } from './intelligenceRouter';
 import { MemoryManager } from './memoryManager';
+import { DiagnosticsService } from '../services/diagnosticsService';
 
 export class DiagnosticsManager {
   static getSystemReport() {
@@ -22,6 +23,7 @@ export class DiagnosticsManager {
     const usageSummary = IntelligenceRouter.getUsageSummary();
     const providers = IntelligenceRouter.getProviders();
     const preferences = MemoryManager.getPreferences();
+    const recentDiagnostics = DiagnosticsService.listRecentEvents(15);
 
     return {
       status: 'online',
@@ -36,6 +38,16 @@ export class DiagnosticsManager {
       database: dbStats,
       knowledge: kbStats,
       questions: questionStats,
+      recentDiagnostics,
+    };
+  }
+
+  static async getFullDiagnosticsReport() {
+    const base = this.getSystemReport();
+    const runtime = await DiagnosticsService.runFullDiagnostics();
+    return {
+      ...base,
+      runtimeDiagnostics: runtime,
     };
   }
 }

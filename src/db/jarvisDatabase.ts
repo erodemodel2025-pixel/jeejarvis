@@ -5,18 +5,26 @@ import crypto from 'crypto';
 import type {
   AutomationLogRecord,
   AutomationNotification,
+  AutonomousTaskRecord,
+  AutonomousTaskStatus,
+  AutonomousTaskStep,
   CuriosityCategory,
   CuriositySessionState,
+  DiagnosticCategory,
+  DiagnosticEventRecord,
   EmailAuditLogRecord,
   EmailWorkflowStage,
   EmailWorkflowState,
   EmailWritingStyle,
+  FileSearchResultItem,
   FocusSessionRecord,
   JeeAnalyticsSummary,
   JeeProfile,
   JeeStudentClass,
   JeeSubject,
   JeeTargetExam,
+  KnowledgeChunkMatch,
+  KnowledgeDocRecord,
   MistakeDnaRecord,
   MistakeType,
   MockExamSessionRecord,
@@ -27,6 +35,8 @@ import type {
   RevisionQueueItem,
   RevisionStage,
   ScheduledEmailRecord,
+  SessionTaskContext,
+  TaskHistoryRecord,
   UserPreferences,
   VoiceMode,
 } from '../types';
@@ -598,6 +608,101 @@ export class JarvisDatabase {
 
           CREATE INDEX IF NOT EXISTS idx_email_audit_user_time ON email_audit_logs(user_id, created_at DESC);
           CREATE INDEX IF NOT EXISTS idx_email_audit_hash ON email_audit_logs(user_id, draft_hash, status, created_at DESC);
+        `,
+      },
+      {
+        version: 9,
+        name: 'jarvis_advanced_assistant_upgrade',
+        sql: `
+          CREATE TABLE IF NOT EXISTS session_task_state (
+            session_id TEXT PRIMARY KEY,
+            last_search_results_json TEXT NOT NULL DEFAULT '[]',
+            last_file_results_json TEXT NOT NULL DEFAULT '[]',
+            last_opened_url TEXT,
+            last_opened_app TEXT,
+            last_command TEXT,
+            last_project_path TEXT,
+            active_task_id TEXT,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS kb_documents (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            title TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            format TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            source_path TEXT,
+            word_count INTEGER NOT NULL DEFAULT 0,
+            chunk_count INTEGER NOT NULL DEFAULT 0,
+            summary TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(user_id, file_name)
+          );
+
+          CREATE TABLE IF NOT EXISTS kb_chunks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doc_id TEXT NOT NULL REFERENCES kb_documents(id) ON DELETE CASCADE,
+            chunk_index INTEGER NOT NULL,
+            page_or_section TEXT NOT NULL,
+            content TEXT NOT NULL,
+            keywords_json TEXT NOT NULL DEFAULT '[]'
+          );
+
+          CREATE TABLE IF NOT EXISTS autonomous_tasks (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            goal TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            current_step_index INTEGER NOT NULL DEFAULT 0,
+            steps_json TEXT NOT NULL DEFAULT '[]',
+            context_json TEXT NOT NULL DEFAULT '{}',
+            result_summary TEXT,
+            error_message TEXT,
+            confirmation_token TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            completed_at TEXT
+          );
+
+          CREATE TABLE IF NOT EXISTS task_history (
+            id TEXT PRIMARY KEY,
+            task_id TEXT,
+            session_id TEXT NOT NULL,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            command TEXT NOT NULL,
+            status TEXT NOT NULL,
+            actions_summary TEXT NOT NULL,
+            result_summary TEXT,
+            error_summary TEXT,
+            confirmed_by_user INTEGER NOT NULL DEFAULT 0,
+            started_at TEXT NOT NULL,
+            completed_at TEXT,
+            duration_ms INTEGER
+          );
+
+          CREATE TABLE IF NOT EXISTS diagnostics_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL,
+            source TEXT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'error',
+            message TEXT NOT NULL,
+            suggestion TEXT,
+            created_at TEXT NOT NULL
+          );
+
+          ALTER TABLE automation_notifications ADD COLUMN priority TEXT NOT NULL DEFAULT 'reminder';
+          ALTER TABLE automation_notifications ADD COLUMN category TEXT NOT NULL DEFAULT 'reminder';
+          ALTER TABLE reminders ADD COLUMN source_task_id TEXT;
+
+          CREATE INDEX IF NOT EXISTS idx_kb_doc_user ON kb_documents(user_id, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_kb_chunk_doc ON kb_chunks(doc_id, chunk_index);
+          CREATE INDEX IF NOT EXISTS idx_autask_sess ON autonomous_tasks(session_id, status, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_thist_user_time ON task_history(user_id, started_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_diag_time ON diagnostics_events(created_at DESC);
         `,
       },
     ];
@@ -2332,16 +2437,26 @@ export class JarvisDatabase {
     }));
   }
 
-  public pushAutomationNotification(params: { reminderId?: string | null; title: string; message: string }): AutomationNotification {
+  public pushAutomationNotification(params: {
+    reminderId?: string | null;
+    title: string;
+    message: string;
+    priority?: 'reminder' | 'system_error' | 'task_completion';
+    category?: string;
+  }): AutomationNotification {
     const nowIso = new Date().toISOString();
+    const priority = params.priority || 'reminder';
+    const category = (params.category || priority || 'reminder').slice(0, 40);
     const res = this.db
-      .prepare('INSERT INTO automation_notifications (reminder_id, title, message, delivered, created_at) VALUES (?, ?, ?, 0, ?)')
-      .run(params.reminderId ?? null, params.title.slice(0, 160), params.message.slice(0, 500), nowIso);
+      .prepare('INSERT INTO automation_notifications (reminder_id, title, message, priority, category, delivered, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)')
+      .run(params.reminderId ?? null, params.title.slice(0, 160), params.message.slice(0, 500), priority, category, nowIso);
     return {
       id: Number(res.lastInsertRowid ?? 0),
       reminderId: params.reminderId ?? null,
       title: params.title,
       message: params.message,
+      priority,
+      category,
       delivered: false,
       createdAt: nowIso,
     };
@@ -2357,6 +2472,8 @@ export class JarvisDatabase {
       reminderId: r.reminder_id ? String(r.reminder_id) : null,
       title: String(r.title),
       message: String(r.message),
+      priority: (r.priority || 'reminder') as AutomationNotification['priority'],
+      category: r.category ? String(r.category) : 'reminder',
       delivered: Boolean(r.delivered),
       createdAt: String(r.created_at),
     }));
@@ -2366,6 +2483,19 @@ export class JarvisDatabase {
       this.db.prepare(`UPDATE automation_notifications SET delivered = 1 WHERE id IN (${placeholders})`).run(...ids);
     }
     return items;
+  }
+
+  public dismissNotifications(ids?: number[]): number {
+    if (this.closed) return 0;
+    if (Array.isArray(ids) && ids.length > 0) {
+      const cleanIds = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+      if (cleanIds.length === 0) return 0;
+      const ph = cleanIds.map(() => '?').join(',');
+      const res = this.db.prepare(`UPDATE automation_notifications SET delivered = 1 WHERE id IN (${ph})`).run(...cleanIds);
+      return Number(res.changes ?? 0);
+    }
+    const res = this.db.prepare('UPDATE automation_notifications SET delivered = 1 WHERE delivered = 0').run();
+    return Number(res.changes ?? 0);
   }
 
   public logPcActionAudit(entry: {
@@ -2529,6 +2659,7 @@ export class JarvisDatabase {
     if (count > 0) {
       this.logAudit('emergency_stop_confirmations_expired', `${sessionId || 'all'}:${count}`);
     }
+    this.cancelActiveAutonomousTasks(sessionId);
     return count;
   }
 
@@ -2962,6 +3093,642 @@ export class JarvisDatabase {
       detail: row.detail ? String(row.detail) : null,
       createdAt: String(row.created_at),
     };
+  }
+
+  // =========================================================================
+  // ADVANCED UPGRADE: SESSION TASK CONTEXT (PERSISTENT REFERENTIAL STATE)
+  // =========================================================================
+  public getSessionTaskContext(sessionId: string): SessionTaskContext {
+    const sid = (sessionId || 'default').slice(0, 80);
+    const fallback: SessionTaskContext = {
+      sessionId: sid,
+      lastSearchResults: [],
+      lastFileResults: [],
+      lastOpenedUrl: null,
+      lastOpenedApp: null,
+      lastCommand: null,
+      lastProjectPath: null,
+      activeTaskId: null,
+      updatedAt: new Date().toISOString(),
+    };
+    if (this.closed) return fallback;
+    const row = this.db.prepare('SELECT * FROM session_task_state WHERE session_id = ?').get(sid) as any;
+    if (!row) return fallback;
+    const parseArr = <T>(raw: any): T[] => {
+      try {
+        const parsed = JSON.parse(String(raw || '[]'));
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+    return {
+      sessionId: String(row.session_id),
+      lastSearchResults: parseArr(row.last_search_results_json),
+      lastFileResults: parseArr<FileSearchResultItem>(row.last_file_results_json),
+      lastOpenedUrl: row.last_opened_url ? String(row.last_opened_url) : null,
+      lastOpenedApp: row.last_opened_app ? String(row.last_opened_app) : null,
+      lastCommand: row.last_command ? String(row.last_command) : null,
+      lastProjectPath: row.last_project_path ? String(row.last_project_path) : null,
+      activeTaskId: row.active_task_id ? String(row.active_task_id) : null,
+      updatedAt: String(row.updated_at || new Date().toISOString()),
+    };
+  }
+
+  public upsertSessionTaskContext(
+    sessionId: string,
+    patch: Partial<Omit<SessionTaskContext, 'sessionId' | 'updatedAt'>>
+  ): SessionTaskContext {
+    const sid = (sessionId || 'default').slice(0, 80);
+    const current = this.getSessionTaskContext(sid);
+    const next: SessionTaskContext = {
+      sessionId: sid,
+      lastSearchResults:
+        patch.lastSearchResults !== undefined ? patch.lastSearchResults.slice(0, 10) : current.lastSearchResults,
+      lastFileResults:
+        patch.lastFileResults !== undefined ? patch.lastFileResults.slice(0, 15) : current.lastFileResults,
+      lastOpenedUrl: patch.lastOpenedUrl !== undefined ? patch.lastOpenedUrl : current.lastOpenedUrl,
+      lastOpenedApp: patch.lastOpenedApp !== undefined ? patch.lastOpenedApp : current.lastOpenedApp,
+      lastCommand: patch.lastCommand !== undefined ? patch.lastCommand : current.lastCommand,
+      lastProjectPath: patch.lastProjectPath !== undefined ? patch.lastProjectPath : current.lastProjectPath,
+      activeTaskId: patch.activeTaskId !== undefined ? patch.activeTaskId : current.activeTaskId,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (!this.closed) {
+      this.db
+        .prepare(
+          `INSERT INTO session_task_state (
+             session_id, last_search_results_json, last_file_results_json, last_opened_url,
+             last_opened_app, last_command, last_project_path, active_task_id, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(session_id) DO UPDATE SET
+             last_search_results_json = excluded.last_search_results_json,
+             last_file_results_json = excluded.last_file_results_json,
+             last_opened_url = excluded.last_opened_url,
+             last_opened_app = excluded.last_opened_app,
+             last_command = excluded.last_command,
+             last_project_path = excluded.last_project_path,
+             active_task_id = excluded.active_task_id,
+             updated_at = excluded.updated_at`
+        )
+        .run(
+          sid,
+          JSON.stringify(next.lastSearchResults),
+          JSON.stringify(next.lastFileResults),
+          next.lastOpenedUrl,
+          next.lastOpenedApp,
+          next.lastCommand ? next.lastCommand.slice(0, 500) : null,
+          next.lastProjectPath,
+          next.activeTaskId,
+          next.updatedAt
+        );
+    }
+    return next;
+  }
+
+  // =========================================================================
+  // ADVANCED UPGRADE: PERSONAL KNOWLEDGE BASE
+  // =========================================================================
+  private mapKbDocRow(r: any): KnowledgeDocRecord {
+    return {
+      id: String(r.id),
+      userId: String(r.user_id || 'default'),
+      title: String(r.title),
+      fileName: String(r.file_name),
+      format: String(r.format),
+      contentHash: String(r.content_hash),
+      sourcePath: r.source_path ? String(r.source_path) : null,
+      wordCount: Number(r.word_count ?? 0),
+      chunkCount: Number(r.chunk_count ?? 0),
+      summary: r.summary ? String(r.summary) : null,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  public upsertKbDocument(input: {
+    userId?: string;
+    title: string;
+    fileName: string;
+    format: string;
+    contentHash: string;
+    sourcePath?: string | null;
+    wordCount: number;
+    summary?: string | null;
+    chunks: Array<{ pageOrSection: string; content: string; keywords: string[] }>;
+  }): KnowledgeDocRecord {
+    const uid = this.normalizeUserId(input.userId);
+    const nowIso = new Date().toISOString();
+    const existing = this.db
+      .prepare('SELECT id, created_at FROM kb_documents WHERE user_id = ? AND file_name = ?')
+      .get(uid, input.fileName.trim()) as any;
+    const docId = existing?.id ? String(existing.id) : `kbd_${crypto.randomBytes(8).toString('hex')}`;
+    const createdAt = existing?.created_at ? String(existing.created_at) : nowIso;
+
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO kb_documents (
+             id, user_id, title, file_name, format, content_hash, source_path,
+             word_count, chunk_count, summary, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, file_name) DO UPDATE SET
+             title = excluded.title,
+             format = excluded.format,
+             content_hash = excluded.content_hash,
+             source_path = excluded.source_path,
+             word_count = excluded.word_count,
+             chunk_count = excluded.chunk_count,
+             summary = excluded.summary,
+             updated_at = excluded.updated_at`
+        )
+        .run(
+          docId,
+          uid,
+          input.title.trim().slice(0, 180),
+          input.fileName.trim().slice(0, 180),
+          input.format.slice(0, 24),
+          input.contentHash,
+          input.sourcePath ? input.sourcePath.slice(0, 400) : null,
+          Math.max(0, Math.round(input.wordCount)),
+          input.chunks.length,
+          input.summary ? input.summary.slice(0, 1200) : null,
+          createdAt,
+          nowIso
+        );
+
+      this.db.prepare('DELETE FROM kb_chunks WHERE doc_id = ?').run(docId);
+      const insertChunk = this.db.prepare(
+        'INSERT INTO kb_chunks (doc_id, chunk_index, page_or_section, content, keywords_json) VALUES (?, ?, ?, ?, ?)'
+      );
+      input.chunks.forEach((ch, idx) => {
+        insertChunk.run(
+          docId,
+          idx + 1,
+          ch.pageOrSection.slice(0, 100),
+          ch.content.slice(0, 4000),
+          JSON.stringify((ch.keywords || []).slice(0, 20))
+        );
+      });
+      this.db.exec('COMMIT;');
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
+    }
+
+    const row = this.db.prepare('SELECT * FROM kb_documents WHERE id = ?').get(docId) as any;
+    this.logAudit('kb_document_indexed', `${uid}:${input.fileName}:${input.chunks.length}`);
+    return this.mapKbDocRow(row);
+  }
+
+  public listKbDocuments(userId: string = 'default'): KnowledgeDocRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const rows = this.db
+      .prepare('SELECT * FROM kb_documents WHERE user_id = ? ORDER BY updated_at DESC')
+      .all(uid) as any[];
+    return rows.map((r) => this.mapKbDocRow(r));
+  }
+
+  public getKbDocument(idOrName: string, userId: string = 'default'): KnowledgeDocRecord | null {
+    if (this.closed) return null;
+    const uid = this.normalizeUserId(userId);
+    const clean = idOrName.trim();
+    const byId = this.db.prepare('SELECT * FROM kb_documents WHERE id = ? AND user_id = ?').get(clean, uid) as any;
+    if (byId) return this.mapKbDocRow(byId);
+    const byName = this.db
+      .prepare('SELECT * FROM kb_documents WHERE user_id = ? AND (LOWER(file_name) = ? OR LOWER(title) LIKE ?) LIMIT 1')
+      .get(uid, clean.toLowerCase(), `%${clean.toLowerCase()}%`) as any;
+    return byName ? this.mapKbDocRow(byName) : null;
+  }
+
+  public getKbChunksForDoc(docId: string, limit: number = 40): Array<{ chunkIndex: number; pageOrSection: string; content: string }> {
+    if (this.closed) return [];
+    const rows = this.db
+      .prepare('SELECT chunk_index, page_or_section, content FROM kb_chunks WHERE doc_id = ? ORDER BY chunk_index ASC LIMIT ?')
+      .all(docId, Math.max(1, Math.min(200, limit))) as any[];
+    return rows.map((r) => ({
+      chunkIndex: Number(r.chunk_index),
+      pageOrSection: String(r.page_or_section),
+      content: String(r.content),
+    }));
+  }
+
+  public searchKbChunks(
+    query: string,
+    opts?: { userId?: string; docFilter?: string; limit?: number }
+  ): KnowledgeChunkMatch[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(opts?.userId);
+    const limit = Math.max(1, Math.min(20, opts?.limit ?? 6));
+    const docs = this.listKbDocuments(uid);
+    if (docs.length === 0) return [];
+
+    let filteredDocs = docs;
+    if (opts?.docFilter) {
+      const f = opts.docFilter.toLowerCase().trim();
+      const matched = docs.filter(
+        (d) => d.fileName.toLowerCase().includes(f) || d.title.toLowerCase().includes(f) || d.id === opts.docFilter
+      );
+      if (matched.length > 0) filteredDocs = matched;
+    }
+
+    const docIds = filteredDocs.map((d) => d.id);
+    const placeholders = docIds.map(() => '?').join(',');
+    const rows = this.db
+      .prepare(
+        `SELECT c.doc_id, c.chunk_index, c.page_or_section, c.content, d.title as doc_title, d.file_name
+         FROM kb_chunks c
+         JOIN kb_documents d ON d.id = c.doc_id
+         WHERE c.doc_id IN (${placeholders})`
+      )
+      .all(...docIds) as any[];
+
+    const tokens = Array.from(
+      new Set(
+        query
+          .toLowerCase()
+          .replace(/[^\w\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 2 && !/^(according|from|what|does|say|about|explain|notes|document|file|the|and|for|with|this|that)$/.test(t))
+      )
+    );
+    const cleanPhrase = query.toLowerCase().trim();
+
+    const scored: KnowledgeChunkMatch[] = [];
+    for (const r of rows) {
+      const contentLower = String(r.content).toLowerCase();
+      const titleLower = String(r.doc_title).toLowerCase();
+      let score = 0;
+      if (cleanPhrase.length >= 6 && contentLower.includes(cleanPhrase)) score += 12;
+      for (const tok of tokens) {
+        if (contentLower.includes(tok)) score += 3;
+        if (titleLower.includes(tok)) score += 2;
+      }
+      if (tokens.length === 0 && Number(r.chunk_index) <= 3) score = 1;
+      if (score > 0) {
+        scored.push({
+          docId: String(r.doc_id),
+          docTitle: String(r.doc_title),
+          fileName: String(r.file_name),
+          chunkIndex: Number(r.chunk_index),
+          pageOrSection: String(r.page_or_section),
+          content: String(r.content),
+          score,
+        });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score || a.chunkIndex - b.chunkIndex);
+    return scored.slice(0, limit);
+  }
+
+  public deleteKbDocument(idOrName: string, userId: string = 'default'): boolean {
+    if (this.closed) return false;
+    const doc = this.getKbDocument(idOrName, userId);
+    if (!doc) return false;
+    const res = this.db.prepare('DELETE FROM kb_documents WHERE id = ?').run(doc.id);
+    if (Number(res.changes ?? 0) > 0) {
+      this.logAudit('kb_document_deleted', `${doc.userId}:${doc.fileName}`);
+      return true;
+    }
+    return false;
+  }
+
+  // =========================================================================
+  // ADVANCED UPGRADE: AUTONOMOUS TASKS & TASK HISTORY
+  // =========================================================================
+  private mapAutonomousTaskRow(r: any): AutonomousTaskRecord {
+    let steps: AutonomousTaskStep[] = [];
+    let contextData: Record<string, any> = {};
+    try {
+      const p = JSON.parse(String(r.steps_json || '[]'));
+      if (Array.isArray(p)) steps = p;
+    } catch {
+      steps = [];
+    }
+    try {
+      const c = JSON.parse(String(r.context_json || '{}'));
+      if (c && typeof c === 'object') contextData = c;
+    } catch {
+      contextData = {};
+    }
+    return {
+      id: String(r.id),
+      sessionId: String(r.session_id),
+      userId: String(r.user_id || 'default'),
+      goal: String(r.goal),
+      status: String(r.status) as AutonomousTaskStatus,
+      currentStepIndex: Number(r.current_step_index ?? 0),
+      steps,
+      contextData,
+      resultSummary: r.result_summary ? String(r.result_summary) : null,
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      confirmationToken: r.confirmation_token ? String(r.confirmation_token) : null,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+      completedAt: r.completed_at ? String(r.completed_at) : null,
+    };
+  }
+
+  public createAutonomousTask(input: {
+    sessionId: string;
+    userId?: string;
+    goal: string;
+    steps: AutonomousTaskStep[];
+    contextData?: Record<string, any>;
+  }): AutonomousTaskRecord {
+    const id = `tsk_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+    const uid = this.normalizeUserId(input.userId);
+    const sid = (input.sessionId || 'default').slice(0, 80);
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO autonomous_tasks (
+           id, session_id, user_id, goal, status, current_step_index, steps_json, context_json, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        sid,
+        uid,
+        input.goal.slice(0, 500),
+        JSON.stringify(input.steps),
+        JSON.stringify(input.contextData || {}),
+        nowIso,
+        nowIso
+      );
+    this.upsertSessionTaskContext(sid, { activeTaskId: id, lastCommand: input.goal });
+    return this.getAutonomousTask(id)!;
+  }
+
+  public getAutonomousTask(id: string): AutonomousTaskRecord | null {
+    if (this.closed) return null;
+    const row = this.db.prepare('SELECT * FROM autonomous_tasks WHERE id = ?').get(id) as any;
+    return row ? this.mapAutonomousTaskRow(row) : null;
+  }
+
+  public getLatestResumableTask(sessionId: string): AutonomousTaskRecord | null {
+    if (this.closed) return null;
+    const sid = (sessionId || 'default').slice(0, 80);
+    const row = this.db
+      .prepare(
+        `SELECT * FROM autonomous_tasks
+         WHERE session_id = ? AND status IN ('paused', 'awaiting_confirmation', 'pending', 'running')
+         ORDER BY updated_at DESC LIMIT 1`
+      )
+      .get(sid) as any;
+    return row ? this.mapAutonomousTaskRow(row) : null;
+  }
+
+  public listAutonomousTasks(sessionId?: string, limit: number = 20): AutonomousTaskRecord[] {
+    if (this.closed) return [];
+    const safeLimit = Math.max(1, Math.min(100, limit));
+    const rows = sessionId
+      ? (this.db
+          .prepare('SELECT * FROM autonomous_tasks WHERE session_id = ? ORDER BY updated_at DESC LIMIT ?')
+          .all(sessionId.slice(0, 80), safeLimit) as any[])
+      : (this.db.prepare('SELECT * FROM autonomous_tasks ORDER BY updated_at DESC LIMIT ?').all(safeLimit) as any[]);
+    return rows.map((r) => this.mapAutonomousTaskRow(r));
+  }
+
+  public updateAutonomousTask(
+    id: string,
+    patch: Partial<{
+      status: AutonomousTaskStatus;
+      currentStepIndex: number;
+      steps: AutonomousTaskStep[];
+      contextData: Record<string, any>;
+      resultSummary: string | null;
+      errorMessage: string | null;
+      confirmationToken: string | null;
+      completedAt: string | null;
+    }>
+  ): AutonomousTaskRecord | null {
+    if (this.closed) return null;
+    const existing = this.getAutonomousTask(id);
+    if (!existing) return null;
+    const nowIso = new Date().toISOString();
+    const nextStatus = patch.status ?? existing.status;
+    const nextIdx = patch.currentStepIndex ?? existing.currentStepIndex;
+    const nextSteps = patch.steps ?? existing.steps;
+    const nextCtx = patch.contextData ?? existing.contextData;
+    const nextRes = patch.resultSummary !== undefined ? patch.resultSummary : existing.resultSummary;
+    const nextErr = patch.errorMessage !== undefined ? patch.errorMessage : existing.errorMessage;
+    const nextConf = patch.confirmationToken !== undefined ? patch.confirmationToken : existing.confirmationToken;
+    const nextCompleted =
+      patch.completedAt !== undefined
+        ? patch.completedAt
+        : nextStatus === 'completed' || nextStatus === 'failed' || nextStatus === 'cancelled'
+        ? nowIso
+        : existing.completedAt;
+
+    this.db
+      .prepare(
+        `UPDATE autonomous_tasks
+         SET status = ?, current_step_index = ?, steps_json = ?, context_json = ?,
+             result_summary = ?, error_message = ?, confirmation_token = ?, updated_at = ?, completed_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        nextStatus,
+        nextIdx,
+        JSON.stringify(nextSteps),
+        JSON.stringify(nextCtx),
+        nextRes ? nextRes.slice(0, 2000) : null,
+        nextErr ? nextErr.slice(0, 600) : null,
+        nextConf,
+        nowIso,
+        nextCompleted,
+        id
+      );
+    return this.getAutonomousTask(id);
+  }
+
+  public cancelActiveAutonomousTasks(sessionId?: string): number {
+    if (this.closed) return 0;
+    const nowIso = new Date().toISOString();
+    const res = sessionId
+      ? this.db
+          .prepare(
+            `UPDATE autonomous_tasks
+             SET status = 'cancelled', completed_at = ?, updated_at = ?, error_message = 'Cancelled by user / Emergency Stop.'
+             WHERE session_id = ? AND status IN ('pending', 'running', 'paused', 'awaiting_confirmation')`
+          )
+          .run(nowIso, nowIso, sessionId.slice(0, 80))
+      : this.db
+          .prepare(
+            `UPDATE autonomous_tasks
+             SET status = 'cancelled', completed_at = ?, updated_at = ?, error_message = 'Cancelled by Emergency Stop.'
+             WHERE status IN ('pending', 'running', 'paused', 'awaiting_confirmation')`
+          )
+          .run(nowIso, nowIso);
+    return Number(res.changes ?? 0);
+  }
+
+  private mapTaskHistoryRow(r: any): TaskHistoryRecord {
+    return {
+      id: String(r.id),
+      taskId: r.task_id ? String(r.task_id) : null,
+      sessionId: String(r.session_id),
+      userId: String(r.user_id || 'default'),
+      command: String(r.command),
+      status: String(r.status) as TaskHistoryRecord['status'],
+      actionsSummary: String(r.actions_summary),
+      resultSummary: r.result_summary ? String(r.result_summary) : null,
+      errorSummary: r.error_summary ? String(r.error_summary) : null,
+      confirmedByUser: Boolean(r.confirmed_by_user),
+      startedAt: String(r.started_at),
+      completedAt: r.completed_at ? String(r.completed_at) : null,
+      durationMs: r.duration_ms !== null && r.duration_ms !== undefined ? Number(r.duration_ms) : null,
+    };
+  }
+
+  public addTaskHistory(input: {
+    taskId?: string | null;
+    sessionId: string;
+    userId?: string;
+    command: string;
+    status: TaskHistoryRecord['status'];
+    actionsSummary: string;
+    resultSummary?: string | null;
+    errorSummary?: string | null;
+    confirmedByUser?: boolean;
+    startedAt?: string;
+    completedAt?: string | null;
+    durationMs?: number | null;
+  }): TaskHistoryRecord {
+    const id = `th_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const uid = this.normalizeUserId(input.userId);
+    const startedAt = input.startedAt || new Date().toISOString();
+    const completedAt = input.completedAt ?? new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO task_history (
+           id, task_id, session_id, user_id, command, status, actions_summary,
+           result_summary, error_summary, confirmed_by_user, started_at, completed_at, duration_ms
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.taskId ?? null,
+        (input.sessionId || 'default').slice(0, 80),
+        uid,
+        input.command.slice(0, 500),
+        input.status,
+        input.actionsSummary.slice(0, 1000),
+        input.resultSummary ? input.resultSummary.slice(0, 1000) : null,
+        input.errorSummary ? input.errorSummary.slice(0, 500) : null,
+        input.confirmedByUser ? 1 : 0,
+        startedAt,
+        completedAt,
+        input.durationMs ?? null
+      );
+    const row = this.db.prepare('SELECT * FROM task_history WHERE id = ?').get(id) as any;
+    return this.mapTaskHistoryRow(row);
+  }
+
+  public listTaskHistory(opts?: {
+    userId?: string;
+    status?: string;
+    sinceIso?: string;
+    query?: string;
+    limit?: number;
+  }): TaskHistoryRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(opts?.userId);
+    const limit = Math.max(1, Math.min(200, opts?.limit ?? 40));
+    const where: string[] = ['user_id = ?'];
+    const args: any[] = [uid];
+    if (opts?.status) {
+      where.push('status = ?');
+      args.push(opts.status);
+    }
+    if (opts?.sinceIso) {
+      where.push('started_at >= ?');
+      args.push(opts.sinceIso);
+    }
+    if (opts?.query && opts.query.trim()) {
+      const p = `%${opts.query.trim().toLowerCase()}%`;
+      where.push('(LOWER(command) LIKE ? OR LOWER(actions_summary) LIKE ? OR LOWER(COALESCE(result_summary, \'\')) LIKE ?)');
+      args.push(p, p, p);
+    }
+    const rows = this.db
+      .prepare(`SELECT * FROM task_history WHERE ${where.join(' AND ')} ORDER BY started_at DESC LIMIT ?`)
+      .all(...args, limit) as any[];
+    return rows.map((r) => this.mapTaskHistoryRow(r));
+  }
+
+  public deleteTaskHistory(opts?: { userId?: string; id?: string }): number {
+    if (this.closed) return 0;
+    const uid = this.normalizeUserId(opts?.userId);
+    if (opts?.id) {
+      const res = this.db.prepare('DELETE FROM task_history WHERE id = ? AND user_id = ?').run(opts.id, uid);
+      return Number(res.changes ?? 0);
+    }
+    const res = this.db.prepare('DELETE FROM task_history WHERE user_id = ?').run(uid);
+    return Number(res.changes ?? 0);
+  }
+
+  public pruneTaskHistory(retentionDays: number): number {
+    if (this.closed || retentionDays <= 0) return 0;
+    const cutoffIso = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+    const res = this.db.prepare('DELETE FROM task_history WHERE started_at < ?').run(cutoffIso);
+    return Number(res.changes ?? 0);
+  }
+
+  // =========================================================================
+  // ADVANCED UPGRADE: STRUCTURED DIAGNOSTICS EVENTS
+  // =========================================================================
+  public logDiagnosticEvent(input: {
+    category: DiagnosticCategory;
+    source: string;
+    severity?: 'info' | 'warn' | 'error' | 'critical';
+    message: string;
+    suggestion?: string | null;
+  }): DiagnosticEventRecord | null {
+    if (this.closed) return null;
+    const nowIso = new Date().toISOString();
+    const severity = input.severity || 'error';
+    const res = this.db
+      .prepare(
+        `INSERT INTO diagnostics_events (category, source, severity, message, suggestion, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.category.slice(0, 40),
+        input.source.slice(0, 80),
+        severity,
+        input.message.slice(0, 600),
+        input.suggestion ? input.suggestion.slice(0, 400) : null,
+        nowIso
+      );
+    return {
+      id: Number(res.lastInsertRowid ?? 0),
+      category: input.category,
+      source: input.source,
+      severity,
+      message: input.message,
+      suggestion: input.suggestion ?? null,
+      createdAt: nowIso,
+    };
+  }
+
+  public listDiagnosticEvents(limit: number = 40): DiagnosticEventRecord[] {
+    if (this.closed) return [];
+    const safeLimit = Math.max(1, Math.min(200, limit));
+    const rows = this.db.prepare('SELECT * FROM diagnostics_events ORDER BY id DESC LIMIT ?').all(safeLimit) as any[];
+    return rows.map((r) => ({
+      id: Number(r.id),
+      category: String(r.category) as DiagnosticCategory,
+      source: String(r.source),
+      severity: String(r.severity) as DiagnosticEventRecord['severity'],
+      message: String(r.message),
+      suggestion: r.suggestion ? String(r.suggestion) : null,
+      createdAt: String(r.created_at),
+    }));
   }
 
   public close(): void {

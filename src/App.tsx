@@ -36,6 +36,7 @@ import {
   type GmailAuthState,
 } from './services/gmailAuthService';
 import { companionClientService, type CompanionBridgeState } from './services/companionClientService';
+import { readClipboardOnCommand, scanSensitiveClipboardContent, writeClipboardOnCommand } from './services/clipboardService';
 import { VisionManager } from './managers/visionManager';
 import { VoiceManager } from './managers/voiceManager';
 import { detectQueryLanguage } from './intelligence/queryNormalizer';
@@ -280,10 +281,23 @@ export default function App() {
   const sessionIdRef = useRef<string>(getSessionId());
   const activeTopicRef = useRef<string>('');
   const whyDepthRef = useRef<number>(0);
+  const pendingClipboardSendRef = useRef<{ text: string; operation: string; targetLanguage?: string; reasons: string[] } | null>(null);
 
   const logClientIssue = useCallback((msg: string) => {
     const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
     setClientErrors((prev) => [`[${ts}] ${msg}`, ...prev].slice(0, 12));
+    if (!/network|offline|unreachable/i.test(msg)) {
+      const cat = /mic|speech recognition|stt/i.test(msg)
+        ? 'voice_stt'
+        : /tts|voice|audio|speech synthesis/i.test(msg)
+        ? 'voice_tts'
+        : 'client';
+      void fetch('/api/diagnostics/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: cat, source: 'client_ui', severity: 'warn', message: msg }),
+      }).catch(() => {});
+    }
   }, []);
 
   // Theme & Reduced Motion application
@@ -1049,6 +1063,123 @@ export default function App() {
         }
       }
 
+      if (pendingClipboardSendRef.current) {
+        const pendingClip = pendingClipboardSendRef.current;
+        if (/^(?:cancel|no|reject|stop|never\s*mind)$/i.test(trimmed)) {
+          pendingClipboardSendRef.current = null;
+          const msg = 'Cancelled. Sensitive clipboard content was not transmitted to AI.';
+          setLastAssistantReply(msg);
+          if (!isMuted) speakResponse(msg, 'en');
+          return true;
+        }
+        if (/^(?:confirm|yes|proceed|allow|send|go\s+ahead)$/i.test(trimmed)) {
+          pendingClipboardSendRef.current = null;
+          try {
+            const res = await fetch('/api/clipboard/analyze', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                text: pendingClip.text,
+                operation: pendingClip.operation,
+                targetLanguage: pendingClip.targetLanguage || 'English',
+                allowSensitiveConfirmed: true,
+              }),
+            });
+            const data = await res.json().catch(() => ({}));
+            const msg = String(data?.result || data?.message || data?.error || 'Processed clipboard content.');
+            setLastAssistantReply(msg);
+            if (!isMuted) speakResponse(msg, 'en');
+          } catch {
+            setLastAssistantReply('Unable to analyze clipboard right now.');
+          }
+          return true;
+        }
+      }
+
+      if (/^(?:please\s+)?copy\s+(?:that|this|the\s+last\s+(?:answer|reply|response)|it)\s+to\s+(?:the\s+)?clipboard\b/i.test(lower)) {
+        setLastUserPrompt(trimmed);
+        setLastReplySources([]);
+        if (!lastAssistantReply) {
+          setLastAssistantReply('There is no recent assistant reply to copy.');
+          return true;
+        }
+        const wr = await writeClipboardOnCommand(lastAssistantReply);
+        const msg = wr.ok ? 'Copied the response to your clipboard.' : wr.error || 'Could not copy to clipboard.';
+        setLastAssistantReply(msg);
+        if (!isMuted) speakResponse(msg, 'en');
+        return true;
+      }
+
+      if (/\bclipboard\b/i.test(lower)) {
+        setLastUserPrompt(trimmed);
+        setLastReplySources([]);
+        const rd = await readClipboardOnCommand();
+        if (!rd.ok || !rd.text) {
+          const msg = rd.error || 'Unable to access clipboard.';
+          setLastAssistantReply(msg);
+          logClientIssue(`Clipboard read blocked: ${msg}`);
+          if (!isMuted) speakResponse(msg, 'en');
+          return true;
+        }
+        const op = /\bsummarize|summary\b/i.test(lower)
+          ? 'summarize'
+          : /\btranslate\b/i.test(lower)
+          ? 'translate'
+          : /\bfix\s+(?:the\s+)?grammar|grammar\s+check\b/i.test(lower)
+          ? 'fix_grammar'
+          : /\brewrite|polish|rephrase\b/i.test(lower)
+          ? 'rewrite'
+          : /\bexplain|what\s+does\b/i.test(lower)
+          ? 'explain'
+          : /\bread|show|check|what(?:'s|\s+is)\s+in\b/i.test(lower)
+          ? 'read'
+          : 'summarize';
+        const langM = trimmed.match(/\b(?:to|into)\s+([A-Za-z]+)\b/i);
+        const targetLanguage = langM?.[1]?.trim() || 'English';
+
+        const scan = scanSensitiveClipboardContent(rd.text);
+        if (scan.isSensitive && op !== 'read') {
+          pendingClipboardSendRef.current = {
+            text: rd.text,
+            operation: op,
+            targetLanguage,
+            reasons: scan.reasons,
+          };
+          const warnMsg = `Warning: Sensitive content detected in your clipboard (${scan.reasons.join(', ')}). To protect your privacy, I have NOT sent it to AI. Reply "confirm" to send it anyway, or "cancel" to abort.`;
+          setLastAssistantReply(warnMsg);
+          if (!isMuted) speakResponse('Sensitive clipboard content detected. Confirm before sending to AI, or cancel.', 'en');
+          return true;
+        }
+
+        try {
+          const res = await fetch('/api/clipboard/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text: rd.text,
+              operation: op,
+              targetLanguage,
+              allowSensitiveConfirmed: false,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (data?.requiresSensitiveConfirmation) {
+            pendingClipboardSendRef.current = {
+              text: rd.text,
+              operation: op,
+              targetLanguage,
+              reasons: Array.isArray(data.reasons) ? data.reasons : ['sensitive data'],
+            };
+          }
+          const msg = String(data?.result || data?.message || data?.error || 'Processed clipboard.');
+          setLastAssistantReply(msg);
+          if (!isMuted) speakResponse(msg, 'en');
+        } catch {
+          setLastAssistantReply('Unable to process clipboard right now.');
+        }
+        return true;
+      }
+
       return false;
     },
     [
@@ -1412,7 +1543,7 @@ export default function App() {
           const executedPcTrace = nextToolTraces.find(
             (t) => t?.module === 'pc_control' && t?.status === 'executed' && t?.action
           );
-          if (executedPcTrace && /^(open_app|close_app|switch_app|minimize_app|maximize_app|open_website|open_file|open_folder|create_folder|rename_file|copy_file|move_file|open_project|run_project|volume_set|volume_mute|volume_unmute|brightness_set|keyboard_type|keyboard_shortcut|mouse_scroll|mouse_click)$/.test(executedPcTrace.action)) {
+          if (executedPcTrace && /^(open_app|close_app|switch_app|minimize_app|maximize_app|open_website|open_file|open_folder|create_folder|create_file|rename_file|copy_file|move_file|open_project|run_project|volume_set|volume_mute|volume_unmute|brightness_set|keyboard_type|keyboard_shortcut|mouse_move|mouse_scroll|mouse_click|mouse_double_click|mouse_right_click)$/.test(executedPcTrace.action)) {
             const bridgeExec = await companionClientService.executeApprovedAction(
               executedPcTrace.action as PcControlActionType,
               executedPcTrace.data || {}
@@ -1789,6 +1920,13 @@ export default function App() {
         if (Array.isArray(data?.notifications) && data.notifications.length > 0) {
           const latest = data.notifications[data.notifications.length - 1];
           setNoticeMessage(`${latest.title}: ${latest.message}`);
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification(latest.title, { body: latest.message });
+            } catch {
+              // ignore browser notification error
+            }
+          }
           if (!isMuted && activeOverlay !== 'mock') {
             speakResponse(`${latest.title}. ${latest.message}`, 'en');
           }
