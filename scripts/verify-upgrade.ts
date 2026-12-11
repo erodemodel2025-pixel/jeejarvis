@@ -12,7 +12,7 @@ import {
   searchModularKnowledge,
 } from '../src/knowledge/modular/modularKnowledgeService';
 import { allKnowledgeEntries } from '../src/knowledge/knowledgeRepository';
-import { COLLEGES_DATA } from '../src/knowledge/modular/data/colleges';
+import { COLLEGES_DATA } from '../src/knowledge/modular/datasets/colleges';
 import {
   getQuestionBankStats,
   getQuestionClassification,

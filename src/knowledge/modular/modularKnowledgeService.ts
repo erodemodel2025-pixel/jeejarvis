@@ -4,10 +4,10 @@ import type {
   ModularKnowledgeRecord,
   ModularSearchHit,
 } from './types';
-import { ENGINEERING_BRANCHES_DATA } from './data/engineeringBranches';
-import { ENTRANCE_EXAMS_DATA } from './data/entranceExams';
-import { COLLEGES_DATA } from './data/colleges';
-import { ACADEMICS_AND_JEE_DATA } from './data/academicsAndJee';
+import { ENGINEERING_BRANCHES_DATA } from './datasets/engineeringBranches';
+import { ENTRANCE_EXAMS_DATA } from './datasets/entranceExams';
+import { COLLEGES_DATA } from './datasets/colleges';
+import { ACADEMICS_AND_JEE_DATA } from './datasets/academicsAndJee';
 import { stemEducationData } from '../stemEducationData';
 import { referenceVideosData } from '../referenceVideosData';
 
