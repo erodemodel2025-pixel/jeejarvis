@@ -1,5 +1,5 @@
 /**
- * Reference-Style Stroke-Aligned Dot Glyph Matrix for "JEE JARVIS"
+ * Reference-Style Stroke-Aligned Dot Glyph Matrix for "J.A.R.V.I.S."
  * ---------------------------------------------------------------
  * Modeled directly on the reference video's round glowing blue LED dot letters
  * (~18–26 stroke-placed dots per uppercase glyph, crisp rounded corners and
@@ -138,9 +138,40 @@ const GLYPH_DOTS: Record<string, DotPoint[]> = {
     { x: 0.12, y: 0.94 },
     { x: 0.0, y: 0.82 },
   ],
+  C: [
+    { x: 0.94, y: 0.14 },
+    { x: 0.72, y: 0.02 },
+    { x: 0.44, y: 0.0 },
+    { x: 0.18, y: 0.1 },
+    { x: 0.04, y: 0.3 },
+    { x: 0.0, y: 0.5 },
+    { x: 0.04, y: 0.7 },
+    { x: 0.18, y: 0.9 },
+    { x: 0.44, y: 1.0 },
+    { x: 0.72, y: 0.98 },
+    { x: 0.94, y: 0.86 },
+  ],
+  O: [
+    { x: 0.5, y: 0.0 },
+    { x: 0.78, y: 0.06 },
+    { x: 0.96, y: 0.24 },
+    { x: 1.0, y: 0.5 },
+    { x: 0.96, y: 0.76 },
+    { x: 0.78, y: 0.94 },
+    { x: 0.5, y: 1.0 },
+    { x: 0.22, y: 0.94 },
+    { x: 0.04, y: 0.76 },
+    { x: 0.0, y: 0.5 },
+    { x: 0.04, y: 0.24 },
+    { x: 0.22, y: 0.06 },
+  ],
+  '.': [
+    { x: 0.5, y: 0.92 },
+  ],
+  ' ': [],
 };
 
-// Custom width multipliers per character so "I" isn't overly wide and "JARVIS" balances cleanly
+// Custom width multipliers per character so "I" and "." balance cleanly
 const GLYPH_WIDTH_SCALE: Record<string, number> = {
   I: 0.55,
   J: 0.92,
@@ -149,6 +180,10 @@ const GLYPH_WIDTH_SCALE: Record<string, number> = {
   R: 0.98,
   V: 1.02,
   S: 0.96,
+  C: 0.96,
+  O: 1.02,
+  '.': 0.24,
+  ' ': 0.55,
 };
 
 export interface DotTitleLayout {
@@ -216,13 +251,13 @@ export function buildJeeJarvisDotLayout(
   const maxContentW = safeW < 520 ? safeW * 0.88 : Math.min(safeW * 0.78, 980);
   const maxContentH = safeH * 0.56;
 
-  // Row 2 has sum of width scales: J(0.92)+A(1.02)+R(0.98)+V(1.02)+I(0.55)+S(0.96) = 5.45 + 5 gaps (~0.36 each = 1.8) -> 7.25 * baseW
-  const widthBasedBaseW = maxContentW / 7.25;
-  // Letter aspect ratio in reference video is roughly height = 1.12 * width; total height = 2 * H + 0.72 * H gap = 2.72 * H
-  const heightBasedLetterH = maxContentH / 2.72;
+  // Row 2 ("J.A.R.V.I.S.") width scale sum ≈ 6.89 + 11 gaps (~0.24 each) ≈ 9.53 * baseW
+  const widthBasedBaseW = maxContentW / 9.2;
+  // Letter aspect ratio in reference video is roughly height = 1.12 * width; total height = 2 * H + 0.68 * H gap = 2.68 * H
+  const heightBasedLetterH = maxContentH / 2.68;
   const letterHeight = Math.min(widthBasedBaseW * 1.16, heightBasedLetterH);
   const baseLetterWidth = letterHeight / 1.14;
-  const letterGap = baseLetterWidth * 0.36;
+  const letterGap = baseLetterWidth * 0.24;
   const rowGap = letterHeight * 0.68;
 
   const totalBlockHeight = letterHeight * 2 + rowGap;
@@ -235,17 +270,17 @@ export function buildJeeJarvisDotLayout(
   const centerX = safeW / 2;
 
   const row1Dots = layoutWord(
-    'JEE',
+    'AI CORE',
     1,
     centerX,
     topY1,
     letterHeight,
     baseLetterWidth,
-    letterGap * 1.18,
+    letterGap * 1.35,
     safeW
   );
   const row2Dots = layoutWord(
-    'JARVIS',
+    'J.A.R.V.I.S.',
     2,
     centerX,
     topY2,

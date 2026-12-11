@@ -8,9 +8,14 @@ import {
   ApiRoutingMetadata,
   ApiRoutingMode,
   AnswerDepth,
+  CodeArtifactPayload,
   DailyProviderUsage,
   DocumentAttachment,
+  EducationBoard,
+  IntelligenceMode,
   ModelRouterConfig,
+  PersonalityStyle,
+  ProviderVerificationStatus,
   ResponseLengthPreference,
   VerifiedSourceRef,
   VoiceMode,
@@ -19,7 +24,7 @@ import { searchKnowledgeBase, synthesizeKnowledgeResponse } from '../knowledge/k
 import { retrieveCareerKnowledge } from '../knowledge/careerKnowledgeEngine';
 import { searchModularKnowledge } from '../knowledge/modular/modularKnowledgeService';
 import { ToolExecutionManager } from '../managers/toolExecutionManager';
-import { VisionManager } from '../managers/visionManager';
+import { VisionManager, type PreparedImageAttachment, type RawImageAttachment } from '../managers/visionManager';
 import { getJarvisDatabase } from '../db/jarvisDatabase';
 import { scrubSensitiveText } from '../services/taskHistoryService';
 import {
@@ -27,12 +32,14 @@ import {
   DEFAULT_FREE_FALLBACK_MODEL,
   DEFAULT_FREE_PRIMARY_MODEL,
   DEFAULT_GROK_MODEL,
+  DEFAULT_OPENROUTER_MODEL,
   FREE_TIER_GEMINI_MODELS,
   getInitialModelRouterConfig,
   PAID_PROVIDER_IDS,
   resolveSafeFreeGeminiModel,
 } from '../config/modelConfig';
 import { buildMasterSystemPrompt } from '../intelligence/masterSystemPrompt';
+import { extractCodeArtifactsFromReply, orchestrateQuery } from '../intelligence/agentOrchestrator';
 import {
   classifyQuestionDomain,
   DetailedIntentCategory,
@@ -60,6 +67,7 @@ export interface RouterTestOverrides {
   simulateGeminiUnavailable?: boolean;
   simulateGroqUnavailable?: boolean;
   simulateCerebrasUnavailable?: boolean;
+  simulateOpenRouterUnavailable?: boolean;
   simulateClaudeUnavailable?: boolean;
   simulateGrokUnavailable?: boolean;
   simulateWebSearchFailure?: boolean;
@@ -69,9 +77,13 @@ export interface RouterTestOverrides {
 
 export interface RouterChatRequest {
   userText: string;
-  effectiveLang: 'en' | 'en-IN' | 'ta' | 'tanglish' | string;
+  effectiveLang: 'en' | 'en-IN' | 'ta' | 'tanglish' | 'hi' | string;
   educationalMode?: 'standard' | 'fast' | 'socratic' | 'mcq' | string;
+  educationBoard?: EducationBoard;
   voiceMode?: VoiceMode;
+  intelligenceMode?: IntelligenceMode;
+  personalityStyle?: PersonalityStyle;
+  jaceContextSummary?: string;
   responseLength?: ResponseLengthPreference;
   isVoiceQuery?: boolean;
   activeTopic?: string | null;
@@ -79,7 +91,8 @@ export interface RouterChatRequest {
   conversationHistory?: Array<{ role: string; content: string }>;
   summaryContext?: string | null;
   userMemoryContext?: string;
-  imageAttachment?: { data: string; mimeType: string; name?: string } | null;
+  imageAttachment?: { data: string; mimeType: string; name?: string; captureSource?: 'upload' | 'camera' | 'screen_capture' | 'paste' } | null;
+  images?: Array<{ data: string; mimeType: string; name?: string; captureSource?: 'upload' | 'camera' | 'screen_capture' | 'paste' }> | null;
   documentAttachment?: DocumentAttachment | null;
   locationContext?: { city?: string; lat?: number; lon?: number; permissionGranted?: boolean } | null;
   apiMode?: ApiRoutingMode;
@@ -95,6 +108,8 @@ export interface RouterChatResult {
   needsLocationPermission: boolean;
   routing: ApiRoutingMetadata;
   answerCard?: AnswerCardData | null;
+  codeArtifacts?: CodeArtifactPayload[];
+  suggestedWidgets?: string[];
   chunks?: string[];
 }
 
@@ -244,6 +259,11 @@ export function hasValidOpenAIKey(): boolean {
   return Boolean(k && k.startsWith('sk-') && !isPlaceholderKey(k));
 }
 
+export function hasValidOpenRouterKey(): boolean {
+  const k = normalizeEnvString(process.env.OPENROUTER_API_KEY);
+  return Boolean(k && k.length >= 16 && !isPlaceholderKey(k));
+}
+
 export function hasValidClaudeKey(): boolean {
   const k = normalizeEnvString(process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY);
   return Boolean(k && k.length >= 16 && !isPlaceholderKey(k));
@@ -252,6 +272,15 @@ export function hasValidClaudeKey(): boolean {
 export function hasValidGrokKey(): boolean {
   const k = normalizeEnvString(process.env.XAI_API_KEY || process.env.GROK_API_KEY);
   return Boolean(k && k.length >= 16 && !isPlaceholderKey(k));
+}
+
+let ollamaProbeOnline = false;
+function getOllamaHost(): string {
+  const raw = normalizeEnvString(process.env.OLLAMA_HOST);
+  return (raw || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+}
+export function hasValidOllamaHost(): boolean {
+  return Boolean(normalizeEnvString(process.env.OLLAMA_HOST)) || ollamaProbeOnline;
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -272,6 +301,7 @@ const DEFAULT_GROQ_MODEL = 'llama-3.3-70b-versatile';
 const DEFAULT_CEREBRAS_MODEL = 'llama-3.3-70b';
 
 let discoveredOpenAiModel: string | null = null;
+let discoveredOpenRouterModel: string | null = null;
 let discoveredGroqModel: string | null = null;
 let discoveredCerebrasModel: string | null = null;
 let discoveredClaudeModel: string | null = null;
@@ -346,8 +376,16 @@ function hydrateDailyUsageFromDbIfNeeded(): void {
 }
 
 export function getConfiguredModel(
-  providerId: 'openai' | 'claude' | 'grok' | 'gemini' | 'groq' | 'cerebras'
+  providerId: 'openai' | 'openrouter' | 'claude' | 'grok' | 'gemini' | 'groq' | 'cerebras' | 'ollama' | 'workers_ai'
 ): string {
+  if (providerId === 'ollama') {
+    const rawOllama = normalizeEnvString(process.env.OLLAMA_MODEL);
+    return rawOllama || 'llama3.2';
+  }
+  if (providerId === 'workers_ai') {
+    const rawWai = normalizeEnvString(process.env.WORKERS_AI_CHAT_MODEL);
+    return rawWai || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+  }
   if (providerId === 'gemini') {
     const cfg = syncModelRouterConfig();
     return cfg.primaryGeminiModel || DEFAULT_GEMINI_MODEL;
@@ -363,6 +401,12 @@ export function getConfiguredModel(
     const rawCer = normalizeEnvString(process.env.CEREBRAS_MODEL);
     if (rawCer && /^[a-z0-9._/-]+$/i.test(rawCer)) return rawCer;
     return DEFAULT_CEREBRAS_MODEL;
+  }
+  if (providerId === 'openrouter') {
+    const rawOr = normalizeEnvString(process.env.OPENROUTER_MODEL);
+    if (rawOr && /^[a-z0-9.:_/-]+$/i.test(rawOr)) return rawOr;
+    if (discoveredOpenRouterModel) return discoveredOpenRouterModel;
+    return DEFAULT_OPENROUTER_MODEL;
   }
   if (providerId === 'claude') {
     if (discoveredClaudeModel) return discoveredClaudeModel;
@@ -449,6 +493,17 @@ const PROVIDER_DEFINITIONS: Record<ApiProviderId, ProviderDefinition> = {
     quotaNote: 'Free tier daily request & TPM quota (header-tracked)',
     capabilities: ALL_LLM_CAPABILITIES,
     checkConfigured: hasValidCerebrasKey,
+  },
+  openrouter: {
+    id: 'openrouter',
+    name: 'OpenRouter Gateway',
+    category: 'Multi-Model Free & Pro Gateway',
+    description: 'Unified OpenRouter gateway supporting `:free` community models and multi-model failover.',
+    tier: 'free_tier_key',
+    requiresKey: true,
+    quotaNote: 'Free `:free` endpoints available; paid routes gated by budget guard',
+    capabilities: ALL_LLM_CAPABILITIES,
+    checkConfigured: hasValidOpenRouterKey,
   },
   openai: {
     id: 'openai',
@@ -543,6 +598,26 @@ const PROVIDER_DEFINITIONS: Record<ApiProviderId, ProviderDefinition> = {
     capabilities: ['greeting', 'jee_physics', 'jee_chemistry', 'jee_math', 'coding', 'science'],
     checkConfigured: () => true,
   },
+  workers_ai: {
+    id: 'workers_ai',
+    name: 'Cloudflare Workers AI',
+    category: 'Edge Serverless Inference',
+    description: 'Cloudflare Workers AI edge binding (@cf/meta/llama-3.1-8b-instruct & Flux-1-Schnell) active on Workers edge deployments.',
+    tier: 'free_keyless',
+    requiresKey: false,
+    capabilities: ALL_LLM_CAPABILITIES,
+    checkConfigured: () => false,
+  },
+  ollama: {
+    id: 'ollama',
+    name: 'Local Ollama (Offline AI)',
+    category: 'Private Local PC Inference',
+    description: 'Offline local LLM via http://127.0.0.1:11434 and the Windows Desktop Companion.',
+    tier: 'free_keyless',
+    requiresKey: false,
+    capabilities: ALL_LLM_CAPABILITIES,
+    checkConfigured: () => hasValidOllamaHost(),
+  },
 };
 
 const metricsStore: Record<ApiProviderId, ProviderRuntimeMetrics> = {
@@ -578,6 +653,17 @@ const metricsStore: Record<ApiProviderId, ProviderRuntimeMetrics> = {
     lastUsedAt: null,
     cooldownUntil: null,
     activeModel: getConfiguredModel('cerebras'),
+  },
+  openrouter: {
+    status: hasValidOpenRouterKey() ? 'online' : 'unavailable',
+    lastLatencyMs: null,
+    successCount: 0,
+    errorCount: 0,
+    consecutiveFailures: 0,
+    lastError: hasValidOpenRouterKey() ? null : 'OPENROUTER_API_KEY not configured',
+    lastUsedAt: null,
+    cooldownUntil: null,
+    activeModel: getConfiguredModel('openrouter'),
   },
   openai: {
     status: hasValidOpenAIKey() ? 'online' : 'unavailable',
@@ -678,6 +764,28 @@ const metricsStore: Record<ApiProviderId, ProviderRuntimeMetrics> = {
     cooldownUntil: null,
     activeModel: 'Structured Curriculum Core',
   },
+  workers_ai: {
+    status: 'unavailable',
+    lastLatencyMs: null,
+    successCount: 0,
+    errorCount: 0,
+    consecutiveFailures: 0,
+    lastError: 'Cloudflare Workers AI binding is only active inside Cloudflare Worker deployments',
+    lastUsedAt: null,
+    cooldownUntil: null,
+    activeModel: '@cf/meta/llama-3.1-8b-instruct',
+  },
+  ollama: {
+    status: 'unavailable',
+    lastLatencyMs: null,
+    successCount: 0,
+    errorCount: 0,
+    consecutiveFailures: 0,
+    lastError: 'Connect local Ollama via Companion or set OLLAMA_HOST=http://127.0.0.1:11434',
+    lastUsedAt: null,
+    cooldownUntil: null,
+    activeModel: process.env.OLLAMA_MODEL || 'llama3.2',
+  },
 };
 
 const initialDate = getTodayDateKey();
@@ -685,6 +793,7 @@ const dailyUsageStore: Record<ApiProviderId, DailyUsageInternal> = {
   gemini: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: parseSoftLimit('DAILY_LIMIT_GEMINI', 400) },
   groq: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: parseSoftLimit('DAILY_LIMIT_GROQ', 1000) },
   cerebras: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: parseSoftLimit('DAILY_LIMIT_CEREBRAS', 1000) },
+  openrouter: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: parseSoftLimit('DAILY_LIMIT_OPENROUTER', 400) },
   openai: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: parseSoftLimit('DAILY_LIMIT_OPENAI', 400) },
   claude: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: parseSoftLimit('DAILY_LIMIT_CLAUDE', 400) },
   grok: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: parseSoftLimit('DAILY_LIMIT_GROK', 400) },
@@ -694,6 +803,8 @@ const dailyUsageStore: Record<ApiProviderId, DailyUsageInternal> = {
   system_time: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: 5000 },
   dictionary: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: 2000 },
   knowledge: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: 10000 },
+  workers_ai: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: 5000 },
+  ollama: { date: initialDate, requests: 0, estimatedTokens: 0, errors: 0, totalLatencyMs: 0, latencySamples: 0, remainingQuota: null, softLimitRequests: 50000 },
 };
 
 function ensureDailyRollover(id: ApiProviderId): DailyUsageInternal {
@@ -847,11 +958,32 @@ export function getProvidersStatus(): ApiProviderInfo[] {
   hydrateDailyUsageFromDbIfNeeded();
   const cfg = syncModelRouterConfig();
   const now = Date.now();
+  const featureSupportMap: Record<ApiProviderId, string[]> = {
+    gemini: ['reasoning', 'coding', 'vision', 'search', 'audio', 'streaming'],
+    groq: ['fast-inference', 'coding', 'vision', 'streaming'],
+    cerebras: ['ultra-fast', 'coding', 'reasoning', 'streaming'],
+    openrouter: ['multi-model', 'coding', 'vision', 'streaming'],
+    openai: ['reasoning', 'coding', 'vision', 'streaming'],
+    claude: ['reasoning', 'coding', 'vision', 'writing', 'streaming'],
+    grok: ['reasoning', 'coding', 'streaming'],
+    live_search: ['web-search', 'verification'],
+    weather: ['live-weather'],
+    calculator: ['math', 'symbolic'],
+    system_time: ['clock'],
+    dictionary: ['definitions'],
+    knowledge: ['curated-kb'],
+    workers_ai: ['edge-inference', 'image-gen'],
+    ollama: ['offline-local', 'privacy'],
+  };
+
   return (Object.keys(PROVIDER_DEFINITIONS) as ApiProviderId[]).map((id) => {
     const def = PROVIDER_DEFINITIONS[id];
     const keyConfigured = def.checkConfigured();
     const m = metricsStore[id];
-    const blockedByFreeOnly = cfg.freeOnlyMode && PAID_PROVIDER_IDS.has(id);
+    const blockedByFreeOnly =
+      cfg.freeOnlyMode &&
+      (PAID_PROVIDER_IDS.has(id) ||
+        (id === 'openrouter' && !getConfiguredModel('openrouter').toLowerCase().includes(':free')));
 
     if (keyConfigured && m.status === 'unavailable' && m.cooldownUntil && now >= m.cooldownUntil) {
       m.status = 'degraded';
@@ -866,6 +998,16 @@ export function getProvidersStatus(): ApiProviderInfo[] {
       ? 'unavailable'
       : m.status;
 
+    const healthStatus: ProviderVerificationStatus = !keyConfigured
+      ? 'NOT CONFIGURED'
+      : blockedByFreeOnly
+      ? 'DEGRADED'
+      : status === 'online'
+      ? 'ONLINE'
+      : status === 'degraded'
+      ? 'DEGRADED'
+      : 'OFFLINE';
+
     return {
       id: def.id,
       name: def.name,
@@ -876,14 +1018,21 @@ export function getProvidersStatus(): ApiProviderInfo[] {
       requiresKey: def.requiresKey,
       keyConfigured,
       status,
+      healthStatus,
+      supportedFeatures: featureSupportMap[def.id] || [],
+      verifiedAt: m.lastUsedAt ? new Date(m.lastUsedAt).toISOString() : lastHealthCheckTimestamp > 0 ? new Date(lastHealthCheckTimestamp).toISOString() : null,
       capabilities: def.capabilities,
       lastLatencyMs: m.lastLatencyMs,
       successCount: m.successCount,
       errorCount: m.errorCount,
-      lastError: blockedByFreeOnly
+      lastError: !keyConfigured
+        ? def.id === 'workers_ai'
+          ? 'Workers AI binding is available only inside Cloudflare Workers edge deployments'
+          : def.id === 'ollama'
+          ? 'Local Ollama not running on port 11434 (start Ollama or set OLLAMA_HOST)'
+          : `${def.id === 'grok' ? 'XAI' : def.id === 'claude' ? 'ANTHROPIC' : def.id.toUpperCase()} API key not configured`
+        : blockedByFreeOnly
         ? 'Blocked by Free-Only Budget Mode'
-        : !keyConfigured
-        ? `${def.id.toUpperCase()} API key not configured`
         : m.lastError,
       lastUsedAt: m.lastUsedAt,
       activeModel: m.activeModel,
@@ -1041,6 +1190,46 @@ export async function runProvidersHealthCheck(force: boolean = true): Promise<Ap
         }
       } catch (err: any) {
         recordProviderFailure('cerebras', err?.message || 'Cerebras unreachable', Date.now() - t0);
+      }
+    })());
+  }
+
+  // OpenRouter check + compatible model discovery
+  if (!hasValidOpenRouterKey()) {
+    metricsStore.openrouter.status = 'unavailable';
+    metricsStore.openrouter.lastError = 'OPENROUTER_API_KEY not configured';
+  } else {
+    probes.push((async () => {
+      const t0 = Date.now();
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/models', {
+          headers: { Authorization: `Bearer ${normalizeEnvString(process.env.OPENROUTER_API_KEY)}` },
+          signal: AbortSignal.timeout(4500),
+        });
+        const elapsed = Date.now() - t0;
+        if (res.ok) {
+          const json: any = await res.json();
+          const ids: string[] = Array.isArray(json?.data) ? json.data.map((m: any) => String(m?.id || '')) : [];
+          const preferred = [
+            normalizeEnvString(process.env.OPENROUTER_MODEL),
+            DEFAULT_OPENROUTER_MODEL,
+            'google/gemma-3-27b-it:free',
+            'mistralai/mistral-small-3.1-24b-instruct:free',
+          ].filter(Boolean);
+          const match = preferred.find((p) => ids.includes(p)) || ids.find((id) => /:free$/i.test(id)) || ids[0];
+          if (match) {
+            discoveredOpenRouterModel = match;
+            metricsStore.openrouter.activeModel = match;
+          }
+          metricsStore.openrouter.status = 'online';
+          metricsStore.openrouter.lastLatencyMs = elapsed;
+          metricsStore.openrouter.lastError = null;
+          metricsStore.openrouter.cooldownUntil = null;
+        } else {
+          recordProviderFailure('openrouter', await extractHttpErrorDetail(res), elapsed);
+        }
+      } catch (err: any) {
+        recordProviderFailure('openrouter', err?.message || 'OpenRouter unreachable', Date.now() - t0);
       }
     })());
   }
@@ -1218,6 +1407,35 @@ export async function runProvidersHealthCheck(force: boolean = true): Promise<Ap
       }
     } catch (err: any) {
       recordProviderFailure('weather', err?.message || 'Weather unreachable', Date.now() - t0);
+    }
+  })());
+
+  // Optional Local Ollama check (1s timeout so cloud environments never stall)
+  probes.push((async () => {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(`${getOllamaHost()}/api/tags`, {
+        signal: AbortSignal.timeout(1000),
+      });
+      const elapsed = Date.now() - t0;
+      if (r.ok) {
+        ollamaProbeOnline = true;
+        const json: any = await r.json().catch(() => ({}));
+        const firstModel = Array.isArray(json?.models) && json.models[0]?.name ? String(json.models[0].name) : null;
+        metricsStore.ollama.status = 'online';
+        metricsStore.ollama.lastLatencyMs = elapsed;
+        metricsStore.ollama.lastError = null;
+        metricsStore.ollama.cooldownUntil = null;
+        if (firstModel) metricsStore.ollama.activeModel = firstModel;
+      } else {
+        ollamaProbeOnline = false;
+        metricsStore.ollama.status = 'unavailable';
+        metricsStore.ollama.lastError = `Ollama HTTP ${r.status}`;
+      }
+    } catch {
+      ollamaProbeOnline = false;
+      metricsStore.ollama.status = 'unavailable';
+      metricsStore.ollama.lastError = 'Local Ollama not running on port 11434 (start Ollama or set OLLAMA_HOST)';
     }
   })());
 
@@ -1767,7 +1985,7 @@ function parseRateLimitHeaders(headers: Headers, source: string): DailyUsageInte
   return null;
 }
 
-type LlmProviderId = 'gemini' | 'groq' | 'cerebras' | 'openai' | 'claude' | 'grok';
+type LlmProviderId = 'gemini' | 'groq' | 'cerebras' | 'openrouter' | 'openai' | 'claude' | 'grok' | 'ollama';
 
 function isProviderHealthy(id: LlmProviderId): boolean {
   if (!PROVIDER_DEFINITIONS[id].checkConfigured()) return false;
@@ -1781,12 +1999,29 @@ async function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function resolveValidatedImages(
+  images?: RawImageAttachment[] | null,
+  imageAttachment?: RawImageAttachment | null
+): { ok: true; prepared: PreparedImageAttachment[] } | { ok: false; error: string } {
+  const rawList: RawImageAttachment[] = [];
+  if (Array.isArray(images) && images.length > 0) {
+    for (const img of images) {
+      if (img && img.data) rawList.push(img);
+    }
+  } else if (imageAttachment?.data) {
+    rawList.push(imageAttachment);
+  }
+  if (rawList.length === 0) return { ok: true, prepared: [] };
+  return VisionManager.validateMultipleAttachments(rawList, 4);
+}
+
 async function callClaudeLlm(params: {
   systemInstruction: string;
   userText: string;
   conversationHistory?: Array<{ role: string; content: string }>;
   maxTokens: number;
-  imageAttachment?: { data: string; mimeType: string; name?: string } | null;
+  imageAttachment?: RawImageAttachment | null;
+  images?: RawImageAttachment[] | null;
   abortSignal?: AbortSignal;
   onTokenChunk?: (chunk: string) => void;
 }): Promise<{
@@ -1812,17 +2047,22 @@ async function callClaudeLlm(params: {
       content: m.content.trim().slice(0, 800),
     }));
 
+  const imgCheck = resolveValidatedImages(params.images, params.imageAttachment);
+  if (!imgCheck.ok) {
+    return { ok: false, error: imgCheck.error };
+  }
+
   const userContent: any =
-    params.imageAttachment?.data && params.imageAttachment?.mimeType
+    imgCheck.prepared.length > 0
       ? [
-          {
+          ...imgCheck.prepared.map((img) => ({
             type: 'image',
             source: {
               type: 'base64',
-              media_type: params.imageAttachment.mimeType,
-              data: params.imageAttachment.data,
+              media_type: img.mimeType,
+              data: img.data,
             },
-          },
+          })),
           { type: 'text', text: params.userText },
         ]
       : params.userText;
@@ -1934,17 +2174,20 @@ async function callClaudeLlm(params: {
 }
 
 async function callOpenAiCompatibleLlm(params: {
-  providerId: 'groq' | 'cerebras' | 'openai' | 'grok';
+  providerId: 'groq' | 'cerebras' | 'openrouter' | 'openai' | 'grok';
   systemInstruction: string;
   userText: string;
   conversationHistory?: Array<{ role: string; content: string }>;
   maxTokens: number;
-  imageAttachment?: { data: string; mimeType: string; name?: string } | null;
+  temperature?: number;
+  imageAttachment?: RawImageAttachment | null;
+  images?: RawImageAttachment[] | null;
   abortSignal?: AbortSignal;
   onTokenChunk?: (chunk: string) => void;
 }): Promise<{
   ok: boolean;
   reply?: string;
+  modelUsed?: string;
   groundingSources?: VerifiedSourceRef[];
   estimatedTokens?: number;
   streamedToClient?: boolean;
@@ -1956,6 +2199,8 @@ async function callOpenAiCompatibleLlm(params: {
       ? normalizeEnvString(process.env.GROQ_API_KEY)
       : providerId === 'cerebras'
       ? normalizeEnvString(process.env.CEREBRAS_API_KEY)
+      : providerId === 'openrouter'
+      ? normalizeEnvString(process.env.OPENROUTER_API_KEY)
       : providerId === 'grok'
       ? normalizeEnvString(process.env.XAI_API_KEY || process.env.GROK_API_KEY)
       : normalizeEnvString(process.env.OPENAI_API_KEY);
@@ -1965,6 +2210,8 @@ async function callOpenAiCompatibleLlm(params: {
       ? hasValidGroqKey()
       : providerId === 'cerebras'
       ? hasValidCerebrasKey()
+      : providerId === 'openrouter'
+      ? hasValidOpenRouterKey()
       : providerId === 'grok'
       ? hasValidGrokKey()
       : hasValidOpenAIKey();
@@ -1981,12 +2228,25 @@ async function callOpenAiCompatibleLlm(params: {
       ? 'https://api.groq.com/openai/v1/chat/completions'
       : providerId === 'cerebras'
       ? 'https://api.cerebras.ai/v1/chat/completions'
+      : providerId === 'openrouter'
+      ? 'https://openrouter.ai/api/v1/chat/completions'
       : providerId === 'grok'
       ? 'https://api.x.ai/v1/chat/completions'
       : 'https://api.openai.com/v1/chat/completions';
 
   const start = Date.now();
-  const model = getConfiguredModel(providerId);
+  const imgCheck = resolveValidatedImages(params.images, params.imageAttachment);
+  if (!imgCheck.ok) {
+    return { ok: false, error: imgCheck.error };
+  }
+  const resolvedImages = imgCheck.prepared;
+  const hasImages = resolvedImages.length > 0;
+  const model =
+    hasImages && providerId === 'groq'
+      ? normalizeEnvString(process.env.GROQ_VISION_MODEL) || 'meta-llama/llama-4-scout-17b-16e-instruct'
+      : hasImages && providerId === 'openrouter'
+      ? normalizeEnvString(process.env.OPENROUTER_VISION_MODEL) || getConfiguredModel('openrouter')
+      : getConfiguredModel(providerId);
   const useStream = Boolean(params.onTokenChunk);
 
   const historyMessages = (params.conversationHistory || [])
@@ -1997,14 +2257,15 @@ async function callOpenAiCompatibleLlm(params: {
       content: m.content.trim().slice(0, 800),
     }));
 
+  const supportsVision = providerId === 'openai' || providerId === 'groq' || providerId === 'openrouter';
   const userContent: any =
-    providerId === 'openai' && params.imageAttachment?.data && params.imageAttachment?.mimeType
+    supportsVision && hasImages
       ? [
           { type: 'text', text: params.userText },
-          {
+          ...resolvedImages.map((img) => ({
             type: 'image_url',
-            image_url: { url: `data:${params.imageAttachment.mimeType};base64,${params.imageAttachment.data}` },
-          },
+            image_url: { url: `data:${img.mimeType};base64,${img.data}` },
+          })),
         ]
       : params.userText;
 
@@ -2020,12 +2281,18 @@ async function callOpenAiCompatibleLlm(params: {
         ? AbortSignal.any([timeoutSignal, params.abortSignal])
         : timeoutSignal;
 
+      const reqHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      };
+      if (providerId === 'openrouter') {
+        reqHeaders['HTTP-Referer'] = normalizeEnvString(process.env.APP_URL) || 'https://jeejarvis.erodemodel2025.workers.dev';
+        reqHeaders['X-Title'] = 'J.A.R.V.I.S.';
+      }
+
       const response = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
+        headers: reqHeaders,
         signal: requestSignal,
         body: JSON.stringify({
           model,
@@ -2035,7 +2302,7 @@ async function callOpenAiCompatibleLlm(params: {
             { role: 'user', content: userContent },
           ],
           max_tokens: params.maxTokens,
-          temperature: 0.3,
+          temperature: typeof params.temperature === 'number' ? params.temperature : 0.3,
           ...(useStream ? { stream: true } : {}),
         }),
       });
@@ -2088,7 +2355,7 @@ async function callOpenAiCompatibleLlm(params: {
         if (!text) throw new Error(`Empty ${providerId} stream response`);
         const est = estimateTokensFromText(params.systemInstruction + params.userText + text);
         recordProviderSuccess(providerId, Date.now() - start, est, quotaFromHeaders, model);
-        return { ok: true, reply: text, estimatedTokens: est, streamedToClient: streamedAny };
+        return { ok: true, reply: text, modelUsed: model, estimatedTokens: est, streamedToClient: streamedAny };
       }
 
       const data: any = await response.json();
@@ -2098,7 +2365,7 @@ async function callOpenAiCompatibleLlm(params: {
         Number(data?.usage?.total_tokens || 0) ||
         estimateTokensFromText(params.systemInstruction + params.userText + text);
       recordProviderSuccess(providerId, Date.now() - start, est, quotaFromHeaders, model);
-      return { ok: true, reply: text, estimatedTokens: est };
+      return { ok: true, reply: text, modelUsed: model, estimatedTokens: est };
     } catch (err: any) {
       if (params.abortSignal?.aborted) {
         return { ok: false, error: 'Request aborted', streamedToClient: streamedAny };
@@ -2123,7 +2390,8 @@ export async function callGeminiLlm(params: {
   maxTokens: number;
   answerDepth?: AnswerDepth;
   taskTier?: 'simple' | 'complex' | 'research';
-  imageAttachment?: { data: string; mimeType: string; name?: string } | null;
+  imageAttachment?: RawImageAttachment | null;
+  images?: RawImageAttachment[] | null;
   documentAttachment?: DocumentAttachment | null;
   enableGoogleSearch?: boolean;
   preferredModels?: string[];
@@ -2178,12 +2446,14 @@ export async function callGeminiLlm(params: {
   }
 
   const parts: any[] = [];
-  if (params.imageAttachment?.data) {
-    const validatedImage = VisionManager.validateAndPrepareAttachment(params.imageAttachment);
-    if (!validatedImage.ok) {
-      return { ok: false, error: validatedImage.error };
+  const imgCheck = resolveValidatedImages(params.images, params.imageAttachment);
+  if (!imgCheck.ok) {
+    return { ok: false, error: imgCheck.error };
+  }
+  if (imgCheck.prepared.length > 0) {
+    for (const img of imgCheck.prepared) {
+      parts.push(VisionManager.toGeminiInlinePart(img));
     }
-    parts.push(VisionManager.toGeminiInlinePart(validatedImage.prepared));
   } else if (
     params.documentAttachment?.data &&
     params.documentAttachment?.mimeType === 'application/pdf' &&
@@ -2404,7 +2674,7 @@ export async function transcribeAudioWithGemini(params: {
   correctedTranscript?: string;
   correctionApplied?: boolean;
   corrections?: TamilCorrectionEntry[];
-  detectedLanguage?: 'en' | 'ta' | 'tanglish';
+  detectedLanguage?: 'en' | 'ta' | 'tanglish' | 'hi';
   modelUsed?: string;
   error?: string;
 }> {
@@ -2563,6 +2833,7 @@ function isSimulatedUnavailable(pid: LlmProviderId, overrides?: RouterTestOverri
   if (pid === 'gemini') return Boolean(overrides.simulateGeminiUnavailable);
   if (pid === 'groq') return Boolean(overrides.simulateGroqUnavailable);
   if (pid === 'cerebras') return Boolean(overrides.simulateCerebrasUnavailable);
+  if (pid === 'openrouter') return Boolean(overrides.simulateOpenRouterUnavailable);
   if (pid === 'openai') return Boolean(overrides.simulateGptUnavailable);
   if (pid === 'claude') return Boolean(overrides.simulateClaudeUnavailable);
   if (pid === 'grok') return Boolean(overrides.simulateGrokUnavailable);
@@ -2573,9 +2844,69 @@ function isKeyConfiguredFor(pid: LlmProviderId): boolean {
   if (pid === 'gemini') return hasValidGeminiKey();
   if (pid === 'groq') return hasValidGroqKey();
   if (pid === 'cerebras') return hasValidCerebrasKey();
+  if (pid === 'openrouter') return hasValidOpenRouterKey();
   if (pid === 'claude') return hasValidClaudeKey();
   if (pid === 'grok') return hasValidGrokKey();
+  if (pid === 'ollama') return hasValidOllamaHost();
   return hasValidOpenAIKey();
+}
+
+async function callOllamaLlm(params: {
+  systemInstruction: string;
+  userText: string;
+  conversationHistory?: Array<{ role: string; content: string }>;
+  modelOverride?: string;
+  abortSignal?: AbortSignal;
+}): Promise<{ ok: boolean; reply?: string; modelUsed?: string; estimatedTokens?: number; error?: string }> {
+  const start = Date.now();
+  const model = params.modelOverride || metricsStore.ollama.activeModel || normalizeEnvString(process.env.OLLAMA_MODEL) || 'llama3.2';
+  const host = getOllamaHost();
+  try {
+    const historyMessages = (params.conversationHistory || [])
+      .slice(-6)
+      .filter((m) => m && m.content && m.content.trim())
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content.trim().slice(0, 800),
+      }));
+    const timeoutSignal = AbortSignal.timeout(20000);
+    const signal = params.abortSignal ? AbortSignal.any([timeoutSignal, params.abortSignal]) : timeoutSignal;
+    const res = await fetch(`${host}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        model,
+        stream: false,
+        messages: [
+          { role: 'system', content: params.systemInstruction },
+          ...historyMessages,
+          { role: 'user', content: params.userText },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const detail = await extractHttpErrorDetail(res);
+      recordProviderFailure('ollama', detail, Date.now() - start, model);
+      return { ok: false, error: detail };
+    }
+    const data: any = await res.json();
+    const reply = String(data?.message?.content || '').trim();
+    if (!reply) {
+      return { ok: false, error: 'Ollama returned an empty response.' };
+    }
+    const est = estimateTokensFromText(params.userText + reply);
+    recordProviderSuccess('ollama', Date.now() - start, est, null, model);
+    return { ok: true, reply, modelUsed: model, estimatedTokens: est };
+  } catch (err: any) {
+    const msg = err?.message || 'Local Ollama is not reachable on port 11434.';
+    recordProviderFailure('ollama', msg, Date.now() - start, model);
+    return { ok: false, error: msg };
+  }
+}
+
+function isOpenRouterFreeEligible(): boolean {
+  return hasValidOpenRouterKey() && getConfiguredModel('openrouter').toLowerCase().includes(':free');
 }
 
 function buildOrderedLlmFailoverChain(params: {
@@ -2587,18 +2918,36 @@ function buildOrderedLlmFailoverChain(params: {
   const cfg = syncModelRouterConfig();
   const allowPaid = !cfg.freeOnlyMode || Boolean(params.overrides?.allowPaidOverride);
 
-  // Strict Phase 5 rule:
-  // - In freeOnlyMode (default), NEVER silently route to paid providers ('openai', 'claude', 'grok')
-  // - Only include Groq/Cerebras (free-tier open-weight) in auto chain if allowFreeExternalFallback
-  //   is enabled OR a dev test simulates Gemini unavailable
   const allowExternalFree = cfg.allowFreeExternalFallback || Boolean(params.overrides?.simulateGeminiUnavailable);
+  const freeChain: LlmProviderId[] = isOpenRouterFreeEligible()
+    ? ['gemini', 'groq', 'cerebras', 'openrouter']
+    : ['gemini', 'groq', 'cerebras'];
   const baseOrder: LlmProviderId[] = allowPaid
-    ? ['gemini', 'groq', 'cerebras', 'openai', 'claude', 'grok']
+    ? ['gemini', 'groq', 'cerebras', 'openrouter', 'openai', 'claude', 'grok']
     : allowExternalFree
-    ? ['gemini', 'groq', 'cerebras']
+    ? freeChain
     : ['gemini'];
 
   const requested = params.selectedApiProvider;
+
+  if (params.hasImage) {
+    const visionOrder: LlmProviderId[] = allowPaid
+      ? ['gemini', 'groq', 'openrouter', 'claude', 'openai']
+      : isOpenRouterFreeEligible()
+      ? ['gemini', 'groq', 'openrouter']
+      : ['gemini', 'groq'];
+    if (
+      params.apiMode === 'manual' &&
+      requested &&
+      (requested === 'gemini' || requested === 'groq' || requested === 'openrouter' || requested === 'claude' || requested === 'openai')
+    ) {
+      if ((PAID_PROVIDER_IDS.has(requested) || (requested === 'openrouter' && !isOpenRouterFreeEligible())) && !allowPaid) {
+        return [];
+      }
+      return [requested, ...visionOrder.filter((p) => p !== requested)];
+    }
+    return visionOrder;
+  }
 
   if (
     params.apiMode === 'manual' &&
@@ -2606,19 +2955,19 @@ function buildOrderedLlmFailoverChain(params: {
     (requested === 'gemini' ||
       requested === 'groq' ||
       requested === 'cerebras' ||
+      requested === 'openrouter' ||
       requested === 'openai' ||
       requested === 'claude' ||
-      requested === 'grok')
+      requested === 'grok' ||
+      requested === 'ollama')
   ) {
-    if (PAID_PROVIDER_IDS.has(requested) && !allowPaid) {
-      // Blocked paid provider -> never silently switch to paid service; return empty/safe chain handled below
+    if ((PAID_PROVIDER_IDS.has(requested) || (requested === 'openrouter' && !isOpenRouterFreeEligible())) && !allowPaid) {
       return [];
     }
+    if (requested === 'ollama') {
+      return ['ollama'];
+    }
     return [requested, ...baseOrder.filter((p) => p !== requested)];
-  }
-
-  if (params.hasImage) {
-    return allowPaid ? ['gemini', 'claude', 'openai'] : ['gemini'];
   }
 
   const healthy = baseOrder.filter((p) => isProviderHealthy(p));
@@ -2636,7 +2985,9 @@ async function runLlmWithFailover(params: {
   hasVerifiedEvidence?: boolean;
   conversationHistory?: Array<{ role: string; content: string }>;
   maxTokens: number;
-  imageAttachment?: { data: string; mimeType: string; name?: string } | null;
+  temperature?: number;
+  imageAttachment?: RawImageAttachment | null;
+  images?: RawImageAttachment[] | null;
   documentAttachment?: DocumentAttachment | null;
   enableGoogleSearch?: boolean;
   overrides?: RouterTestOverrides;
@@ -2745,6 +3096,7 @@ async function runLlmWithFailover(params: {
           answerDepth: params.answerDepth,
           taskTier,
           imageAttachment: params.imageAttachment,
+          images: params.images,
           documentAttachment: params.documentAttachment,
           enableGoogleSearch: params.enableGoogleSearch,
           preferredModels,
@@ -2759,8 +3111,17 @@ async function runLlmWithFailover(params: {
           conversationHistory: params.conversationHistory,
           maxTokens: params.maxTokens,
           imageAttachment: params.imageAttachment,
+          images: params.images,
           abortSignal: params.abortSignal,
           onTokenChunk: streamCb,
+        });
+      }
+      if (pid === 'ollama') {
+        return callOllamaLlm({
+          systemInstruction: sys,
+          userText: params.userText,
+          conversationHistory: params.conversationHistory,
+          abortSignal: params.abortSignal,
         });
       }
       return callOpenAiCompatibleLlm({
@@ -2769,16 +3130,19 @@ async function runLlmWithFailover(params: {
         userText: params.userText,
         conversationHistory: params.conversationHistory,
         maxTokens: params.maxTokens,
+        temperature: params.temperature,
         imageAttachment: params.imageAttachment,
+        images: params.images,
         abortSignal: params.abortSignal,
         onTokenChunk: streamCb,
       });
     };
 
     const firstTry = await invokeOnce(undefined, canStreamLive);
+    const wasStreamedToClient = 'streamedToClient' in firstTry && Boolean(firstTry.streamedToClient);
     if (!firstTry.ok || !firstTry.reply) {
       errors.push(firstTry.error || `${PROVIDER_DEFINITIONS[pid].name} error`);
-      if (firstTry.streamedToClient) {
+      if (wasStreamedToClient) {
         return {
           ok: false,
           fallbackUsed: i > 0,
@@ -2801,7 +3165,10 @@ async function runLlmWithFailover(params: {
         ? (firstTry.groundingSources as VerifiedSourceRef[])
         : undefined;
 
-    if (!firstTry.streamedToClient) {
+    const hasAttachedImagePayload = Boolean(
+      params.imageAttachment?.data || (Array.isArray(params.images) && params.images.length > 0)
+    );
+    if (!wasStreamedToClient && !hasAttachedImagePayload) {
       const qc = validateAnswerQuality({
         userText: params.rawUserQuestion,
         reply: finalReply,
@@ -2824,7 +3191,8 @@ async function runLlmWithFailover(params: {
           }
         }
       }
-
+    }
+    if (!wasStreamedToClient) {
       emitSentenceChunks(finalReply, params.onChunk);
     }
 
@@ -2879,6 +3247,16 @@ export async function routeAndExecuteChat(
     req.educationalMode || 'standard',
     req.activeTopic
   );
+  const orchestration = orchestrateQuery({
+    userText: req.userText,
+    requestedMode: req.intelligenceMode,
+    voiceMode: req.voiceMode,
+    domain: analysis.domain,
+    detailedIntent: analysis.detailedIntent,
+    hasDocument: Boolean(req.documentAttachment),
+    needsLiveWeb: analysis.needsLiveWeb,
+    isChallenge: analysis.isChallenge,
+  });
   const overrides = req.testOverrides;
 
   // 0. Unclear / too-short non-follow-up input
@@ -3392,7 +3770,13 @@ export async function routeAndExecuteChat(
     const systemInstruction = buildMasterSystemPrompt({
       effectiveLang: req.effectiveLang,
       educationalMode: req.educationalMode,
+      educationBoard: req.educationBoard,
       voiceMode: req.voiceMode || 'jee',
+      intelligenceMode: orchestration.intelligenceMode,
+      personalityStyle: req.personalityStyle,
+      jaceContextSummary: req.jaceContextSummary,
+      specialistAgent: orchestration.agentId,
+      specialistAgentHint: orchestration.reasoningHint,
       questionDomain: analysis.domain,
       responseLength: req.responseLength || 'normal',
       isVoiceQuery: req.isVoiceQuery ?? true,
@@ -3407,10 +3791,14 @@ export async function routeAndExecuteChat(
       userClaimedValue: analysis.userClaimedValue,
     });
 
+    const hasRequestImages = Boolean(
+      req.imageAttachment?.data || (Array.isArray(req.images) && req.images.some((im) => im?.data))
+    );
+
     const llmOrder = buildOrderedLlmFailoverChain({
       apiMode,
       selectedApiProvider: req.selectedApiProvider,
-      hasImage: Boolean(req.imageAttachment?.data),
+      hasImage: hasRequestImages,
       overrides,
     });
 
@@ -3429,6 +3817,7 @@ export async function routeAndExecuteChat(
       conversationHistory: sessionHistoryToPass,
       maxTokens: productInfo.isProductQuery ? 1024 : getMaxTokensForDepth(analysis.answerDepth),
       imageAttachment: req.imageAttachment,
+      images: req.images,
       enableGoogleSearch: canUseGeminiSearch,
       overrides,
       abortSignal: req.abortSignal,
@@ -3451,6 +3840,7 @@ export async function routeAndExecuteChat(
         conversationHistory: sessionHistoryToPass,
         maxTokens: productInfo.isProductQuery ? 1024 : getMaxTokensForDepth(analysis.answerDepth),
         imageAttachment: req.imageAttachment,
+        images: req.images,
         enableGoogleSearch: false,
         overrides,
         abortSignal: req.abortSignal,
@@ -3467,11 +3857,14 @@ export async function routeAndExecuteChat(
 
     if (llmRes.ok && llmRes.reply && llmRes.providerId) {
       const mergedFallbackReason = [searchToolFallbackNote, llmRes.fallbackReason].filter(Boolean).join(' | ') || null;
+      const codeArtifacts = extractCodeArtifactsFromReply(llmRes.reply);
       return {
         reply: llmRes.reply,
         sources: mergedSources,
         needsLocationPermission: false,
         answerCard: analysis.shouldUseCareerKb ? careerKb.answerCard : null,
+        codeArtifacts: codeArtifacts.length > 0 ? codeArtifacts : undefined,
+        suggestedWidgets: orchestration.suggestedWidgets.length > 0 ? orchestration.suggestedWidgets : undefined,
         routing: {
           activeProvider: llmRes.providerId,
           activeProviderName: `${PROVIDER_DEFINITIONS[llmRes.providerId].name} + Live Knowledge`,
@@ -3480,6 +3873,8 @@ export async function routeAndExecuteChat(
           budgetBlocked: false,
           routingMode: apiMode,
           intent: analysis.intent,
+          intelligenceMode: orchestration.intelligenceMode,
+          specialistAgent: orchestration.agentId,
           answerDepth: analysis.answerDepth,
           fallbackUsed: llmRes.fallbackUsed || Boolean(searchToolFallbackNote),
           fallbackReason: mergedFallbackReason,
@@ -3562,6 +3957,9 @@ export async function routeAndExecuteChat(
       : analysis.resolvedSubjectQuestion || req.userText);
 
   // Check bounded static response cache ONLY for timeless, non-volatile deterministic informational queries
+  const hasRequestImages = Boolean(
+    req.imageAttachment?.data || (Array.isArray(req.images) && req.images.some((im) => im?.data))
+  );
   const hasVolatileKeyword = /\b(today|latest|current|price|cost|gold|silver|weather|news|score|rank|2026|2027|deadline|compare)\b/i.test(
     req.userText
   );
@@ -3569,7 +3967,7 @@ export async function routeAndExecuteChat(
     !analysis.shouldIncludePriorContext &&
     !analysis.needsLiveWeb &&
     !hasVolatileKeyword &&
-    !req.imageAttachment?.data &&
+    !hasRequestImages &&
     !overrides &&
     apiMode === 'auto' &&
     req.userText.trim().length >= 8;
@@ -3643,7 +4041,13 @@ export async function routeAndExecuteChat(
   const systemInstruction = buildMasterSystemPrompt({
     effectiveLang: req.effectiveLang,
     educationalMode: req.educationalMode,
+    educationBoard: req.educationBoard,
     voiceMode: req.voiceMode || 'jee',
+    intelligenceMode: orchestration.intelligenceMode,
+    personalityStyle: req.personalityStyle,
+    jaceContextSummary: req.jaceContextSummary,
+    specialistAgent: orchestration.agentId,
+    specialistAgentHint: orchestration.reasoningHint,
     questionDomain: analysis.domain,
     detailedIntent: analysis.detailedIntent,
     difficultyLevel: analysis.difficultyLevel,
@@ -3662,10 +4066,14 @@ export async function routeAndExecuteChat(
     groundingContext,
   });
 
+  const visionDirective = hasRequestImages
+    ? '\n\n[MULTIMODAL VISION MODE]: One or more user-attached images are directly included with this turn. Inspect the actual image pixels carefully, answer accurately from what is visible, never claim that you cannot see images, and do not invent illegible text.\n'
+    : '';
+
   const preferredOrder = buildOrderedLlmFailoverChain({
     apiMode,
     selectedApiProvider: req.selectedApiProvider,
-    hasImage: Boolean(req.imageAttachment?.data),
+    hasImage: hasRequestImages,
     overrides,
   });
 
@@ -3676,10 +4084,15 @@ export async function routeAndExecuteChat(
       ? `Follow-up on "${analysis.resolvedEntity || req.activeTopic}": ${req.userText}`
       : req.userText;
 
+  const baseMaxTokens =
+    req.educationalMode === 'fast' || req.voiceMode === 'rapid_fire' || req.responseLength === 'short'
+      ? 240
+      : getMaxTokensForDepth(effectiveDepth) + orchestration.maxTokensBoost;
+
   const executeLlm = async () =>
     runLlmWithFailover({
       preferredOrder,
-      systemInstruction,
+      systemInstruction: `${systemInstruction}${visionDirective}`,
       userText: promptForModel,
       rawUserQuestion: req.userText,
       domain: analysis.domain,
@@ -3688,11 +4101,10 @@ export async function routeAndExecuteChat(
         (analysis.shouldUseCareerKb && careerKb.matched) || modularContextLines.length > 0 || timelessEntries.length > 0
       ),
       conversationHistory: sessionHistoryToPass,
-      maxTokens:
-        req.educationalMode === 'fast' || req.voiceMode === 'rapid_fire' || req.responseLength === 'short'
-          ? 240
-          : getMaxTokensForDepth(effectiveDepth),
+      maxTokens: baseMaxTokens,
+      temperature: orchestration.temperature,
       imageAttachment: req.imageAttachment,
+      images: req.images,
       documentAttachment: req.documentAttachment || null,
       enableGoogleSearch: false,
       overrides,
@@ -3766,11 +4178,14 @@ export async function routeAndExecuteChat(
       })),
     ].slice(0, 4);
 
+    const codeArtifacts = extractCodeArtifactsFromReply(llmResult.reply);
     const successResult: RouterChatResult = {
       reply: llmResult.reply,
       sources,
       needsLocationPermission: false,
       answerCard: analysis.shouldUseCareerKb ? careerKb.answerCard : null,
+      codeArtifacts: codeArtifacts.length > 0 ? codeArtifacts : undefined,
+      suggestedWidgets: orchestration.suggestedWidgets.length > 0 ? orchestration.suggestedWidgets : undefined,
       routing: {
         activeProvider: llmResult.providerId,
         activeProviderName: PROVIDER_DEFINITIONS[llmResult.providerId].name,
@@ -3779,6 +4194,8 @@ export async function routeAndExecuteChat(
         budgetBlocked: false,
         routingMode: apiMode,
         intent: careerKb.matched ? careerKb.intent : analysis.intent,
+        intelligenceMode: orchestration.intelligenceMode,
+        specialistAgent: orchestration.agentId,
         answerDepth: effectiveDepth,
         fallbackUsed: llmResult.fallbackUsed,
         fallbackReason: llmResult.fallbackReason,
@@ -3927,8 +4344,8 @@ export async function routeAndExecuteChat(
   ) {
     const creatorReply =
       req.effectiveLang === 'ta'
-        ? 'நான் SHARAN V (வகுப்பு 11-A1) உருவாக்கி மேம்படுத்திய JEE JARVIS என்ற AI உதவியாளர்.'
-        : 'I was created and developed by SHARAN V (Class 11-A1). SHARAN V is the creator and developer behind JEE JARVIS.';
+        ? 'நான் SHARAN V (வகுப்பு 11-A1) உருவாக்கி மேம்படுத்திய J.A.R.V.I.S. என்ற AI உதவியாளர்.'
+        : 'I was created and developed by SHARAN V (Class 11-A1). SHARAN V is the creator and developer behind J.A.R.V.I.S.';
     recordProviderSuccess('knowledge', Date.now() - start);
     emitSentenceChunks(creatorReply, onChunk);
     return {

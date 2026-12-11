@@ -42,6 +42,7 @@ class FishAudioService {
   private currentObjectUrl: string | null = null;
   private currentAbortController: AbortController | null = null;
   private isPlaying: boolean = false;
+  private isPausedState: boolean = false;
   private volume: number = 1.0;
   private playbackRate: number = 1.0;
   private selectedVoiceId: string = DEFAULT_FISH_VOICE_ID;
@@ -245,6 +246,36 @@ class FishAudioService {
     return this.isPlaying;
   }
 
+  public getIsPaused(): boolean {
+    return this.isPausedState;
+  }
+
+  public pausePlayback(): boolean {
+    if (this.currentAudio && this.isPlaying && !this.currentAudio.paused) {
+      try {
+        this.currentAudio.pause();
+        this.isPausedState = true;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  public resumePlayback(): boolean {
+    if (this.currentAudio && this.isPausedState) {
+      try {
+        this.isPausedState = false;
+        void this.currentAudio.play();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
   /**
    * Generates speech by calling the secure server-side Fish Audio proxy (/api/tts).
    */
@@ -358,6 +389,7 @@ class FishAudioService {
         const onPlaying = () => {
           if (sessionId !== this.activePlaySessionId) return;
           this.isPlaying = true;
+          this.isPausedState = false;
           logDebug('audio started');
           callbacks?.onStart?.();
         };
@@ -366,6 +398,7 @@ class FishAudioService {
           if (hasEnded || sessionId !== this.activePlaySessionId) return;
           hasEnded = true;
           this.isPlaying = false;
+          this.isPausedState = false;
           logDebug('audio ended');
           cleanupListeners();
           this.cleanupAudio();
@@ -377,6 +410,7 @@ class FishAudioService {
           if (hasEnded || sessionId !== this.activePlaySessionId) return;
           hasEnded = true;
           this.isPlaying = false;
+          this.isPausedState = false;
           logDebug('audio playback error', e);
           cleanupListeners();
           this.cleanupAudio();
@@ -421,6 +455,7 @@ class FishAudioService {
       }
     }
     this.isPlaying = false;
+    this.isPausedState = false;
     this.cleanupAudio();
   }
 
@@ -448,8 +483,10 @@ class FishAudioService {
     if (this.isPlaying) {
       logDebug('audio interrupted');
       this.isPlaying = false;
+      this.isPausedState = false;
       this.callbacks?.onInterrupted?.();
     }
+    this.isPausedState = false;
 
     this.cleanupAudio();
   }

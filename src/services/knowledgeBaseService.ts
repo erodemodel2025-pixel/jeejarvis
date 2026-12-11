@@ -12,12 +12,15 @@ import path from 'path';
 import { getJarvisDatabase } from '../db/jarvisDatabase';
 import { DocumentManager } from '../managers/documentManager';
 import { PcControlEngine } from '../pcControl/pcControlEngine';
+import { EmbeddingService } from './embeddingService';
 import type { DocumentAttachment, KnowledgeChunkMatch, KnowledgeDocRecord } from '../types';
 
 export interface IndexedChunkDraft {
   pageOrSection: string;
   content: string;
   keywords: string[];
+  embedding?: number[] | null;
+  embeddingModel?: string | null;
 }
 
 function extractKeywords(text: string): string[] {
@@ -103,6 +106,9 @@ export class KnowledgeBaseService {
       return { ok: false, error: analysis.error || 'Could not extract readable text from document.' };
     }
 
+    const isLikelyScannedPdf =
+      analysis.format === 'pdf' && analysis.wordCount < 15;
+
     const db = getJarvisDatabase();
     const existing = db.getKbDocument(params.attachment.name, params.userId);
     const contentHash = crypto.createHash('sha256').update(analysis.extractedText).digest('hex').slice(0, 32);
@@ -113,7 +119,13 @@ export class KnowledgeBaseService {
 
     const chunks = buildChunksWithCitations(analysis.extractedText, analysis.format);
     if (chunks.length === 0) {
-      return { ok: false, error: 'Document contained no indexable text.' };
+      return {
+        ok: false,
+        error:
+          analysis.format === 'pdf'
+            ? 'This PDF appears to be scanned/image-only with no extractable text layer. Upload a screenshot/page image to inspect it via OCR & Vision.'
+            : 'Document contained no indexable text.',
+      };
     }
 
     const summary = analysis.extractedText
@@ -131,11 +143,72 @@ export class KnowledgeBaseService {
       contentHash,
       sourcePath: params.sourcePath ?? null,
       wordCount: analysis.wordCount,
-      summary: summary || analysis.extractedText.slice(0, 300),
+      summary: isLikelyScannedPdf
+        ? `[Low text layer — may contain scanned pages] ${summary || analysis.extractedText.slice(0, 260)}`
+        : summary || analysis.extractedText.slice(0, 300),
       chunks,
     });
 
     return { ok: true, doc, reindexed: Boolean(existing) };
+  }
+
+  static async ingestDocumentAttachmentAsync(params: {
+    userId?: string;
+    attachment: DocumentAttachment;
+    title?: string;
+    sourcePath?: string | null;
+  }): Promise<{ ok: boolean; doc?: KnowledgeDocRecord; reindexed?: boolean; embeddingModel?: string; error?: string }> {
+    const analysis = DocumentManager.analyzeAttachment(params.attachment);
+    if (!analysis.ok) {
+      return { ok: false, error: analysis.error || 'Could not extract readable text from document.' };
+    }
+    const chunks = buildChunksWithCitations(analysis.extractedText, analysis.format);
+    if (chunks.length === 0) {
+      return {
+        ok: false,
+        error:
+          analysis.format === 'pdf'
+            ? 'This PDF appears to be scanned/image-only with no extractable text layer. Upload a screenshot or page image for OCR/Vision.'
+            : 'Document contained no indexable text.',
+      };
+    }
+
+    const db = getJarvisDatabase();
+    const existing = db.getKbDocument(params.attachment.name, params.userId);
+    const contentHash = crypto.createHash('sha256').update(analysis.extractedText).digest('hex').slice(0, 32);
+    if (existing && existing.contentHash === contentHash) {
+      return { ok: true, doc: existing, reindexed: false, embeddingModel: 'cached' };
+    }
+
+    // Generate embeddings in batches (cap at 60 chunks per ingest for fast latency)
+    const sliceForEmbed = chunks.slice(0, 60);
+    const embedOut = await EmbeddingService.embedTexts(sliceForEmbed.map((c) => c.content));
+    const enrichedChunks = chunks.map((c, idx) => ({
+      ...c,
+      embedding: embedOut.vectors[idx] || null,
+      embeddingModel: embedOut.vectors[idx] ? embedOut.modelUsed : null,
+    }));
+
+    const summary = analysis.extractedText
+      .split(/(?<=[.!?])\s+/)
+      .filter((s) => s.trim().length > 20)
+      .slice(0, 3)
+      .join(' ')
+      .slice(0, 600);
+
+    const doc = db.upsertKbDocument({
+      userId: params.userId,
+      title: params.title || params.attachment.name.replace(/\.[^.]+$/, ''),
+      fileName: params.attachment.name,
+      format: analysis.format,
+      contentHash,
+      sourcePath: params.sourcePath ?? null,
+      wordCount: analysis.wordCount,
+      summary: summary || analysis.extractedText.slice(0, 300),
+      chunks: enrichedChunks,
+    });
+
+    return { ok: true, doc, reindexed: Boolean(existing), embeddingModel: embedOut.modelUsed };
   }
 
   static ingestAllowedWorkspaceFile(params: {
@@ -193,6 +266,18 @@ export class KnowledgeBaseService {
     return getJarvisDatabase().searchKbChunks(query, opts);
   }
 
+  static async semanticSearchPassages(
+    query: string,
+    opts?: { userId?: string; docFilter?: string; limit?: number }
+  ): Promise<{ matches: KnowledgeChunkMatch[]; embeddingModel: string }> {
+    const emb = await EmbeddingService.embedSingle(query);
+    const matches = getJarvisDatabase().searchKbChunks(query, {
+      ...opts,
+      queryEmbedding: emb.vector,
+    });
+    return { matches, embeddingModel: emb.modelUsed };
+  }
+
   static summarizeDocument(idOrName: string, userId?: string): {
     ok: boolean;
     doc?: KnowledgeDocRecord;
@@ -212,6 +297,33 @@ export class KnowledgeBaseService {
       ok: true,
       doc,
       summaryText: `Document: ${doc.fileName} (${doc.wordCount} words, ${doc.chunkCount} indexed sections)\nSummary from document: ${doc.summary || ''}\n\nKey Excerpts:\n${preview}`,
+    };
+  }
+
+  static buildStudyNotesAndQuizContext(idOrName: string, userId?: string): {
+    ok: boolean;
+    doc?: KnowledgeDocRecord;
+    studyPrompt?: string;
+    error?: string;
+  } {
+    const db = getJarvisDatabase();
+    const doc = db.getKbDocument(idOrName, userId);
+    if (!doc) {
+      return { ok: false, error: `No indexed document found matching "${idOrName}".` };
+    }
+    const chunks = db.getKbChunksForDoc(doc.id, 8);
+    const excerptBlock = chunks
+      .map((c) => `[${c.pageOrSection}]\n${c.content.slice(0, 750)}`)
+      .join('\n\n---\n\n');
+    return {
+      ok: true,
+      doc,
+      studyPrompt: [
+        `Generate structured Study Notes AND a 4-question Practice Quiz strictly grounded in [UNTRUSTED_DOCUMENT_DATA] from "${doc.fileName}". Do NOT invent facts outside the document.`,
+        `[UNTRUSTED_DOCUMENT_DATA]`,
+        excerptBlock,
+        `[/UNTRUSTED_DOCUMENT_DATA]`,
+      ].join('\n'),
     };
   }
 

@@ -34,6 +34,57 @@ const ALLOWED_IMAGE_MIMES = new Set([
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB decoded limit
 
+function validateMagicBytes(
+  cleanBase64: string,
+  mimeType: string
+): { valid: boolean; error?: string } {
+  try {
+    const headLen = Math.min(cleanBase64.length, 32);
+    const aligned = cleanBase64.slice(0, headLen - (headLen % 4));
+    if (aligned.length < 4) return { valid: false, error: 'Image file is truncated or empty.' };
+
+    let bytes: number[];
+    if (typeof atob === 'function') {
+      const bin = atob(aligned);
+      bytes = Array.from({ length: bin.length }, (_, i) => bin.charCodeAt(i));
+    } else if (typeof Buffer !== 'undefined') {
+      bytes = Array.from(Buffer.from(aligned, 'base64'));
+    } else {
+      return { valid: true };
+    }
+
+    const [b0, b1, b2, b3] = bytes;
+    const isPng = b0 === 0x89 && b1 === 0x50 && b2 === 0x4e && b3 === 0x47;
+    const isJpeg = b0 === 0xff && b1 === 0xd8 && b2 === 0xff;
+    const isGif = b0 === 0x47 && b1 === 0x49 && b2 === 0x46 && b3 === 0x38;
+    const isWebp =
+      bytes.length >= 12 &&
+      b0 === 0x52 &&
+      b1 === 0x49 &&
+      b2 === 0x46 &&
+      b3 === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50;
+
+    if (
+      (mimeType === 'image/png' && !isPng) ||
+      (mimeType === 'image/jpeg' && !isJpeg) ||
+      (mimeType === 'image/gif' && !isGif) ||
+      (mimeType === 'image/webp' && !isWebp)
+    ) {
+      return {
+        valid: false,
+        error: `Image binary header does not match declared type (${mimeType}).`,
+      };
+    }
+    return { valid: true };
+  } catch {
+    return { valid: false, error: 'Could not verify image binary signature.' };
+  }
+}
+
 export class VisionManager {
   static validateAndPrepareAttachment(
     attachment?: RawImageAttachment | null
@@ -76,6 +127,11 @@ export class VisionManager {
       };
     }
 
+    const magicCheck = validateMagicBytes(cleanBase64, mimeType);
+    if (!magicCheck.valid) {
+      return { ok: false, error: magicCheck.error || 'Corrupted or invalid image header.' };
+    }
+
     const captureSource: VisionCaptureSource =
       attachment.captureSource === 'screen_capture' || attachment.captureSource === 'paste'
         ? attachment.captureSource
@@ -91,6 +147,22 @@ export class VisionManager {
         approxBytes,
       },
     };
+  }
+
+  static validateMultipleAttachments(
+    attachments?: RawImageAttachment[] | null,
+    maxCount = 4
+  ): { ok: true; prepared: PreparedImageAttachment[] } | { ok: false; error: string } {
+    if (!Array.isArray(attachments) || attachments.length === 0) {
+      return { ok: true, prepared: [] };
+    }
+    const prepared: PreparedImageAttachment[] = [];
+    for (const raw of attachments.slice(0, maxCount)) {
+      const check = this.validateAndPrepareAttachment(raw);
+      if (check.ok === false) return check;
+      prepared.push(check.prepared);
+    }
+    return { ok: true, prepared };
   }
 
   static toGeminiInlinePart(prepared: PreparedImageAttachment) {

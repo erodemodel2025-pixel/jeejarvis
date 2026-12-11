@@ -14,9 +14,18 @@ export const GMAIL_READONLY_SCOPES = [
   'email',
   'profile',
   'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/contacts.other.readonly',
 ] as const;
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send' as const;
+export const GMAIL_COMPOSE_SCOPE = 'https://www.googleapis.com/auth/gmail.compose' as const;
+export const GMAIL_MODIFY_SCOPE = 'https://www.googleapis.com/auth/gmail.modify' as const;
+export const GMAIL_WRITE_SCOPES = [GMAIL_MODIFY_SCOPE, GMAIL_COMPOSE_SCOPE, GMAIL_SEND_SCOPE] as const;
+
+export const CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly' as const;
+export const CALENDAR_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events' as const;
+export const CALENDAR_SCOPES = [CALENDAR_READONLY_SCOPE, CALENDAR_EVENTS_SCOPE] as const;
 
 export const OAUTH_STATE_COOKIE = 'jeejarvis_oauth_state';
 export const GMAIL_SESSION_COOKIE_SECURE = '__Host-jeejarvis_gmail';
@@ -48,6 +57,8 @@ interface OAuthStatePayload {
   codeVerifier: string;
   jarvisUserKey: string;
   includeSend: boolean;
+  includeCalendar?: boolean;
+  isPopup?: boolean;
   redirectUri: string;
   createdAt: number;
 }
@@ -167,19 +178,86 @@ export function getGmailSessionCookieName(isHttps: boolean): string {
 export function buildSetCookieHeader(
   name: string,
   value: string,
-  opts: { maxAgeSeconds: number; isHttps: boolean; sameSite?: 'Lax' | 'Strict' }
+  opts: { maxAgeSeconds: number; isHttps: boolean; sameSite?: 'Lax' | 'Strict' | 'None' }
 ): string {
+  const effectiveSameSite = opts.sameSite || (opts.isHttps ? 'None' : 'Lax');
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly',
-    `SameSite=${opts.sameSite || 'Lax'}`,
+    `SameSite=${effectiveSameSite}`,
     `Max-Age=${Math.max(0, Math.floor(opts.maxAgeSeconds))}`,
   ];
-  if (opts.isHttps) {
+  if (opts.isHttps || effectiveSameSite === 'None') {
     parts.push('Secure');
   }
   return parts.join('; ');
+}
+
+export function renderOAuthPopupResultHtml(params: {
+  ok: boolean;
+  email?: string | null;
+  error?: string | null;
+  origin: string;
+}): string {
+  const safePayload = JSON.stringify({
+    type: 'jeejarvis_gmail_oauth',
+    ok: Boolean(params.ok),
+    email: params.email || null,
+    error: params.error || null,
+    ts: Date.now(),
+  }).replace(/</g, '\\u003c');
+  const safeTitle = params.ok ? 'Gmail Connected' : 'Gmail Connection Error';
+  const safeHeading = params.ok ? 'Gmail Connected to JEE JARVIS' : 'Could Not Connect Gmail';
+  const safeBody = params.ok
+    ? params.email
+      ? `Connected as ${params.email.replace(/[<>&"']/g, '')}. You can close this tab and return to JEE JARVIS.`
+      : 'Your Google account is connected. You can close this tab and return to JEE JARVIS.'
+    : String(params.error || 'Google authentication did not complete.').replace(/[<>&"']/g, '');
+  const safeBackHref = `${params.origin.replace(/["'<>]/g, '')}/?gmail_auth=${params.ok ? 'connected' : 'error'}`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${safeTitle} — JEE JARVIS</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #030712; color: #e2e8f0; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; }
+    .card { max-width: 440px; width: 100%; background: #091326; border: 1px solid rgba(56,189,248,0.3); border-radius: 16px; padding: 24px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+    h1 { font-size: 18px; margin: 0 0 10px; color: ${params.ok ? '#67e8f9' : '#fca5a5'}; }
+    p { font-size: 14px; line-height: 1.5; color: #cbd5e1; margin: 0 0 18px; }
+    .btn { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #0891b2; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; border: none; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${safeHeading}</h1>
+    <p>${safeBody}</p>
+    <a class="btn" href="${safeBackHref}" onclick="try{window.close();}catch(e){}">Return to JEE JARVIS</a>
+  </div>
+  <script>
+    (function () {
+      var msg = ${safePayload};
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          var ch = new BroadcastChannel('jeejarvis_gmail_oauth');
+          ch.postMessage(msg);
+          ch.close();
+        }
+      } catch (e) {}
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(msg, window.location.origin);
+        }
+      } catch (e) {}
+      if (msg.ok) {
+        setTimeout(function () { try { window.close(); } catch (e) {} }, 900);
+      }
+    })();
+  </script>
+</body>
+</html>`;
 }
 
 function cleanSecret(raw?: string | null): string {
@@ -279,6 +357,8 @@ export async function createOAuthAuthorizationRequest(params: {
   config: GoogleOAuthConfigResult;
   jarvisUserKey: string;
   includeSend?: boolean;
+  includeCalendar?: boolean;
+  isPopup?: boolean;
 }): Promise<{ authUrl: string; stateCookieValue: string }> {
   const state = randomUrlSafeString(32);
   const codeVerifier = randomUrlSafeString(48);
@@ -286,7 +366,14 @@ export async function createOAuthAuthorizationRequest(params: {
 
   const scopes: string[] = [...GMAIL_READONLY_SCOPES];
   if (params.includeSend) {
-    scopes.push(GMAIL_SEND_SCOPE);
+    for (const s of GMAIL_WRITE_SCOPES) {
+      if (!scopes.includes(s)) scopes.push(s);
+    }
+  }
+  if (params.includeCalendar) {
+    for (const s of CALENDAR_SCOPES) {
+      if (!scopes.includes(s)) scopes.push(s);
+    }
   }
 
   const statePayload: OAuthStatePayload = {
@@ -294,6 +381,8 @@ export async function createOAuthAuthorizationRequest(params: {
     codeVerifier,
     jarvisUserKey: (params.jarvisUserKey || 'default').slice(0, 120),
     includeSend: Boolean(params.includeSend),
+    includeCalendar: Boolean(params.includeCalendar),
+    isPopup: Boolean(params.isPopup),
     redirectUri: params.config.redirectUri,
     createdAt: Date.now(),
   };

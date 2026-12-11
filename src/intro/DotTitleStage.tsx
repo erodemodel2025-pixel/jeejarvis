@@ -17,8 +17,8 @@ function mixChannel(a: number, b: number, t: number): number {
 
 /**
  * Pure reference-matched dot title stage:
- * Renders ONLY a #000000 background, the glowing blue dot matrix for "JEE JARVIS",
- * and the synchronized "An JEE Assistant" subtitle once the first glow shine finishes.
+ * Renders ONLY a #000000 background, the glowing blue dot matrix for "J.A.R.V.I.S.",
+ * and the synchronized "Just A Rather Very Intelligent System" subtitle once the first glow shine finishes.
  * No HUD, rings, grids, particles, spheres, or decorative overlays.
  */
 export const DotTitleStage: React.FC<DotTitleStageProps> = ({
@@ -186,7 +186,7 @@ export const DotTitleStage: React.FC<DotTitleStageProps> = ({
     <div
       ref={containerRef}
       role="img"
-      aria-label="JEE JARVIS — A JEE Assistant"
+      aria-label="J.A.R.V.I.S. — Just A Rather Very Intelligent System"
       className={`relative w-full h-full bg-black overflow-hidden select-none ${className}`}
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
@@ -205,9 +205,9 @@ export const DotTitleStage: React.FC<DotTitleStageProps> = ({
             fontSize: `${subtitleFontSizePx}px`,
             textShadow: `0 0 ${Math.round(10 + shimmerBoost * 10)}px rgba(14, 214, 249, ${glowPrimaryAlpha}), 0 0 ${Math.round(22 + shimmerBoost * 14)}px rgba(22, 118, 251, ${glowOuterAlpha})`,
           }}
-          className="font-display font-medium tracking-[0.22em] text-[#C6FEFF]/95 text-center leading-tight whitespace-nowrap"
+          className="font-display font-medium tracking-[0.18em] text-[#C6FEFF]/95 text-center leading-tight whitespace-nowrap"
         >
-          A JEE Assistant
+          Just A Rather Very Intelligent System
         </span>
       </div>
     </div>

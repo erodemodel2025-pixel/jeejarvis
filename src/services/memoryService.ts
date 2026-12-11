@@ -6,6 +6,7 @@ import {
 } from '../types';
 import { DEFAULT_USER_PREFERENCES } from '../config/modelConfig';
 import { indexedDbStore, type IndexedMemoryItem } from './indexedDbStore';
+import { hybridSyncClient } from './hybridSyncClient';
 
 export interface ServerMemoryRecord {
   id: number;
@@ -53,10 +54,10 @@ class MemoryService {
   }
 
   private getScopedHeaders(extra?: Record<string, string>): Record<string, string> {
-    return {
+    return hybridSyncClient.getAuthHeaders({
       'X-Jarvis-User-Id': this.activeUserId,
       ...(extra || {}),
-    };
+    });
   }
 
   private loadFromStorage(): UserMemory {
@@ -130,7 +131,10 @@ class MemoryService {
   public async syncFromServer(): Promise<ServerMemoryRecord[]> {
     if (typeof window === 'undefined') return [];
     try {
-      const res = await fetch('/api/memory', { headers: this.getScopedHeaders() });
+      const res = await fetch('/api/memory', {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
       if (!res.ok) return this.cachedRecords;
       const data = await res.json();
       const items: ServerMemoryRecord[] = Array.isArray(data?.memories) ? data.memories : [];
@@ -170,7 +174,10 @@ class MemoryService {
       const params = new URLSearchParams();
       if (clean) params.set('q', clean);
       if (category) params.set('category', category);
-      const res = await fetch(`/api/memory/search?${params.toString()}`, { headers: this.getScopedHeaders() });
+      const res = await fetch(`/api/memory/search?${params.toString()}`, {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data?.memories)) return data.memories;
@@ -214,6 +221,7 @@ class MemoryService {
     try {
       const res = await fetch('/api/memory', {
         method: 'POST',
+        credentials: 'include',
         headers: this.getScopedHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ factKey, factValue, category, tags }),
       });
@@ -223,7 +231,7 @@ class MemoryService {
         return data.memory || null;
       }
     } catch {
-      // fallback to local + IndexedDB if offline
+      // fallback to local + IndexedDB + sync queue if offline
     }
 
     this.addNote(trimmed);
@@ -237,6 +245,12 @@ class MemoryService {
         updatedAt: Date.now(),
       },
     ]);
+    void hybridSyncClient.enqueueOrPushMutation('memory', factKey, 'upsert', {
+      factKey,
+      factValue,
+      category,
+      tags,
+    });
     return null;
   }
 
@@ -247,6 +261,7 @@ class MemoryService {
     try {
       const res = await fetch(`/api/memory/${encodeURIComponent(String(id))}`, {
         method: 'PATCH',
+        credentials: 'include',
         headers: this.getScopedHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(patch),
       });
@@ -256,7 +271,9 @@ class MemoryService {
         return data.memory || null;
       }
     } catch {
-      // ignore offline edit failure
+      if (patch.factKey) {
+        void hybridSyncClient.enqueueOrPushMutation('memory', patch.factKey, 'upsert', patch);
+      }
     }
     return null;
   }
@@ -265,6 +282,7 @@ class MemoryService {
     try {
       const res = await fetch(`/api/memory?target=${encodeURIComponent(idOrText)}`, {
         method: 'DELETE',
+        credentials: 'include',
         headers: this.getScopedHeaders(),
       });
       if (res.ok) {
@@ -273,7 +291,7 @@ class MemoryService {
         return true;
       }
     } catch {
-      // ignore
+      void hybridSyncClient.enqueueOrPushMutation('memory', idOrText, 'delete', { target: idOrText });
     }
     return false;
   }
@@ -282,6 +300,7 @@ class MemoryService {
     try {
       const res = await fetch('/api/memory/clear', {
         method: 'POST',
+        credentials: 'include',
         headers: this.getScopedHeaders(),
       });
       if (res.ok) {
@@ -297,7 +316,10 @@ class MemoryService {
 
   public async loadPreferences(): Promise<UserPreferences> {
     try {
-      const res = await fetch('/api/preferences');
+      const res = await fetch('/api/preferences', {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data?.preferences) {
@@ -316,7 +338,8 @@ class MemoryService {
     try {
       const res = await fetch('/api/preferences', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: this.getScopedHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(patch),
       });
       if (res.ok) {
@@ -327,7 +350,7 @@ class MemoryService {
         }
       }
     } catch {
-      // ignore
+      void hybridSyncClient.enqueueOrPushMutation('preferences', 'preferences', 'upsert', patch as Record<string, any>);
     }
     const existing = await this.loadPreferences();
     const merged = { ...existing, ...patch };
@@ -337,7 +360,10 @@ class MemoryService {
 
   public async listConversations(): Promise<ConversationThreadMeta[]> {
     try {
-      const res = await fetch('/api/conversations');
+      const res = await fetch('/api/conversations', {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data?.conversations)) return data.conversations;
@@ -350,7 +376,10 @@ class MemoryService {
 
   public async getConversationSummary(sessionId: string): Promise<ConversationSummaryRecord | null> {
     try {
-      const res = await fetch(`/api/conversations/${encodeURIComponent(sessionId)}/summary`);
+      const res = await fetch(`/api/conversations/${encodeURIComponent(sessionId)}/summary`, {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         return data?.summary || null;
@@ -365,7 +394,8 @@ class MemoryService {
     try {
       const res = await fetch(`/api/conversations/${encodeURIComponent(sessionId)}/summarize`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: this.getScopedHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ useAi }),
       });
       if (res.ok) {

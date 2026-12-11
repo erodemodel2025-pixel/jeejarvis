@@ -11,6 +11,11 @@ import crypto from 'crypto';
 import { getJarvisDatabase } from '../db/jarvisDatabase';
 import { callGeminiLlm } from '../router/apiRouter';
 import type { EmailComposePreview, GmailMessageDetail, GmailMessageSummary } from '../types';
+import {
+  buildRfc2822RawEmail,
+  computeIsolatedDraftHash,
+  isValidEmailAddressListStrict,
+} from './emailDraftEngine';
 
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const EMAIL_ADDRESS_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -153,18 +158,10 @@ export function extractParticipantsFromHeader(rawHeader?: string): Array<{ displ
   return results;
 }
 
-export function computeDraftHash(draft: Pick<EmailComposePreview, 'mode' | 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'threadId' | 'inReplyTo'>): string {
-  const payload = JSON.stringify({
-    mode: draft.mode || 'compose',
-    to: (draft.to || '').trim().toLowerCase(),
-    cc: (draft.cc || '').trim().toLowerCase(),
-    bcc: (draft.bcc || '').trim().toLowerCase(),
-    subject: (draft.subject || '').trim(),
-    body: (draft.body || '').trim(),
-    threadId: draft.threadId || null,
-    inReplyTo: draft.inReplyTo || null,
-  });
-  return crypto.createHash('sha256').update(payload).digest('hex');
+export function computeDraftHash(
+  draft: Pick<EmailComposePreview, 'mode' | 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'threadId' | 'inReplyTo' | 'attachments'>
+): string {
+  return computeIsolatedDraftHash(draft);
 }
 
 async function gmailFetchJson(
@@ -497,36 +494,32 @@ export class GmailService {
   }
 
   static buildRfc2822RawMessage(draft: EmailComposePreview): string {
-    const cleanHeader = (val: string) => val.replace(/[\r\n]+/g, ' ').trim();
-    const lines: string[] = [
-      `To: ${cleanHeader(draft.to)}`,
-      ...(draft.cc?.trim() ? [`Cc: ${cleanHeader(draft.cc)}`] : []),
-      ...(draft.bcc?.trim() ? [`Bcc: ${cleanHeader(draft.bcc)}`] : []),
-      `Subject: =?UTF-8?B?${Buffer.from(cleanHeader(draft.subject), 'utf8').toString('base64')}?=`,
-      'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset="UTF-8"',
-      'Content-Transfer-Encoding: 8bit',
-    ];
-    if (draft.inReplyTo?.trim()) {
-      const ref = cleanHeader(draft.inReplyTo);
-      const refsChain = draft.references?.trim() ? `${cleanHeader(draft.references)} ${ref}` : ref;
-      lines.push(`In-Reply-To: ${ref}`);
-      lines.push(`References: ${refsChain}`);
+    const res = buildRfc2822RawEmail({
+      ...draft,
+      to: draft.to || 'undisclosed-recipients@localhost.localdomain',
+    });
+    if (!res.ok || !res.rawBase64Url) {
+      throw new Error(res.error || 'Invalid RFC-2822 email headers');
     }
-    lines.push('', draft.body);
-    return encodeBase64Url(lines.join('\r\n'));
+    return res.rawBase64Url;
   }
 
   static async saveDraft(
     token: string,
     draft: EmailComposePreview
   ): Promise<{ ok: boolean; status: number; draftId?: string; error?: string }> {
-    const raw = this.buildRfc2822RawMessage({ ...draft, to: draft.to || 'undisclosed-recipients:;' });
+    const mime = buildRfc2822RawEmail({
+      ...draft,
+      to: draft.to?.trim() || 'undisclosed-recipients@localhost.localdomain',
+    });
+    if (!mime.ok || !mime.rawBase64Url) {
+      return { ok: false, status: 400, error: mime.error || 'Invalid email draft.' };
+    }
     const res = await gmailFetchJson(token, '/drafts', {
       method: 'POST',
       body: JSON.stringify({
         message: {
-          raw,
+          raw: mime.rawBase64Url,
           ...(draft.threadId ? { threadId: draft.threadId } : {}),
         },
       }),
@@ -539,19 +532,19 @@ export class GmailService {
     token: string,
     draft: EmailComposePreview
   ): Promise<{ ok: boolean; status: number; messageId?: string; threadId?: string; error?: string }> {
-    const toCheck = isValidEmailRecipientList(draft.to);
+    const toCheck = isValidEmailAddressListStrict(draft.to);
     if (!draft.to.trim() || !toCheck.valid || toCheck.list.length === 0) {
-      return { ok: false, status: 400, error: 'A valid recipient email address (To) is required.' };
+      return { ok: false, status: 400, error: toCheck.error || 'A valid recipient email address (To) is required.' };
     }
-    if (!draft.subject.trim() && !draft.body.trim()) {
-      return { ok: false, status: 400, error: 'Email subject or body cannot be completely empty.' };
+    const mime = buildRfc2822RawEmail(draft);
+    if (!mime.ok || !mime.rawBase64Url) {
+      return { ok: false, status: 400, error: mime.error || 'Invalid email content or headers.' };
     }
 
-    const raw = this.buildRfc2822RawMessage(draft);
     const res = await gmailFetchJson(token, '/messages/send', {
       method: 'POST',
       body: JSON.stringify({
-        raw,
+        raw: mime.rawBase64Url,
         ...(draft.threadId ? { threadId: draft.threadId } : {}),
       }),
     });

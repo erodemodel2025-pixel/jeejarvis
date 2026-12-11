@@ -25,6 +25,7 @@ import type {
 } from '../types';
 import { EmailCompositionEngine } from './emailCompositionEngine';
 import { EmailConfirmationManager } from './emailConfirmationManager';
+import { createIsolatedDraftId, extractInlineComposeFields } from './emailDraftEngine';
 import { computeDraftHash, extractParticipantsFromHeader, GmailService, isValidEmailRecipientList } from './gmailService';
 import { RecipientResolutionEngine } from './recipientResolutionEngine';
 
@@ -338,30 +339,145 @@ export class ConversationContextEngine {
       }
     }
 
-    // STAGE 4: Recipient known, waiting for what to write ("Tell him I will submit the project tomorrow")
-    if (state.stage === 'awaiting_body_instruction' && state.selectedRecipient) {
+    // STAGE 4a: Recipient known, waiting for Subject first!
+    if (state.stage === 'awaiting_subject' && state.selectedRecipient) {
       if (/\b(read|inbox|unread|summarize|star|archive|sent\s+status)\b/i.test(lower)) {
         return { handled: false };
       }
-      const draft = await EmailCompositionEngine.composeDraft({
-        instruction: clean,
-        to: state.selectedRecipient.email,
-        recipientName: state.selectedRecipient.displayName,
-        cc: state.cc || undefined,
-        bcc: state.bcc || undefined,
-        style: state.style,
-        mode: state.mode,
-        sourceEmail: state.sourceEmail,
-        senderName: params.senderName,
-      });
+      const inline = extractInlineComposeFields(clean);
+      const parsedSubject =
+        inline.subject ||
+        clean.replace(/^(?:the\s+)?subject(?:\s+(?:should\s+be|is))?\s*:?\s*/i, '').trim();
+
+      const bodyFromSameTurn = inline.bodyOrInstruction;
+      if (bodyFromSameTurn) {
+        const draft = await EmailCompositionEngine.composeDraft({
+          instruction: bodyFromSameTurn,
+          to: state.selectedRecipient.email,
+          recipientName: state.selectedRecipient.displayName,
+          cc: inline.cc || state.cc || undefined,
+          bcc: inline.bcc || state.bcc || undefined,
+          subjectHint: parsedSubject,
+          style: state.style,
+          mode: state.mode,
+          sourceEmail: state.mode === 'compose' ? null : state.sourceEmail,
+          senderName: params.senderName,
+        });
+        draft.draftId = state.draftId || draft.draftId || createIsolatedDraftId();
+
+        db.upsertEmailWorkflowSession({
+          ...state,
+          draftId: draft.draftId,
+          stage: 'draft_ready',
+          subject: draft.subject,
+          subjectHint: parsedSubject,
+          instruction: bodyFromSameTurn,
+          style: draft.style || 'professional',
+          draft,
+          draftHash: draft.draftHash || computeDraftHash(draft),
+          approvedDraftHash: null,
+          confirmationToken: null,
+        });
+
+        return {
+          handled: true,
+          emailPreview: draft,
+          reply: `Got it. Here is your email preview to **${draft.to}** with subject **"${draft.subject}"**. Review the preview below — you can edit anything, save it as a draft, or say "Send it" when ready.`,
+          suggestedFollowUps: ['Send it', 'Save as draft', 'Make it shorter'],
+          intent: 'email_draft_ready',
+          traces: [{ step, module: 'email', action: 'compose_draft', status: 'executed', summary: `Drafted email to ${draft.to}`, data: draft }],
+        };
+      }
+
+      if (state.instruction && state.instruction.trim()) {
+        const draft = await EmailCompositionEngine.composeDraft({
+          instruction: state.instruction,
+          to: state.selectedRecipient.email,
+          recipientName: state.selectedRecipient.displayName,
+          cc: state.cc || undefined,
+          bcc: state.bcc || undefined,
+          subjectHint: parsedSubject,
+          style: state.style,
+          mode: state.mode,
+          sourceEmail: state.mode === 'compose' ? null : state.sourceEmail,
+          senderName: params.senderName,
+        });
+        draft.draftId = state.draftId || draft.draftId || createIsolatedDraftId();
+
+        db.upsertEmailWorkflowSession({
+          ...state,
+          draftId: draft.draftId,
+          stage: 'draft_ready',
+          subject: draft.subject,
+          subjectHint: parsedSubject,
+          style: draft.style || 'professional',
+          draft,
+          draftHash: draft.draftHash || computeDraftHash(draft),
+          approvedDraftHash: null,
+          confirmationToken: null,
+        });
+
+        return {
+          handled: true,
+          emailPreview: draft,
+          reply: `Got it. Here is your email preview to **${draft.to}** with subject **"${draft.subject}"**. Review below or say "Send it" when ready.`,
+          suggestedFollowUps: ['Send it', 'Save as draft', 'Make it shorter'],
+          intent: 'email_draft_ready',
+          traces: [{ step, module: 'email', action: 'compose_draft', status: 'executed', summary: `Drafted email to ${draft.to}`, data: draft }],
+        };
+      }
 
       db.upsertEmailWorkflowSession({
         ...state,
+        draftId: state.draftId || createIsolatedDraftId(),
+        stage: 'awaiting_body',
+        subject: parsedSubject,
+        subjectHint: parsedSubject,
+        confirmationToken: null,
+      });
+
+      return {
+        handled: true,
+        reply: `Subject set to **"${parsedSubject}"**. What message would you like me to write?`,
+        intent: 'email_awaiting_body',
+        traces: [{ step, module: 'email', action: 'set_subject', status: 'executed', summary: `Subject: ${parsedSubject}` }],
+      };
+    }
+
+    // STAGE 4b: Recipient + Subject (optional) known, waiting for Body/Message
+    if ((state.stage === 'awaiting_body' || state.stage === 'awaiting_body_instruction') && state.selectedRecipient) {
+      if (/\b(read|inbox|unread|summarize|star|archive|sent\s+status)\b/i.test(lower)) {
+        return { handled: false };
+      }
+      const inline = extractInlineComposeFields(clean);
+      const effectiveSubject = inline.subject || state.subject || state.subjectHint || undefined;
+      const effectiveBodyInstruction = inline.bodyOrInstruction || clean;
+
+      const draft = await EmailCompositionEngine.composeDraft({
+        instruction: effectiveBodyInstruction,
+        to: state.selectedRecipient.email,
+        recipientName: state.selectedRecipient.displayName,
+        cc: inline.cc || state.cc || undefined,
+        bcc: inline.bcc || state.bcc || undefined,
+        subjectHint: effectiveSubject,
+        style: state.style,
+        mode: state.mode,
+        sourceEmail: state.mode === 'compose' ? null : state.sourceEmail,
+        senderName: params.senderName,
+      });
+      draft.draftId = state.draftId || draft.draftId || createIsolatedDraftId();
+
+      db.upsertEmailWorkflowSession({
+        ...state,
+        draftId: draft.draftId,
         stage: 'draft_ready',
-        instruction: clean,
+        subject: draft.subject,
+        subjectHint: effectiveSubject || draft.subject,
+        instruction: effectiveBodyInstruction,
         style: draft.style || 'professional',
         draft,
         draftHash: draft.draftHash || computeDraftHash(draft),
+        approvedDraftHash: null,
         confirmationToken: null,
       });
 
@@ -379,8 +495,8 @@ export class ConversationContextEngine {
       return {
         handled: true,
         emailPreview: draft,
-        reply: `Understood. I prepared a ${draft.style || 'professional'} email to ${state.selectedRecipient.displayName} (${draft.to}). You can ask me to revise the tone or wording, save it as a draft, or say "Send it" when you're ready.`,
-        suggestedFollowUps: ['Send it', 'Make it a little more casual', 'Save as draft'],
+        reply: `Here is your email preview to **${draft.to}** ("${draft.subject}"). You can edit the subject or body, save it as a draft, or say "Send it" when you're ready.`,
+        suggestedFollowUps: ['Send it', 'Make it shorter', 'Save as draft'],
         intent: 'email_draft_ready',
         traces: [{ step, module: 'email', action: 'compose_draft', status: 'executed', summary: `Drafted email to ${draft.to}`, data: draft }],
       };
@@ -561,16 +677,18 @@ export class ConversationContextEngine {
       }
 
       // 5e. Edit To / CC / BCC / Subject / Tone / Content cleanly without restarting!
+      const toEditMatch = clean.match(/^(?:change|set|update)\s+(?:the\s+)?(?:recipient|to)\s+(?:to\s+)?([^\s,;<>]+@[^\s,;<>]+)$/i);
       const ccMatch = clean.match(/^(?:add\s+)?cc\s+(?:to\s+)?([^\s,;<>]+@[^\s,;<>]+(?:\s*,\s*[^\s,;<>]+@[^\s,;<>]+)*)$/i);
       const bccMatch = clean.match(/^(?:add\s+)?bcc\s+(?:to\s+)?([^\s,;<>]+@[^\s,;<>]+(?:\s*,\s*[^\s,;<>]+@[^\s,;<>]+)*)$/i);
       const subjMatch = clean.match(/^(?:change|set|update)\s+(?:the\s+)?subject\s+(?:to\s+)?["']?(.+?)["']?$/i);
-      const isRevision =
-        Boolean(ccMatch || bccMatch || subjMatch) ||
-        /\b(make\s+it|more\s+(?:casual|formal|friendly|concise|short|detailed|polite|professional|persuasive|apologetic)|shorter|longer|rewrite|revise|tone|add\s+(?:that|a\s+line)|change\s+(?:the\s+)?(?:tone|body|opening|closing)|sound\s+more)\b/i.test(
+      const isNewEmailCommand = /\b(read|inbox|unread|summarize|search\s+my|list\s+(?:my\s+)?e-?mails?|sent\s+status)\b/i.test(lower);
+      const isExplicitRevisionVerb =
+        Boolean(toEditMatch || ccMatch || bccMatch || subjMatch) ||
+        /\b(make\s+it|more\s+(?:casual|formal|friendly|concise|short|detailed|polite|professional|persuasive|apologetic)|shorter|longer|rewrite|revise|tone|add\s+(?:that|a\s+line)|change\s+(?:the\s+)?(?:tone|body|opening|closing|subject)|sound\s+more|introduce\s+(?:me|myself)|sign\s+(?:it|as)|instead\s+say|update\s+(?:the\s+)?(?:body|message|draft)|replace\s+with)\b/i.test(
           lower
         );
 
-      if (isRevision) {
+      if (!isNewEmailCommand && isExplicitRevisionVerb) {
         if (state.confirmationToken) {
           EmailConfirmationManager.invalidateStaleConfirmationForEdit({
             token: state.confirmationToken,
@@ -581,7 +699,9 @@ export class ConversationContextEngine {
         }
 
         let updatedDraft: EmailComposePreview = { ...state.draft };
-        if (ccMatch?.[1]) {
+        if (toEditMatch?.[1]) {
+          updatedDraft.to = toEditMatch[1].trim();
+        } else if (ccMatch?.[1]) {
           updatedDraft.cc = [updatedDraft.cc, ccMatch[1].trim()].filter(Boolean).join(', ');
         } else if (bccMatch?.[1]) {
           updatedDraft.bcc = [updatedDraft.bcc, bccMatch[1].trim()].filter(Boolean).join(', ');
@@ -594,16 +714,22 @@ export class ConversationContextEngine {
             senderName: params.senderName,
           });
         }
+        updatedDraft.draftId = state.draftId || updatedDraft.draftId || createIsolatedDraftId();
         updatedDraft.draftHash = computeDraftHash(updatedDraft);
         updatedDraft.confirmationToken = null;
+        updatedDraft.confirmationState = 'draft';
+        updatedDraft.approvedDraftHash = null;
         updatedDraft.status = 'draft_preview';
 
         db.upsertEmailWorkflowSession({
           ...state,
+          draftId: updatedDraft.draftId,
           stage: 'draft_ready',
+          subject: updatedDraft.subject,
           style: updatedDraft.style || state.style,
           draft: updatedDraft,
           draftHash: updatedDraft.draftHash,
+          approvedDraftHash: null,
           confirmationToken: null,
         });
 
@@ -621,7 +747,7 @@ export class ConversationContextEngine {
         return {
           handled: true,
           emailPreview: updatedDraft,
-          reply: `Updated the draft${updatedDraft.style ? ` (${updatedDraft.style} tone)` : ''}. Review the revised preview below — you can tweak it further or say "Send it" when ready.`,
+          reply: `Updated the draft${updatedDraft.style ? ` (${updatedDraft.style} tone)` : ''}. Review the revised preview below — confirmation was reset after editing; say "Send it" when ready.`,
           suggestedFollowUps: ['Send it', 'Save as draft', 'Make it shorter'],
           intent: 'email_draft_revised',
           traces: [{ step, module: 'email', action: 'revise_draft', status: 'executed', summary: 'Revised draft without restarting', data: updatedDraft }],
@@ -641,6 +767,7 @@ export class ConversationContextEngine {
   }): Promise<EmailTurnOutcome> {
     const db = getJarvisDatabase();
     const { state, recipient, step } = params;
+    const draftId = state.draftId || createIsolatedDraftId();
 
     if (state.instruction && state.instruction.trim()) {
       const draft = await EmailCompositionEngine.composeDraft({
@@ -649,18 +776,23 @@ export class ConversationContextEngine {
         recipientName: recipient.displayName,
         cc: state.cc || undefined,
         bcc: state.bcc || undefined,
+        subjectHint: state.subject || state.subjectHint || undefined,
         style: state.style,
         mode: state.mode,
-        sourceEmail: state.sourceEmail,
+        sourceEmail: state.mode === 'compose' ? null : state.sourceEmail,
         senderName: params.senderName,
       });
+      draft.draftId = draftId;
 
       db.upsertEmailWorkflowSession({
         ...state,
+        draftId,
         stage: 'draft_ready',
         selectedRecipient: recipient,
+        subject: draft.subject,
         draft,
         draftHash: draft.draftHash || computeDraftHash(draft),
+        approvedDraftHash: null,
         confirmationToken: null,
       });
 
@@ -674,20 +806,25 @@ export class ConversationContextEngine {
       };
     }
 
+    const hasSubject = Boolean((state.subject || state.subjectHint || '').trim());
     db.upsertEmailWorkflowSession({
       ...state,
-      stage: 'awaiting_body_instruction',
+      draftId,
+      stage: hasSubject ? 'awaiting_body' : 'awaiting_subject',
       selectedRecipient: recipient,
       candidates: [],
       draft: null,
+      approvedDraftHash: null,
       confirmationToken: null,
     });
 
     const firstName = recipient.displayName && !recipient.displayName.includes('@') ? recipient.displayName : recipient.email;
     return {
       handled: true,
-      reply: `Using **${firstName}** (${recipient.email}). What would you like to tell them?`,
-      intent: 'email_awaiting_instruction',
+      reply: hasSubject
+        ? `Using **${firstName}** (${recipient.email}) with subject **"${state.subject || state.subjectHint}"**. What message would you like me to write?`
+        : `Ready to email **${firstName}** (${recipient.email}). What should the subject of the email be?`,
+      intent: hasSubject ? 'email_awaiting_body' : 'email_awaiting_subject',
       traces: [{ step, module: 'email', action: 'recipient_selected', status: 'executed', summary: `Selected ${recipient.email}` }],
     };
   }

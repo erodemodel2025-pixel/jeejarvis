@@ -42,15 +42,15 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
     <div
       onClick={onComplete}
       role="status"
-      aria-label="JEEJARVIS initialization sequence. Click or press Escape to skip."
+      aria-label="J.A.R.V.I.S. initialization sequence. Click or press Escape to skip."
       className="fixed inset-0 z-50 bg-[#03060d]/95 backdrop-blur-md flex flex-col items-center justify-center p-6 cursor-pointer select-none animate-fade-in"
     >
       <div className="w-full max-w-sm border border-cyan-500/25 bg-[#070d19]/90 rounded-2xl p-6 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <span className="font-['Chakra_Petch'] text-sm font-semibold tracking-[0.24em] text-white">
-            JEEJARVIS OS
+            J.A.R.V.I.S. OS
           </span>
-          <span className="font-mono text-[10px] tracking-[0.18em] text-cyan-400 animate-boot-pulse">
+          <span className="font-mono text-[10px] tracking-[0.18em] text-cyan-400">
             BOOT
           </span>
         </div>
@@ -67,7 +67,7 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
             </span>
           </div>
           <div className={`flex items-center justify-between transition-opacity duration-200 ${stage >= 2 ? 'opacity-100 text-slate-300' : 'opacity-30 text-slate-500'}`}>
-            <span>JEE STUDY ENGINE</span>
+            <span>INTELLIGENCE CORE</span>
             <span className={stage >= 2 ? 'text-cyan-300' : 'text-slate-500'}>
               {stage >= 2 ? 'LOADED' : 'STANDBY'}
             </span>
@@ -81,7 +81,7 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
         </div>
 
         <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between text-[10px] font-mono text-slate-500">
-          <span>VOICE · JEE · ENGINEERING</span>
+          <span>VOICE · REASONING · TOOLS</span>
           <span className="text-cyan-400/80">TAP TO SKIP</span>
         </div>
       </div>
@@ -157,7 +157,7 @@ export const LeftHudMonitor: React.FC<LeftHudMonitorProps> = ({
               connectionState === 'online'
                 ? 'bg-emerald-400'
                 : connectionState === 'connecting'
-                ? 'bg-amber-400 animate-pulse'
+                ? 'bg-amber-400'
                 : 'bg-rose-400'
             }`}
           />

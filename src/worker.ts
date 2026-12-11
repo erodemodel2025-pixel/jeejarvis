@@ -1,16 +1,39 @@
 import { classifyQuestionDomain } from './intelligence/questionClassifier';
 import { buildMasterSystemPrompt } from './intelligence/masterSystemPrompt';
+import { extractCodeArtifactsFromReply, orchestrateQuery, SPECIALIST_AGENT_LIST, SPECIALIST_AGENTS } from './intelligence/agentOrchestrator';
+import {
+  DEFAULT_FREE_FALLBACK_MODEL,
+  DEFAULT_FREE_PRIMARY_MODEL,
+  DEFAULT_WORKERS_AI_CHAT_MODEL,
+  INTELLIGENCE_MODES,
+  PERSONALITY_STYLE_CATALOG,
+} from './config/modelConfig';
 import { validateAnswerQuality } from './intelligence/answerQualityControl';
 import { retrieveCareerKnowledge } from './knowledge/careerKnowledgeEngine';
 import { ToolExecutionEngine } from './services/toolExecutionEngine';
+import { DataScienceService } from './services/dataScienceService';
 import { queryJeeQuestions } from './jee/jeeQuestionBank';
 import { parseGmailNluIntent } from './services/gmailNlu';
+import { generateImageEdge } from './services/imageGenerationService';
+import {
+  cancelEdgeCalendarEvent,
+  checkEdgeCalendarAvailability,
+  createEdgeCalendarEvent,
+  getEdgeTodayCalendarSummary,
+  hasCalendarReadScope,
+  hasCalendarWriteScope,
+  listEdgeCalendarEvents,
+  rescheduleEdgeCalendarEvent,
+} from './services/calendarEdgeService';
+import { handleWorkerHybridRoutes } from './services/workerHybridSyncService';
 import {
   buildSetCookieHeader,
   ensureFreshGmailToken,
   exchangeGoogleAuthorizationCode,
   fetchGoogleAccountProfile,
   getGmailSessionCookieName,
+  GMAIL_COMPOSE_SCOPE,
+  GMAIL_MODIFY_SCOPE,
   GMAIL_SEND_SCOPE,
   createOAuthAuthorizationRequest,
   isHttpsRequest,
@@ -18,6 +41,7 @@ import {
   OAUTH_STATE_COOKIE,
   parseCookies,
   randomUrlSafeString,
+  renderOAuthPopupResultHtml,
   resolveGoogleOAuthConfig,
   revokeGoogleOAuthToken,
   sealEncryptedJson,
@@ -30,15 +54,33 @@ import {
   buildMinimalAiEmailContext,
   fetchEdgeGmailAttachment,
   getEdgeGmailMessageDetail,
-  isValidEmailAddressList,
+  listEdgeGmailDrafts,
   listEdgeGmailMessages,
+  modifyEdgeGmailLabels,
+  saveEdgeGmailDraft,
   searchEdgeGmailHistory,
   sendEdgeGmailMessage,
 } from './services/gmailEdgeClient';
+import {
+  buildNaturalEmailFromInstruction,
+  computeIsolatedDraftHash,
+  createIsolatedDraftId,
+  extractInlineComposeFields,
+  inferRecipientDisplayName,
+  isCancelEmailPhrase,
+  isExplicitConfirmationPhrase,
+  isRequestToSendDraft,
+  isValidEmailAddressListStrict,
+  type EdgeEmailWorkflowState,
+} from './services/emailDraftEngine';
 import type {
   ApiProviderId,
+  EducationBoard,
+  EmailAttachmentInput,
   EmailComposePreview,
+  IntelligenceMode,
   PendingConfirmationRecord,
+  ProviderVerificationStatus,
   ResponseLengthPreference,
   VoiceMode,
 } from './types';
@@ -56,16 +98,27 @@ interface KvNamespaceLike {
 export interface WorkerEnv {
   ASSETS?: AssetsFetcher;
   GMAIL_KV?: KvNamespaceLike;
+  AI?: { run: (model: string, input: any) => Promise<any> };
+  DB?: any;
+  DOCS_BUCKET?: any;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;
+  GROQ_VISION_MODEL?: string;
   CEREBRAS_API_KEY?: string;
   CEREBRAS_MODEL?: string;
   OPENAI_API_KEY?: string;
   OPENAI_MODEL?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
+  OPENROUTER_VISION_MODEL?: string;
+  ANTHROPIC_API_KEY?: string;
+  CLAUDE_API_KEY?: string;
+  CLAUDE_MODEL?: string;
+  XAI_API_KEY?: string;
+  GROK_API_KEY?: string;
+  GROK_MODEL?: string;
   FISH_API_KEY?: string;
   FISH_VOICE_ID?: string;
   FISH_MODEL?: string;
@@ -73,12 +126,20 @@ export interface WorkerEnv {
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
   GMAIL_TOKEN_ENCRYPTION_KEY?: string;
+  WORKERS_AI_CHAT_MODEL?: string;
+  WORKERS_AI_IMAGE_MODEL?: string;
   APP_URL?: string;
 }
 
 interface EdgeSealedConfirmationPayload {
-  module: 'email';
-  action: 'send_email' | 'trash_email' | 'modify_email';
+  module: 'email' | 'calendar';
+  action:
+    | 'send_email'
+    | 'trash_email'
+    | 'modify_email'
+    | 'create_calendar_event'
+    | 'reschedule_calendar_event'
+    | 'cancel_calendar_event';
   title: string;
   description: string;
   jarvisUserKey: string;
@@ -89,9 +150,113 @@ interface EdgeSealedConfirmationPayload {
   from?: string;
   addLabelIds?: string[];
   removeLabelIds?: string[];
+  eventInput?: any;
+  eventId?: string;
+  startIso?: string;
+  endIso?: string;
+  timeZone?: string;
+  summary?: string;
 }
 
 const DEFAULT_FISH_VOICE_ID = '58b7fe5bbc584bd29d16f0a909114620';
+const EMAIL_WORKFLOW_COOKIE = 'jeejarvis_email_wf';
+const ALLOWED_EDGE_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+
+function hasGmailSendPermission(scopes?: string[]): boolean {
+  if (!Array.isArray(scopes)) return false;
+  return (
+    scopes.includes(GMAIL_SEND_SCOPE) ||
+    scopes.includes(GMAIL_COMPOSE_SCOPE) ||
+    scopes.includes(GMAIL_MODIFY_SCOPE)
+  );
+}
+
+function validateEdgeImageAttachment(
+  raw: any
+): { ok: true; prepared: { data: string; mimeType: string; name?: string } } | { ok: false; error: string } {
+  if (!raw || typeof raw.data !== 'string' || !raw.data.trim()) {
+    return { ok: false, error: 'Image attachment data is missing.' };
+  }
+  let base64 = raw.data.trim();
+  let mimeType = String(raw.mimeType || '').trim().toLowerCase();
+  const dataUrl = base64.match(/^data:([^;]+);base64,(.+)$/i);
+  if (dataUrl) {
+    mimeType = mimeType || dataUrl[1].trim().toLowerCase();
+    base64 = dataUrl[2].trim();
+  }
+  if (mimeType === 'image/jpg') mimeType = 'image/jpeg';
+  if (!ALLOWED_EDGE_IMAGE_MIMES.has(mimeType)) {
+    return { ok: false, error: `Unsupported image MIME type (${mimeType || 'unknown'}). Allowed: PNG, JPEG, WEBP, GIF.` };
+  }
+  const cleanB64 = base64.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanB64)) {
+    return { ok: false, error: 'Image attachment is not valid base64 data.' };
+  }
+  const padding = cleanB64.endsWith('==') ? 2 : cleanB64.endsWith('=') ? 1 : 0;
+  const approxBytes = Math.floor((cleanB64.length * 3) / 4) - padding;
+  if (approxBytes <= 0 || approxBytes > 8 * 1024 * 1024) {
+    return { ok: false, error: 'Image exceeds the 8 MB safety limit.' };
+  }
+  try {
+    const headLen = Math.min(cleanB64.length, 32);
+    const alignedHead = cleanB64.slice(0, headLen - (headLen % 4));
+    const bin = atob(alignedHead);
+    const b0 = bin.charCodeAt(0);
+    const b1 = bin.charCodeAt(1);
+    const b2 = bin.charCodeAt(2);
+    const b3 = bin.charCodeAt(3);
+    const isPng = b0 === 0x89 && b1 === 0x50 && b2 === 0x4e && b3 === 0x47;
+    const isJpeg = b0 === 0xff && b1 === 0xd8 && b2 === 0xff;
+    const isGif = b0 === 0x47 && b1 === 0x49 && b2 === 0x46 && b3 === 0x38;
+    const isWebp =
+      bin.length >= 12 &&
+      b0 === 0x52 &&
+      b1 === 0x49 &&
+      b2 === 0x46 &&
+      b3 === 0x46 &&
+      bin.charCodeAt(8) === 0x57 &&
+      bin.charCodeAt(9) === 0x45 &&
+      bin.charCodeAt(10) === 0x42 &&
+      bin.charCodeAt(11) === 0x50;
+    if (
+      (mimeType === 'image/png' && !isPng) ||
+      (mimeType === 'image/jpeg' && !isJpeg) ||
+      (mimeType === 'image/gif' && !isGif) ||
+      (mimeType === 'image/webp' && !isWebp)
+    ) {
+      return { ok: false, error: `Uploaded file binary signature does not match ${mimeType}.` };
+    }
+  } catch {
+    return { ok: false, error: 'Unable to decode image header bytes.' };
+  }
+  return {
+    ok: true,
+    prepared: {
+      data: cleanB64,
+      mimeType,
+      name: raw.name ? String(raw.name).slice(0, 120) : undefined,
+    },
+  };
+}
+
+function extractEdgeImagesFromBody(body: any): {
+  ok: true;
+  images: Array<{ data: string; mimeType: string; name?: string }>;
+} | { ok: false; error: string } {
+  const candidates: any[] = [];
+  if (Array.isArray(body?.images) && body.images.length > 0) {
+    for (const item of body.images.slice(0, 4)) candidates.push(item);
+  } else if (body?.imageAttachment?.data) {
+    candidates.push(body.imageAttachment);
+  }
+  const images: Array<{ data: string; mimeType: string; name?: string }> = [];
+  for (const item of candidates) {
+    const check = validateEdgeImageAttachment(item);
+    if (!check.ok) return check;
+    images.push(check.prepared);
+  }
+  return { ok: true, images };
+}
 
 function cleanKey(val?: string): string {
   return (val || '').trim().replace(/^["']|["']$/g, '').trim();
@@ -110,9 +275,17 @@ function jsonResponse(data: unknown, status = 200, extraHeaders?: HeadersInit): 
   return new Response(JSON.stringify(data), { status, headers });
 }
 
-function detectLanguage(text: string): 'en' | 'ta' | 'tanglish' {
+function detectLanguage(text: string): 'en' | 'ta' | 'tanglish' | 'hi' {
   if (!text) return 'en';
   if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
+  if (
+    /\b(namaste|kaise ho|kya hai|samjhao|samjha|batao|bataiye|kyun|kab|kahan|hindi mein|hinglish|chahiye|karna hai|padhai|pariksha)\b/i.test(
+      text
+    )
+  ) {
+    return 'hi';
+  }
   if (
     /\b(vanakkam|sollunga|eppadi|irukenga|nalla|theriyum|puriyala|venum|aama|illa|panna|pannunga|senja|romba|konjam|ippo|enga|epdi|theriyuma|paathukalam)\b/i.test(
       text
@@ -228,20 +401,33 @@ async function callGeminiEdge(
   systemInstruction: string,
   userText: string,
   history: Array<{ role: string; content: string }>,
-  maxTokens: number
-): Promise<{ ok: boolean; reply?: string; error?: string }> {
+  maxTokens: number,
+  images: Array<{ data: string; mimeType: string }> = []
+): Promise<{ ok: boolean; reply?: string; modelUsed?: string; error?: string }> {
   const apiKey = cleanKey(env.GEMINI_API_KEY);
   if (!isKeySet(apiKey, 20)) return { ok: false, error: 'GEMINI_API_KEY not configured' };
 
-  const primaryModel = cleanKey(env.GEMINI_MODEL) || 'gemini-2.5-flash';
-  const models = [primaryModel, 'gemini-2.5-flash-lite'].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+  const primaryModel = cleanKey(env.GEMINI_MODEL) || DEFAULT_FREE_PRIMARY_MODEL;
+  const models = [primaryModel, DEFAULT_FREE_PRIMARY_MODEL, DEFAULT_FREE_FALLBACK_MODEL].filter(
+    (m, idx, arr) => m && arr.indexOf(m) === idx
+  );
+
+  const finalUserParts: any[] = [
+    ...images.map((img) => ({
+      inlineData: {
+        mimeType: img.mimeType,
+        data: img.data,
+      },
+    })),
+    { text: userText || 'Inspect the attached image(s) carefully.' },
+  ];
 
   const contents = [
     ...history.slice(-6).map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: m.content.slice(0, 800) }],
     })),
-    { role: 'user', parts: [{ text: userText }] },
+    { role: 'user', parts: finalUserParts },
   ];
 
   let lastErr = 'Gemini request failed';
@@ -251,12 +437,12 @@ async function callGeminiEdge(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(14000),
+          headers: { 'Content-Type': 'application/json', 'User-Agent': 'aistudio-build' },
+          signal: AbortSignal.timeout(16000),
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemInstruction }] },
             contents,
-            generationConfig: { maxOutputTokens: maxTokens, temperature: 0.35 },
+            generationConfig: { maxOutputTokens: maxTokens },
           }),
         }
       );
@@ -269,7 +455,7 @@ async function callGeminiEdge(
       const text = Array.isArray(parts)
         ? parts.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('').trim()
         : '';
-      if (text) return { ok: true, reply: text };
+      if (text) return { ok: true, reply: text, modelUsed: model };
       lastErr = 'Empty Gemini response';
     } catch (err: any) {
       lastErr = err?.message || 'Gemini fetch error';
@@ -278,18 +464,110 @@ async function callGeminiEdge(
   return { ok: false, error: lastErr };
 }
 
-async function callOpenAiCompatEdge(
-  providerId: 'groq' | 'cerebras' | 'openai' | 'openrouter',
+async function callWorkersAiEdge(
+  env: WorkerEnv,
+  systemInstruction: string,
+  userText: string,
+  history: Array<{ role: string; content: string }>,
+  maxTokens: number
+): Promise<{ ok: boolean; reply?: string; modelUsed?: string; error?: string }> {
+  if (!env.AI || typeof env.AI.run !== 'function') {
+    return { ok: false, error: 'Cloudflare Workers AI binding (env.AI) is not configured on this Worker.' };
+  }
+  const model = DEFAULT_WORKERS_AI_CHAT_MODEL;
+  try {
+    const messages = [
+      { role: 'system', content: systemInstruction },
+      ...history.slice(-6).map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content.slice(0, 800),
+      })),
+      { role: 'user', content: userText },
+    ];
+    const out = await env.AI.run(model, { messages, max_tokens: maxTokens });
+    const reply = String(out?.response || out?.result?.response || '').trim();
+    if (!reply) return { ok: false, error: 'Workers AI returned an empty response.' };
+    return { ok: true, reply, modelUsed: model };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Workers AI inference failed.' };
+  }
+}
+
+async function callClaudeEdge(
   apiKeyRaw: string | undefined,
   model: string,
   systemInstruction: string,
   userText: string,
   history: Array<{ role: string; content: string }>,
   maxTokens: number,
-  appUrl?: string
-): Promise<{ ok: boolean; reply?: string; error?: string }> {
+  images: Array<{ data: string; mimeType: string }> = [],
+  temperature = 0.35
+): Promise<{ ok: boolean; reply?: string; modelUsed?: string; error?: string }> {
   const apiKey = cleanKey(apiKeyRaw);
-  if (!isKeySet(apiKey)) return { ok: false, error: `${providerId.toUpperCase()}_API_KEY not configured` };
+  if (!isKeySet(apiKey)) return { ok: false, error: 'ANTHROPIC_API_KEY not configured' };
+
+  const userContent: any =
+    images.length > 0
+      ? [
+          ...images.map((img) => ({
+            type: 'image',
+            source: { type: 'base64', media_type: img.mimeType, data: img.data },
+          })),
+          { type: 'text', text: userText || 'Inspect the attached image(s) carefully.' },
+        ]
+      : userText;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      signal: AbortSignal.timeout(16000),
+      body: JSON.stringify({
+        model,
+        system: systemInstruction,
+        max_tokens: Math.max(128, maxTokens),
+        temperature,
+        messages: [
+          ...history.slice(-6).map((m) => ({
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            content: m.content.slice(0, 800),
+          })),
+          { role: 'user', content: userContent },
+        ],
+      }),
+    });
+    if (!res.ok) return { ok: false, error: `claude HTTP ${res.status}` };
+    const data: any = await res.json();
+    const reply = Array.isArray(data?.content)
+      ? data.content.map((b: any) => (b?.type === 'text' ? String(b.text || '') : '')).join('').trim()
+      : '';
+    if (!reply) return { ok: false, error: 'Empty claude response' };
+    return { ok: true, reply, modelUsed: model };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'claude request failed' };
+  }
+}
+
+async function callOpenAiCompatEdge(
+  providerId: 'groq' | 'cerebras' | 'openai' | 'openrouter' | 'grok',
+  apiKeyRaw: string | undefined,
+  model: string,
+  systemInstruction: string,
+  userText: string,
+  history: Array<{ role: string; content: string }>,
+  maxTokens: number,
+  appUrl?: string,
+  images: Array<{ data: string; mimeType: string }> = [],
+  temperature = 0.35
+): Promise<{ ok: boolean; reply?: string; modelUsed?: string; error?: string }> {
+  const apiKey = cleanKey(apiKeyRaw);
+  if (!isKeySet(apiKey)) {
+    return { ok: false, error: `${providerId === 'grok' ? 'XAI_API_KEY' : `${providerId.toUpperCase()}_API_KEY`} not configured` };
+  }
 
   const url =
     providerId === 'groq'
@@ -298,6 +576,8 @@ async function callOpenAiCompatEdge(
       ? 'https://api.cerebras.ai/v1/chat/completions'
       : providerId === 'openrouter'
       ? 'https://openrouter.ai/api/v1/chat/completions'
+      : providerId === 'grok'
+      ? 'https://api.x.ai/v1/chat/completions'
       : 'https://api.openai.com/v1/chat/completions';
 
   const headers: Record<string, string> = {
@@ -306,14 +586,25 @@ async function callOpenAiCompatEdge(
   };
   if (providerId === 'openrouter') {
     headers['HTTP-Referer'] = cleanKey(appUrl) || 'https://jeejarvis.erodemodel2025.workers.dev';
-    headers['X-Title'] = 'JEE JARVIS';
+    headers['X-Title'] = 'J.A.R.V.I.S.';
   }
+
+  const userMessageContent: any =
+    images.length > 0
+      ? [
+          { type: 'text', text: userText || 'Inspect the attached image(s) carefully.' },
+          ...images.map((img) => ({
+            type: 'image_url',
+            image_url: { url: `data:${img.mimeType};base64,${img.data}` },
+          })),
+        ]
+      : userText;
 
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers,
-      signal: AbortSignal.timeout(14000),
+      signal: AbortSignal.timeout(16000),
       body: JSON.stringify({
         model,
         messages: [
@@ -322,17 +613,17 @@ async function callOpenAiCompatEdge(
             role: m.role === 'assistant' ? 'assistant' : 'user',
             content: m.content.slice(0, 800),
           })),
-          { role: 'user', content: userText },
+          { role: 'user', content: userMessageContent },
         ],
         max_tokens: maxTokens,
-        temperature: 0.35,
+        temperature,
       }),
     });
     if (!res.ok) return { ok: false, error: `${providerId} HTTP ${res.status}` };
     const data: any = await res.json();
     const reply = String(data?.choices?.[0]?.message?.content || '').trim();
     if (!reply) return { ok: false, error: `Empty ${providerId} response` };
-    return { ok: true, reply };
+    return { ok: true, reply, modelUsed: model };
   } catch (err: any) {
     return { ok: false, error: err?.message || `${providerId} request failed` };
   }
@@ -353,12 +644,14 @@ async function generateEdgeAiReply(
   attempted: ApiProviderId[];
   errors: string[];
 }> {
-  const order: Array<'gemini' | 'groq' | 'cerebras' | 'openrouter' | 'openai'> = [
+  const order: Array<'gemini' | 'groq' | 'cerebras' | 'openrouter' | 'openai' | 'claude' | 'grok'> = [
     'gemini',
     'groq',
     'cerebras',
     'openrouter',
     'openai',
+    'claude',
+    'grok',
   ];
   const attempted: ApiProviderId[] = [];
   const errors: string[] = [];
@@ -367,8 +660,10 @@ async function generateEdgeAiReply(
     gemini: 'Google Gemini',
     groq: 'Groq LPU Inference',
     cerebras: 'Cerebras Cloud Inference',
-    openrouter: 'OpenRouter AI',
+    openrouter: 'OpenRouter Gateway',
     openai: 'OpenAI GPT',
+    claude: 'Anthropic Claude',
+    grok: 'xAI Grok',
   };
 
   for (let i = 0; i < order.length; i++) {
@@ -402,12 +697,31 @@ async function generateEdgeAiReply(
         ? await callOpenAiCompatEdge(
             'openrouter',
             env.OPENROUTER_API_KEY,
-            cleanKey(env.OPENROUTER_MODEL) || 'openai/gpt-4o-mini',
+            cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free',
             systemInstruction,
             userText,
             history,
             maxTokens,
             env.APP_URL
+          )
+        : pid === 'claude'
+        ? await callClaudeEdge(
+            env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY,
+            cleanKey(env.CLAUDE_MODEL) || 'claude-3-5-haiku-latest',
+            systemInstruction,
+            userText,
+            history,
+            maxTokens
+          )
+        : pid === 'grok'
+        ? await callOpenAiCompatEdge(
+            'grok',
+            env.XAI_API_KEY || env.GROK_API_KEY,
+            cleanKey(env.GROK_MODEL) || 'grok-2-latest',
+            systemInstruction,
+            userText,
+            history,
+            maxTokens
           )
         : await callOpenAiCompatEdge(
             'openai',
@@ -423,7 +737,7 @@ async function generateEdgeAiReply(
       return {
         ok: true,
         reply: out.reply,
-        provider: (pid === 'openrouter' ? 'openai' : pid) as ApiProviderId,
+        provider: pid as ApiProviderId,
         providerName: nameMap[pid],
         fallbackUsed: i > 0,
         attempted,
@@ -436,17 +750,159 @@ async function generateEdgeAiReply(
   return { ok: false, fallbackUsed: true, attempted, errors };
 }
 
+async function readWorkerEmailWorkflow(
+  request: Request,
+  env: WorkerEnv
+): Promise<EdgeEmailWorkflowState | null> {
+  const cookies = parseCookies(request.headers.get('cookie'));
+  const raw = cookies[EMAIL_WORKFLOW_COOKIE];
+  if (!raw) return null;
+  const wf = await unsealEncryptedJson<EdgeEmailWorkflowState>(raw, getConfirmSecret(env), 'edge_email_wf');
+  if (!wf || Date.now() - wf.updatedAt > 30 * 60_000) return null;
+  return wf;
+}
+
+async function buildWorkerEmailWorkflowCookieHeader(
+  wf: EdgeEmailWorkflowState | null,
+  env: WorkerEnv,
+  isHttps: boolean
+): Promise<string> {
+  if (!wf) {
+    return buildSetCookieHeader(EMAIL_WORKFLOW_COOKIE, '', { maxAgeSeconds: 0, isHttps });
+  }
+  const sealed = await sealEncryptedJson(wf, getConfirmSecret(env), 'edge_email_wf');
+  return buildSetCookieHeader(EMAIL_WORKFLOW_COOKIE, sealed, { maxAgeSeconds: 30 * 60, isHttps });
+}
+
+async function buildEdgeEmailPreviewAndConfirmation(params: {
+  env: WorkerEnv;
+  request: Request;
+  session: StoredGmailTokenBundle;
+  workflow: EdgeEmailWorkflowState;
+}): Promise<{
+  preview: EmailComposePreview;
+  pending: PendingConfirmationRecord | null;
+  canSend: boolean;
+  draftHash: string;
+}> {
+  const built = buildNaturalEmailFromInstruction({
+    to: params.workflow.to || '',
+    subject: params.workflow.subject || '',
+    instruction: params.workflow.instruction || '',
+    recipientName: params.workflow.recipientName,
+    senderName: params.session.displayName,
+    style: params.workflow.style,
+  });
+
+  // Keep user's explicit subject verbatim when provided; refine body via AI only when non-trivial
+  let finalSubject = params.workflow.subject?.trim() || built.subject;
+  let finalBody = built.body;
+
+  const isNaturalDraftInstr = (params.workflow.instruction || '').trim();
+  if (isNaturalDraftInstr.length > 0 && !/^(?:hi|hello|dear|hey)\s+[^,\n]+,/i.test(isNaturalDraftInstr)) {
+    const aiDraft = await generateEdgeAiReply(
+      params.env,
+      'You are J.A.R.V.I.S. drafting a clean, genuine email body from ONLY the user instruction. Preserve the exact Subject provided without altering its wording. Include any name the user asked to introduce themselves as. Never invent facts. Return strict JSON: {"subject":"...","body":"..."}.',
+      `To: ${params.workflow.to}\nExact Subject: ${finalSubject}\nTone: ${params.workflow.style || 'professional'}\nInstruction: ${isNaturalDraftInstr}`,
+      [],
+      360
+    );
+    if (aiDraft.ok && aiDraft.reply) {
+      try {
+        const m = aiDraft.reply.match(/\{[\s\S]*\}/);
+        if (m) {
+          const parsed = JSON.parse(m[0]);
+          if (typeof parsed.body === 'string' && parsed.body.trim().length >= 12) {
+            // Ensure requested intro name wasn't accidentally dropped by AI
+            const introM = isNaturalDraftInstr.match(/\b(?:introduce\s+(?:me|myself)\s+as|i\s+am|my\s+name\s+is)\s+([A-Za-z][A-Za-z ._-]{1,30})/i);
+            const expectedName = introM?.[1]?.trim();
+            if (!expectedName || parsed.body.toLowerCase().includes(expectedName.toLowerCase())) {
+              finalBody = parsed.body.trim();
+            }
+          }
+          if (!params.workflow.subject?.trim() && typeof parsed.subject === 'string' && parsed.subject.trim()) {
+            finalSubject = parsed.subject.trim();
+          }
+        }
+      } catch {
+        // retain deterministic buildNaturalEmailFromInstruction output
+      }
+    }
+  }
+
+  const draftHash = computeIsolatedDraftHash({
+    mode: params.workflow.mode,
+    to: params.workflow.to || '',
+    cc: params.workflow.cc,
+    bcc: params.workflow.bcc,
+    subject: finalSubject,
+    body: finalBody,
+  });
+
+  const canSend = hasGmailSendPermission(params.session.scopes);
+  const preview: EmailComposePreview = {
+    draftId: params.workflow.draftId,
+    mode: params.workflow.mode,
+    to: params.workflow.to || '',
+    cc: params.workflow.cc,
+    bcc: params.workflow.bcc,
+    subject: finalSubject,
+    body: finalBody,
+    style: params.workflow.style || 'professional',
+    draftHash,
+    confirmationState: canSend ? 'awaiting_confirmation' : 'draft',
+    status: 'awaiting_final_confirmation',
+  };
+
+  if (!canSend) {
+    return { preview, pending: null, canSend: false, draftHash };
+  }
+
+  const token = await sealEncryptedJson(
+    {
+      module: 'email',
+      action: 'send_email',
+      title: 'Confirm Sending Email',
+      description: `To: ${preview.to}\nSubject: ${preview.subject}\nReview the preview and click Confirm Send Email to deliver.`,
+      jarvisUserKey: normalizeUserKey(params.request),
+      expiresAt: Date.now() + 10 * 60_000,
+      draft: preview,
+    } satisfies EdgeSealedConfirmationPayload,
+    getConfirmSecret(params.env),
+    'edge_confirm'
+  );
+  preview.confirmationToken = token;
+
+  const pending: PendingConfirmationRecord = {
+    token,
+    module: 'email',
+    action: 'send_email',
+    title: 'Confirm Sending Email',
+    description: `To: ${preview.to}\nSubject: ${preview.subject}`,
+    params: { draft: preview, draftHash },
+    sessionId: 'edge',
+    status: 'pending',
+    expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+
+  return { preview, pending, canSend: true, draftHash };
+}
+
 async function resolveEdgeConfirmation(
   env: WorkerEnv,
   session: StoredGmailTokenBundle | null,
   token: string,
-  decision: 'approve' | 'reject'
+  decision: 'approve' | 'reject',
+  isHttps = true
 ): Promise<{
   ok: boolean;
   reply: string;
   pendingConfirmation: PendingConfirmationRecord | null;
   emailPreview: EmailComposePreview | null;
   intent: string;
+  gmailMessageId?: string;
+  workflowCookieHeader?: string;
 }> {
   const payload = await unsealEncryptedJson<EdgeSealedConfirmationPayload>(token, getConfirmSecret(env), 'edge_confirm');
   if (!payload || payload.expiresAt < Date.now()) {
@@ -460,12 +916,14 @@ async function resolveEdgeConfirmation(
   }
 
   if (decision === 'reject') {
+    const clearCookie = await buildWorkerEmailWorkflowCookieHeader(null, env, isHttps);
     return {
       ok: true,
-      reply: `Cancelled "${payload.title}". No changes were sent or applied to Gmail.`,
+      reply: `Cancelled "${payload.title}". No email was sent.`,
       pendingConfirmation: null,
       emailPreview: null,
       intent: 'confirmation_rejected',
+      workflowCookieHeader: clearCookie,
     };
   }
 
@@ -480,11 +938,11 @@ async function resolveEdgeConfirmation(
   }
 
   if (payload.action === 'send_email' && payload.draft) {
-    if (!session.scopes.includes(GMAIL_SEND_SCOPE)) {
+    if (!hasGmailSendPermission(session.scopes)) {
       return {
         ok: false,
         reply:
-          'Your Gmail account is currently connected with read-only permissions. Open Settings -> Gmail Integration, enable "Also allow sending emails", and reconnect Gmail to send emails.',
+          'Your Gmail connection is missing send permission. Open Settings → Gmail Integration, enable "Also allow sending emails", and reconnect Gmail.',
         pendingConfirmation: null,
         emailPreview: payload.draft,
         intent: 'email_send_scope_required',
@@ -498,6 +956,7 @@ async function resolveEdgeConfirmation(
       body: payload.draft.body,
       threadId: payload.draft.threadId || undefined,
       inReplyTo: payload.draft.inReplyTo || undefined,
+      attachments: payload.draft.attachments,
     });
     if (!sent.ok) {
       return {
@@ -508,12 +967,15 @@ async function resolveEdgeConfirmation(
         intent: sent.status === 401 ? 'email_auth_required' : 'email_send_failed',
       };
     }
+    const clearCookie = await buildWorkerEmailWorkflowCookieHeader(null, env, isHttps);
     return {
       ok: true,
-      reply: `Email sent successfully to ${payload.draft.to} ("${payload.draft.subject}", Message ID ${sent.messageId}).`,
+      reply: `Email sent successfully to ${payload.draft.to} ("${payload.draft.subject}", Message ID: ${sent.messageId}).`,
       pendingConfirmation: null,
-      emailPreview: null,
+      emailPreview: { ...payload.draft, confirmationState: 'sent', status: 'sent', gmailMessageId: sent.messageId },
       intent: 'email_sent',
+      gmailMessageId: sent.messageId,
+      workflowCookieHeader: clearCookie,
     };
   }
 
@@ -529,7 +991,10 @@ async function resolveEdgeConfirmation(
     if (!res.ok) {
       return {
         ok: false,
-        reply: res.status === 401 ? 'Your Gmail session expired. Please reconnect Gmail.' : 'Gmail declined the Trash action (insufficient permission for modifying messages).',
+        reply:
+          res.status === 401
+            ? 'Your Gmail session expired. Please reconnect Gmail.'
+            : 'Gmail declined the Trash action (insufficient permission for modifying messages).',
         pendingConfirmation: null,
         emailPreview: null,
         intent: res.status === 401 ? 'email_auth_required' : 'email_trash_failed',
@@ -542,6 +1007,48 @@ async function resolveEdgeConfirmation(
       emailPreview: null,
       intent: 'email_trashed',
     };
+  }
+
+  if (payload.module === 'calendar') {
+    if (payload.action === 'create_calendar_event' && payload.eventInput) {
+      const created = await createEdgeCalendarEvent(session.accessToken, payload.eventInput);
+      return {
+        ok: created.ok,
+        reply: created.ok
+          ? `Created Google Calendar event "${created.event?.summary || payload.eventInput.summary}" for ${new Date(payload.eventInput.startIso).toLocaleString()}.`
+          : created.error || 'Could not create Google Calendar event.',
+        pendingConfirmation: null,
+        emailPreview: null,
+        intent: created.ok ? 'calendar_event_created' : 'calendar_error',
+      };
+    }
+    if (payload.action === 'reschedule_calendar_event' && payload.eventId && payload.startIso && payload.endIso) {
+      const updated = await rescheduleEdgeCalendarEvent(session.accessToken, payload.eventId, {
+        startIso: payload.startIso,
+        endIso: payload.endIso,
+        timeZone: payload.timeZone,
+        summary: payload.summary,
+      });
+      return {
+        ok: updated.ok,
+        reply: updated.ok
+          ? `Rescheduled calendar event to ${new Date(payload.startIso).toLocaleString()}.`
+          : updated.error || 'Could not reschedule calendar event.',
+        pendingConfirmation: null,
+        emailPreview: null,
+        intent: updated.ok ? 'calendar_event_rescheduled' : 'calendar_error',
+      };
+    }
+    if (payload.action === 'cancel_calendar_event' && payload.eventId) {
+      const deleted = await cancelEdgeCalendarEvent(session.accessToken, payload.eventId);
+      return {
+        ok: deleted.ok,
+        reply: deleted.ok ? 'Cancelled the Google Calendar event.' : deleted.error || 'Could not cancel calendar event.',
+        pendingConfirmation: null,
+        emailPreview: null,
+        intent: deleted.ok ? 'calendar_event_cancelled' : 'calendar_error',
+      };
+    }
   }
 
   return {
@@ -558,7 +1065,8 @@ async function handleGmailEdgeChat(
   request: Request,
   userText: string,
   session: StoredGmailTokenBundle | null,
-  effectiveLang: string
+  effectiveLang: string,
+  activeWorkflow: EdgeEmailWorkflowState | null
 ): Promise<{
   handled: boolean;
   reply?: string;
@@ -566,15 +1074,43 @@ async function handleGmailEdgeChat(
   emailPreview?: EmailComposePreview | null;
   pendingConfirmation?: PendingConfirmationRecord | null;
   toolTraces?: any[];
+  workflowCookieHeader?: string;
 } | null> {
+  const isHttps = isHttpsRequest(request.url, request.headers);
   const emailIntent = parseGmailNluIntent(userText);
-  if (!emailIntent) return null;
 
-  if (emailIntent.type === 'connect') {
+  // If neither active workflow nor email NLU intent triggered, let normal chat handle it
+  if (!activeWorkflow && !emailIntent) return null;
+
+  // Handle explicit cancellation when an email workflow is active
+  if (activeWorkflow && isCancelEmailPhrase(userText)) {
+    const clearCookie = await buildWorkerEmailWorkflowCookieHeader(null, env, isHttps);
+    return {
+      handled: true,
+      reply: 'Cancelled the email draft. No message was sent.',
+      intent: 'email_cancelled',
+      emailPreview: null,
+      pendingConfirmation: null,
+      workflowCookieHeader: clearCookie,
+    };
+  }
+
+  // Handle explicit non-email topic shifts cleanly while a compose prompt is open
+  if (
+    activeWorkflow &&
+    !emailIntent &&
+    /^(?:what\s+is\s+(?:the\s+)?(?:weather|time|date)|solve\s+|explain\s+|calculate\s+|open\s+(?:email|mail|inbox|composer))/i.test(
+      userText.trim()
+    )
+  ) {
+    return null;
+  }
+
+  if (emailIntent?.type === 'connect') {
     if (session) {
       return {
         handled: true,
-        reply: `Your Gmail account is already connected (${session.email}). Ask me to read your latest emails, summarize unread messages, search your mail history, or draft a reply.`,
+        reply: `Your Gmail account is already connected (${session.email}). Ask me to read your latest emails, summarize unread messages, search your mail history, or compose a new email.`,
         intent: 'email_connected',
       };
     }
@@ -589,11 +1125,207 @@ async function handleGmailEdgeChat(
   if (!session) {
     return {
       handled: true,
-      reply: 'Your Gmail account is not connected yet. Click **Connect Gmail** below (or open Settings → Gmail Integration) to grant Gmail permission.',
+      reply: 'Your Gmail account is not connected yet. Click **Connect Gmail** below (or open Settings → Gmail Integration) to connect your Google account.',
       intent: 'email_auth_required',
-      toolTraces: [{ step: 1, module: 'email', action: `gmail_${emailIntent.type}`, status: 'failed', summary: 'Gmail authentication required' }],
+      toolTraces: [{ step: 1, module: 'email', action: 'gmail_auth', status: 'failed', summary: 'Gmail authentication required' }],
     };
   }
+
+  // Multi-turn continuation inside an isolated draft workflow (when user answers Subject / Body / Edits / Send)
+  if (
+    activeWorkflow &&
+    (!emailIntent || !['list', 'read_latest', 'read_index', 'summarize_unread', 'summarize_latest', 'summarize_thread', 'search_history', 'sent_status', 'trash', 'reply', 'reply_all', 'forward'].includes(emailIntent.type))
+  ) {
+    const wf: EdgeEmailWorkflowState = { ...activeWorkflow, updatedAt: Date.now() };
+    const inline = extractInlineComposeFields(userText);
+
+    // Explicit start of a brand-new email to a different recipient replaces the old workflow cleanly
+    if (
+      emailIntent &&
+      (emailIntent.type === 'compose' || emailIntent.type === 'send') &&
+      emailIntent.to &&
+      wf.to &&
+      emailIntent.to.toLowerCase() !== wf.to.toLowerCase()
+    ) {
+      wf.draftId = createIsolatedDraftId();
+      wf.to = emailIntent.to;
+      wf.recipientName = inferRecipientDisplayName(emailIntent.to) || undefined;
+      wf.cc = emailIntent.cc;
+      wf.bcc = emailIntent.bcc;
+      wf.subject = emailIntent.subjectHint || inline.subject;
+      wf.instruction = emailIntent.instruction || inline.bodyOrInstruction;
+      wf.style = emailIntent.tone;
+      wf.draft = null;
+      wf.draftHash = undefined;
+      wf.approvedDraftHash = null;
+      wf.stage = wf.subject ? (wf.instruction ? 'draft_ready' : 'awaiting_body') : 'awaiting_subject';
+    } else if (wf.stage === 'awaiting_recipient_address') {
+      const candidateTo = inline.to || emailIntent?.to || (isValidEmailAddressListStrict(userText.trim()).list[0] || '');
+      if (!candidateTo || !candidateTo.includes('@') || !isValidEmailAddressListStrict(candidateTo).valid) {
+        return {
+          handled: true,
+          reply: 'Please provide a valid recipient email address (for example, `iitian.tejas.official@gmail.com`).',
+          intent: 'email_recipient_needed',
+        };
+      }
+      wf.to = candidateTo;
+      wf.recipientName = inferRecipientDisplayName(candidateTo) || undefined;
+      if (inline.subject || emailIntent?.subjectHint) wf.subject = inline.subject || emailIntent?.subjectHint;
+      if (inline.bodyOrInstruction || emailIntent?.instruction) wf.instruction = inline.bodyOrInstruction || emailIntent?.instruction;
+      wf.stage = wf.subject ? (wf.instruction ? 'draft_ready' : 'awaiting_body') : 'awaiting_subject';
+    } else if (wf.stage === 'awaiting_subject') {
+      const cleanedSubject = (
+        inline.subject ||
+        emailIntent?.subjectHint ||
+        userText
+          .trim()
+          .replace(/^(?:the\s+)?subject\s*(?:is|should\s+be|:|-)?\s*/i, '')
+          .replace(/^["']|["']$/g, '')
+      ).trim();
+      if (!cleanedSubject) {
+        return {
+          handled: true,
+          reply: `What subject would you like for your email to **${wf.to}**?`,
+          intent: 'email_subject_needed',
+        };
+      }
+      wf.subject = cleanedSubject;
+      if (inline.bodyOrInstruction || emailIntent?.instruction) {
+        wf.instruction = inline.bodyOrInstruction || emailIntent?.instruction;
+        wf.stage = 'draft_ready';
+      } else {
+        wf.stage = 'awaiting_body';
+      }
+    } else if (wf.stage === 'awaiting_body') {
+      if (inline.subject) wf.subject = inline.subject;
+      const bodyInstr = (inline.bodyOrInstruction || userText).trim();
+      if (!bodyInstr) {
+        return {
+          handled: true,
+          reply: `Subject set to **"${wf.subject}"**. What message would you like me to write?`,
+          intent: 'email_instruction_needed',
+        };
+      }
+      wf.instruction = bodyInstr;
+      wf.stage = 'draft_ready';
+    } else if (wf.stage === 'draft_ready' || wf.stage === 'awaiting_send_confirmation') {
+      if (isExplicitConfirmationPhrase(userText) && wf.draft) {
+        if (!hasGmailSendPermission(session.scopes)) {
+          return {
+            handled: true,
+            emailPreview: wf.draft,
+            reply: 'Please reconnect Gmail with send permission enabled to deliver this email.',
+            intent: 'email_send_scope_required',
+          };
+        }
+        if (wf.lastSentHash && wf.draftHash && wf.lastSentHash === wf.draftHash) {
+          const clearCookie = await buildWorkerEmailWorkflowCookieHeader(null, env, isHttps);
+          return {
+            handled: true,
+            reply: `This email to **${wf.draft.to}** was already sent. Duplicate send prevented.`,
+            intent: 'email_duplicate_blocked',
+            workflowCookieHeader: clearCookie,
+          };
+        }
+        const sent = await sendEdgeGmailMessage(session.accessToken, {
+          to: wf.draft.to,
+          cc: wf.draft.cc,
+          bcc: wf.draft.bcc,
+          subject: wf.draft.subject,
+          body: wf.draft.body,
+          threadId: wf.draft.threadId || undefined,
+          inReplyTo: wf.draft.inReplyTo || undefined,
+          attachments: wf.draft.attachments,
+        });
+        if (!sent.ok) {
+          return {
+            handled: true,
+            emailPreview: wf.draft,
+            reply: sent.error || 'Could not send email via Gmail.',
+            intent: sent.status === 401 ? 'email_auth_required' : 'email_send_failed',
+          };
+        }
+        const clearCookie = await buildWorkerEmailWorkflowCookieHeader(null, env, isHttps);
+        return {
+          handled: true,
+          reply: `Email sent successfully to **${wf.draft.to}** ("${wf.draft.subject}", Message ID: ${sent.messageId}).`,
+          intent: 'email_sent',
+          emailPreview: { ...wf.draft, confirmationState: 'sent', status: 'sent', gmailMessageId: sent.messageId },
+          pendingConfirmation: null,
+          workflowCookieHeader: clearCookie,
+        };
+      }
+
+      if (isRequestToSendDraft(userText) && wf.draft) {
+        const builtConf = await buildEdgeEmailPreviewAndConfirmation({ env, request, session, workflow: wf });
+        wf.stage = 'awaiting_send_confirmation';
+        const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
+        return {
+          handled: true,
+          emailPreview: builtConf.preview,
+          pendingConfirmation: builtConf.pending,
+          reply: `Please confirm sending:\n• To: ${builtConf.preview.to}\n• Subject: ${builtConf.preview.subject}\n\nSay **"Yes, send it"** or click **Confirm Send Email**.`,
+          intent: 'email_send_preview',
+          workflowCookieHeader: cookieHdr,
+        };
+      }
+
+      // Revision to recipient, subject, CC, BCC, tone, or body invalidates prior approval
+      wf.approvedDraftHash = null;
+      const toChange = userText.match(/\b(?:change|set|update)\s+(?:the\s+)?(?:recipient|to)\s+(?:to|as)\s+([^\s,;]+@[^\s,;]+)/i);
+      const subjChange = userText.match(/\b(?:change|set|update)\s+(?:the\s+)?subject\s+(?:to|as)\s+(.+)$/i);
+      const ccChange = userText.match(/\b(?:add|set|change)\s+cc\s+(?:to|as)?\s*([^\s,;]+@[^\s,;]+)/i);
+      if (inline.to || toChange?.[1]) wf.to = (inline.to || toChange![1]).trim();
+      if (inline.subject || subjChange?.[1]) wf.subject = (inline.subject || subjChange![1]).replace(/^["']|["']$/g, '').trim();
+      if (inline.cc || ccChange?.[1]) wf.cc = (inline.cc || ccChange![1]).trim();
+      if (inline.bcc) wf.bcc = inline.bcc;
+      if (/\bformal\b/i.test(userText)) wf.style = 'formal';
+      else if (/\bfriendly|warm|casual\b/i.test(userText)) wf.style = 'friendly';
+      else if (/\bshort|concise|brief\b/i.test(userText)) wf.style = 'concise';
+      if (inline.bodyOrInstruction || (!toChange && !subjChange && !ccChange)) {
+        wf.instruction = inline.bodyOrInstruction || userText.trim();
+      }
+      wf.stage = 'draft_ready';
+    }
+
+    if (wf.stage === 'awaiting_subject') {
+      const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
+      return {
+        handled: true,
+        reply: `Ready to compose an isolated email to **${wf.to}** (Draft ${wf.draftId.slice(0, 14)}). What **Subject** should I use?`,
+        intent: 'email_subject_needed',
+        workflowCookieHeader: cookieHdr,
+      };
+    }
+
+    if (wf.stage === 'awaiting_body') {
+      const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
+      return {
+        handled: true,
+        reply: `Got it.\n• **To:** ${wf.to}\n• **Subject:** ${wf.subject}\n\nWhat message would you like me to write?`,
+        intent: 'email_instruction_needed',
+        workflowCookieHeader: cookieHdr,
+      };
+    }
+
+    const builtConf = await buildEdgeEmailPreviewAndConfirmation({ env, request, session, workflow: wf });
+    wf.draft = builtConf.preview;
+    wf.draftHash = builtConf.draftHash;
+    wf.stage = builtConf.canSend ? 'awaiting_send_confirmation' : 'draft_ready';
+    const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
+    return {
+      handled: true,
+      emailPreview: builtConf.preview,
+      pendingConfirmation: builtConf.pending,
+      reply: builtConf.canSend
+        ? `Here is your email preview:\n• **To:** ${builtConf.preview.to}\n• **Subject:** ${builtConf.preview.subject}\n\nClick **Confirm Send Email** below (or say **"Yes, send it"**) to deliver.`
+        : `Prepared your draft to **${builtConf.preview.to}** ("${builtConf.preview.subject}"). Enable send permissions in Settings → Gmail Integration to send.`,
+      intent: builtConf.canSend ? 'email_send_preview' : 'email_send_scope_required',
+      workflowCookieHeader: cookieHdr,
+    };
+  }
+
+  if (!emailIntent) return null;
 
   if (emailIntent.type === 'sent_status' || emailIntent.type === 'search_history') {
     const q = emailIntent.query ? buildGmailSearchFromNaturalQuery(emailIntent.query) : '';
@@ -762,29 +1494,53 @@ async function handleGmailEdgeChat(
   }
 
   if (['compose', 'send', 'reply', 'reply_all', 'forward'].includes(emailIntent.type)) {
-    let resolvedTo = emailIntent.to || '';
-    let subject = emailIntent.subjectHint || 'Follow-up';
+    const inline = extractInlineComposeFields(userText);
+    let resolvedTo = inline.to || emailIntent.to || '';
+    let subjectHint = inline.subject || emailIntent.subjectHint || '';
+    let instruction = inline.bodyOrInstruction || emailIntent.instruction || '';
     let threadId: string | undefined;
     let inReplyTo: string | undefined;
 
-    if ((emailIntent.type === 'reply' || emailIntent.type === 'reply_all' || emailIntent.type === 'forward') && !resolvedTo) {
+    if (emailIntent.type === 'reply' || emailIntent.type === 'reply_all' || emailIntent.type === 'forward') {
+      // NEVER silently grab inbox[0] if user did not specify which email or recipient
+      if (emailIntent.index === undefined && !emailIntent.recipientQuery && !resolvedTo) {
+        const recent = await listEdgeGmailMessages(session.accessToken, { maxResults: 3 });
+        const choices = recent.ok && recent.messages.length > 0
+          ? recent.messages.map((m, i) => `${i + 1}. **${m.subject}** (${m.from})`).join('\n')
+          : '';
+        return {
+          handled: true,
+          reply: choices
+            ? `Which email would you like me to ${emailIntent.type === 'forward' ? 'forward' : 'reply to'}?\n${choices}\nTell me the number or sender name.`
+            : `Please tell me which email or recipient you want me to ${emailIntent.type === 'forward' ? 'forward' : 'reply to'}.`,
+          intent: 'email_target_ambiguous',
+        };
+      }
+
       const listRes = await searchEdgeGmailHistory(session.accessToken, {
-        query: emailIntent.recipientQuery || '',
+        query: emailIntent.recipientQuery || resolvedTo || '',
         scope: 'received',
         maxResults: 5,
       });
-      const target = listRes.messages[emailIntent.index || 0] || listRes.messages[0];
+      const target = listRes.messages[emailIntent.index || 0];
       if (target) {
         const detail = await getEdgeGmailMessageDetail(session.accessToken, target.id);
         const m = detail.message;
         const rawSender = m?.replyTo || m?.from || target.from;
         const angle = rawSender.match(/<([^>]+)>/);
-        resolvedTo = (angle ? angle[1] : rawSender).trim();
-        subject = target.subject.startsWith('Re:') ? target.subject : `${emailIntent.type === 'forward' ? 'Fwd: ' : 'Re: '}${target.subject}`;
+        if (!resolvedTo && emailIntent.type !== 'forward') {
+          resolvedTo = (angle ? angle[1] : rawSender).trim();
+        }
+        if (!subjectHint) {
+          subjectHint = target.subject.startsWith(emailIntent.type === 'forward' ? 'Fwd:' : 'Re:')
+            ? target.subject
+            : `${emailIntent.type === 'forward' ? 'Fwd: ' : 'Re: '}${target.subject}`;
+        }
         threadId = target.threadId;
         inReplyTo = m?.messageIdHeader;
       }
     } else if (!resolvedTo && emailIntent.recipientQuery) {
+      // Strictly compose mode: resolve recipient address by explicit name lookup, NEVER reuse inbox subject/body
       const hist = await searchEdgeGmailHistory(session.accessToken, {
         query: emailIntent.recipientQuery,
         scope: 'all',
@@ -795,120 +1551,111 @@ async function handleGmailEdgeChat(
         const candidateHeader = hit.folderTag === 'sent' ? hit.to : hit.from;
         const angle = candidateHeader.match(/<([^>]+)>/);
         const extracted = (angle ? angle[1] : candidateHeader).trim();
-        if (isValidEmailAddressList(extracted).valid && extracted.includes('@')) {
+        if (isValidEmailAddressListStrict(extracted).valid && extracted.includes('@')) {
           resolvedTo = extracted;
         }
       }
     }
 
-    if (!resolvedTo || !isValidEmailAddressList(resolvedTo).valid) {
+    const wf: EdgeEmailWorkflowState = {
+      draftId: createIsolatedDraftId(),
+      mode: emailIntent.type === 'reply_all' ? 'reply_all' : emailIntent.type === 'reply' ? 'reply' : emailIntent.type === 'forward' ? 'forward' : 'compose',
+      stage: 'awaiting_recipient_address',
+      to: resolvedTo || undefined,
+      recipientName: inferRecipientDisplayName(resolvedTo || emailIntent.recipientQuery) || undefined,
+      cc: inline.cc || emailIntent.cc,
+      bcc: inline.bcc || emailIntent.bcc,
+      subject: subjectHint || undefined,
+      instruction: instruction || undefined,
+      style: emailIntent.tone,
+      draft: null,
+      approvedDraftHash: null,
+      updatedAt: Date.now(),
+    };
+
+    if (!resolvedTo || !resolvedTo.includes('@') || !isValidEmailAddressListStrict(resolvedTo).valid) {
+      const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
       return {
         handled: true,
         reply: `Please specify the recipient's valid email address${emailIntent.recipientQuery ? ` (could not find an exact email address for "${emailIntent.recipientQuery}")` : ''}.`,
         intent: 'email_recipient_needed',
+        workflowCookieHeader: cookieHdr,
       };
     }
 
-    if (!emailIntent.instruction) {
+    if (!wf.subject) {
+      wf.stage = 'awaiting_subject';
+      const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
       return {
         handled: true,
-        reply: `Ready to draft an email to **${resolvedTo}**. What message would you like me to write?`,
+        reply: `Ready to compose an isolated email to **${wf.to}**. What **Subject** should I use?`,
+        intent: 'email_subject_needed',
+        workflowCookieHeader: cookieHdr,
+      };
+    }
+
+    if (!wf.instruction) {
+      wf.stage = 'awaiting_body';
+      const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
+      return {
+        handled: true,
+        reply: `Got it — **To:** ${wf.to} | **Subject:** "${wf.subject}".\nWhat message would you like me to write?`,
         intent: 'email_instruction_needed',
+        workflowCookieHeader: cookieHdr,
       };
     }
 
-    const aiDraft = await generateEdgeAiReply(
-      env,
-      'Draft a concise, natural email body based only on the user instruction. Return strict JSON: {"subject":"...","body":"..."}.',
-      `Recipient: ${resolvedTo}\nSubject hint: ${subject}\nTone: ${emailIntent.tone || 'professional'}\nInstruction: ${emailIntent.instruction}`,
-      [],
-      360
-    );
-    let draftedSubject = subject;
-    let draftedBody = emailIntent.instruction;
-    if (aiDraft.ok && aiDraft.reply) {
-      try {
-        const m = aiDraft.reply.match(/\{[\s\S]*\}/);
-        if (m) {
-          const parsed = JSON.parse(m[0]);
-          if (typeof parsed.subject === 'string' && parsed.subject.trim()) draftedSubject = parsed.subject.trim();
-          if (typeof parsed.body === 'string' && parsed.body.trim()) draftedBody = parsed.body.trim();
-        }
-      } catch {
-        draftedBody = aiDraft.reply;
-      }
-    }
-
-    const preview: EmailComposePreview = {
-      mode: emailIntent.type === 'reply_all' ? 'reply_all' : emailIntent.type === 'reply' ? 'reply' : emailIntent.type === 'forward' ? 'forward' : 'compose',
-      to: resolvedTo,
-      cc: emailIntent.cc,
-      bcc: emailIntent.bcc,
-      subject: draftedSubject,
-      body: draftedBody,
-      style: (emailIntent.tone as any) || 'professional',
-      threadId: threadId || null,
-      inReplyTo: inReplyTo || null,
-      status: 'awaiting_final_confirmation',
-    };
-
-    const canSend = session.scopes.includes(GMAIL_SEND_SCOPE);
-    if (!canSend) {
-      return {
-        handled: true,
-        emailPreview: preview,
-        reply:
-          `I prepared your email draft to **${preview.to}** ("${preview.subject}"). Your Gmail connection is currently Read-Only. Enable **"Also allow sending emails"** in Settings → Gmail Integration and reconnect to send directly from JARVIS.`,
-        intent: 'email_send_scope_required',
-      };
-    }
-
-    const token = await sealEncryptedJson(
-      {
-        module: 'email',
-        action: 'send_email',
-        title: 'Confirm Sending Email',
-        description: `To: ${preview.to}\nSubject: ${preview.subject}\nReview the preview and click Confirm Send Email to deliver.`,
-        jarvisUserKey: normalizeUserKey(request),
-        expiresAt: Date.now() + 10 * 60_000,
-        draft: preview,
-      } satisfies EdgeSealedConfirmationPayload,
-      getConfirmSecret(env),
-      'edge_confirm'
-    );
-    preview.confirmationToken = token;
-
-    const pending: PendingConfirmationRecord = {
-      token,
-      module: 'email',
-      action: 'send_email',
-      title: 'Confirm Sending Email',
-      description: `To: ${preview.to}\nSubject: ${preview.subject}`,
-      params: { draft: preview },
-      sessionId: 'edge',
-      status: 'pending',
-      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
-      createdAt: new Date().toISOString(),
-    };
+    const builtConf = await buildEdgeEmailPreviewAndConfirmation({ env, request, session, workflow: wf });
+    builtConf.preview.threadId = threadId || null;
+    builtConf.preview.inReplyTo = inReplyTo || null;
+    wf.draft = builtConf.preview;
+    wf.draftHash = builtConf.draftHash;
+    wf.stage = builtConf.canSend ? 'awaiting_send_confirmation' : 'draft_ready';
+    const cookieHdr = await buildWorkerEmailWorkflowCookieHeader(wf, env, isHttps);
 
     return {
       handled: true,
-      emailPreview: preview,
-      pendingConfirmation: pending,
-      reply: `Here is your email preview:\n• To: ${preview.to}\n• Subject: ${preview.subject}\n\nClick **Confirm Send Email** below to deliver, or **Cancel**.`,
-      intent: 'email_send_preview',
+      emailPreview: builtConf.preview,
+      pendingConfirmation: builtConf.pending,
+      reply: builtConf.canSend
+        ? `Here is your email preview:\n• **To:** ${builtConf.preview.to}\n• **Subject:** ${builtConf.preview.subject}\n\nClick **Confirm Send Email** below (or say **"Yes, send it"**) to deliver.`
+        : `I prepared your email draft to **${builtConf.preview.to}** ("${builtConf.preview.subject}"). Enable send permission in Settings → Gmail Integration to send.`,
+      intent: builtConf.canSend ? 'email_send_preview' : 'email_send_scope_required',
+      workflowCookieHeader: cookieHdr,
     };
   }
 
   return {
     handled: true,
-    reply: 'Your Gmail is connected. Ask me to list unread emails, summarize unread messages, search your sent/received history, or draft an email.',
+    reply: 'Your Gmail is connected. Ask me to compose a new email, list unread emails, summarize unread messages, or search your sent/received history.',
     intent: 'email_help',
   };
 }
 
 async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
-  const userText = String(body?.message || '').trim();
+  const imageExtract = extractEdgeImagesFromBody(body);
+  if (!imageExtract.ok) {
+    return {
+      reply: imageExtract.error,
+      detectedLanguage: 'en',
+      sources: [],
+      answerCard: null,
+      needsLocationPermission: false,
+      routing: {
+        activeProvider: 'knowledge' as ApiProviderId,
+        activeProviderName: 'Vision Validator',
+        routingMode: 'auto',
+        intent: 'vision_validation_error',
+        answerDepth: 'simple',
+        fallbackUsed: false,
+        verificationStatus: 'not_applicable',
+      },
+    };
+  }
+  const images = imageExtract.images;
+  const hasImages = images.length > 0;
+
+  const userText = String(body?.message || '').trim() || (hasImages ? 'Inspect the attached image(s) carefully.' : '');
   const languageMode = String(body?.languageMode || 'auto');
   const effectiveLang = languageMode !== 'auto' ? languageMode : detectLanguage(userText);
   const voiceMode = (body?.voiceMode || 'jee') as VoiceMode;
@@ -922,7 +1669,16 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
   // 1. Check explicit confirmation token passed directly via chat payload
   if (body?.confirmedActionToken && (body?.confirmDecision === 'approve' || body?.confirmDecision === 'reject')) {
     const sess = await readWorkerGmailSession(request, env);
-    const resolved = await resolveEdgeConfirmation(env, sess.session, String(body.confirmedActionToken), body.confirmDecision);
+    const resolved = await resolveEdgeConfirmation(
+      env,
+      sess.session,
+      String(body.confirmedActionToken),
+      body.confirmDecision,
+      isHttpsRequest(request.url, request.headers)
+    );
+    const setCookieHeaders: string[] = [];
+    if (sess.refreshedCookieHeader) setCookieHeaders.push(sess.refreshedCookieHeader);
+    if (resolved.workflowCookieHeader) setCookieHeaders.push(resolved.workflowCookieHeader);
     return {
       reply: resolved.reply,
       detectedLanguage: effectiveLang,
@@ -931,6 +1687,7 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
       pendingConfirmation: resolved.pendingConfirmation,
       emailPreview: resolved.emailPreview,
       needsLocationPermission: false,
+      setCookieHeaders,
       routing: {
         activeProvider: 'knowledge' as ApiProviderId,
         activeProviderName: 'Gmail Security Gate',
@@ -943,37 +1700,43 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
     };
   }
 
-  // 2. Gmail NLU Intent Check (does not intercept non-email queries)
-  const gmailIntentCheck = parseGmailNluIntent(userText);
-  if (gmailIntentCheck) {
-    const sess = await readWorkerGmailSession(request, env);
-    const gmailOutcome = await handleGmailEdgeChat(env, request, userText, sess.session, effectiveLang);
-    if (gmailOutcome?.handled) {
-      return {
-        reply: gmailOutcome.reply || 'Done.',
-        detectedLanguage: effectiveLang,
-        sources: [],
-        answerCard: null,
-        pendingConfirmation: gmailOutcome.pendingConfirmation || null,
-        emailPreview: gmailOutcome.emailPreview || null,
-        toolTraces: gmailOutcome.toolTraces || [],
-        needsLocationPermission: false,
-        refreshedCookieHeader: sess.refreshedCookieHeader,
-        routing: {
-          activeProvider: 'knowledge' as ApiProviderId,
-          activeProviderName: 'Gmail Assistant',
-          routingMode: 'auto',
-          intent: gmailOutcome.intent || 'email',
-          answerDepth: 'basic',
-          fallbackUsed: false,
-          verificationStatus: 'not_applicable',
-        },
-      };
+  // 2. Gmail NLU Intent Check OR active isolated email draft workflow continuation (skip if image attached)
+  if (!hasImages) {
+    const activeEmailWf = await readWorkerEmailWorkflow(request, env);
+    const gmailIntentCheck = parseGmailNluIntent(userText);
+    if (gmailIntentCheck || activeEmailWf) {
+      const sess = await readWorkerGmailSession(request, env);
+      const gmailOutcome = await handleGmailEdgeChat(env, request, userText, sess.session, effectiveLang, activeEmailWf);
+      if (gmailOutcome?.handled) {
+        const setCookieHeaders: string[] = [];
+        if (sess.refreshedCookieHeader) setCookieHeaders.push(sess.refreshedCookieHeader);
+        if (gmailOutcome.workflowCookieHeader) setCookieHeaders.push(gmailOutcome.workflowCookieHeader);
+        return {
+          reply: gmailOutcome.reply || 'Done.',
+          detectedLanguage: effectiveLang,
+          sources: [],
+          answerCard: null,
+          pendingConfirmation: gmailOutcome.pendingConfirmation || null,
+          emailPreview: gmailOutcome.emailPreview || null,
+          toolTraces: gmailOutcome.toolTraces || [],
+          needsLocationPermission: false,
+          setCookieHeaders,
+          routing: {
+            activeProvider: 'knowledge' as ApiProviderId,
+            activeProviderName: 'Gmail Assistant',
+            routingMode: 'auto',
+            intent: gmailOutcome.intent || 'email',
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
     }
   }
 
   const toolIntent = ToolExecutionEngine.parseIntent(userText);
-  if (toolIntent.intent === 'calculate_math') {
+  if (!hasImages && toolIntent.intent === 'calculate_math') {
     const expr = toolIntent.parameters?.expression || ToolExecutionEngine.extractMathExpression(userText);
     if (expr) {
       const m = ToolExecutionEngine.calculateMath(expr);
@@ -998,8 +1761,16 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
   }
 
   const domainRes = classifyQuestionDomain(userText, rawHistory, activeTopic);
-  const sessionHistory = domainRes.shouldIncludePriorContext ? rawHistory : [];
-  const careerKb = domainRes.shouldUseCareerKb
+  const orchestration = orchestrateQuery({
+    userText,
+    requestedMode: body?.intelligenceMode as IntelligenceMode | undefined,
+    voiceMode,
+    domain: domainRes.domain,
+    detailedIntent: domainRes.detailedIntent,
+    hasDocument: Boolean(body?.documentAttachment),
+  });
+  const sessionHistory = domainRes.shouldIncludePriorContext || hasImages ? rawHistory : [];
+  const careerKb = domainRes.shouldUseCareerKb && !hasImages
     ? retrieveCareerKnowledge({
         query: userText,
         conversationHistory: sessionHistory,
@@ -1007,46 +1778,60 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
       })
     : { matched: false, intent: domainRes.domain, matchedRecords: [], answerCard: null, structuredContextBlock: '' };
 
-  const systemInstruction = buildMasterSystemPrompt({
+  const baseSystem = buildMasterSystemPrompt({
     effectiveLang,
     voiceMode,
+    educationBoard: body?.educationBoard as EducationBoard | undefined,
+    intelligenceMode: orchestration.intelligenceMode,
+    specialistAgent: orchestration.agentId,
+    specialistAgentHint: orchestration.reasoningHint,
     questionDomain: domainRes.domain,
     responseLength,
     isVoiceQuery: Boolean(isVoiceQuery),
     activeTopic: domainRes.shouldIncludePriorContext ? activeTopic : null,
-    structuredCareerContext: domainRes.shouldUseCareerKb ? careerKb.structuredContextBlock : '',
+    structuredCareerContext: domainRes.shouldUseCareerKb && !hasImages ? careerKb.structuredContextBlock : '',
     answerDepth: responseLength === 'short' ? 'simple' : responseLength === 'detailed' ? 'detailed' : 'basic',
   });
+  const systemInstruction = hasImages
+    ? `${baseSystem}\n\n[MULTIMODAL VISION MODE]: You directly see ${images.length} attached image(s)/screenshot(s). Describe what is genuinely visible, extract exact text/equations/error messages accurately, and answer the user's question directly. Never claim you cannot inspect images.`
+    : baseSystem;
 
-  const maxTokens = responseLength === 'short' || voiceMode === 'rapid_fire' ? 160 : 480;
-  const order: Array<'gemini' | 'groq' | 'cerebras' | 'openrouter' | 'openai'> = [
-    'gemini',
-    'groq',
-    'cerebras',
-    'openrouter',
-    'openai',
-  ];
+  const maxTokens = hasImages
+    ? 700
+    : responseLength === 'short' || voiceMode === 'rapid_fire'
+    ? 180
+    : 520 + orchestration.maxTokensBoost;
+
+  type EdgePid = 'gemini' | 'groq' | 'cerebras' | 'openrouter' | 'openai' | 'claude' | 'grok' | 'workers_ai';
+  const baseOrder: EdgePid[] = hasImages
+    ? ['gemini', 'groq', 'openrouter', 'claude', 'openai']
+    : env.AI
+    ? ['gemini', 'groq', 'cerebras', 'openrouter', 'workers_ai', 'openai', 'claude', 'grok']
+    : ['gemini', 'groq', 'cerebras', 'openrouter', 'openai', 'claude', 'grok'];
+
+  const requestedMode = body?.apiMode === 'manual' ? 'manual' : 'auto';
+  const requestedPid = typeof body?.selectedApiProvider === 'string' ? (body.selectedApiProvider as EdgePid) : null;
+  const order: EdgePid[] =
+    requestedMode === 'manual' && requestedPid && baseOrder.includes(requestedPid)
+      ? [requestedPid, ...baseOrder.filter((p) => p !== requestedPid)]
+      : baseOrder;
+
   const attempted: ApiProviderId[] = [];
   const errors: string[] = [];
 
   for (let i = 0; i < order.length; i++) {
     const pid = order[i];
-    const mappedId = (pid === 'openrouter' ? 'openai' : pid) as ApiProviderId;
-    attempted.push(mappedId);
+    attempted.push(pid as ApiProviderId);
 
     const invoke = async (extraNote?: string) => {
       const sys = extraNote ? `${systemInstruction}\n\n${extraNote}` : systemInstruction;
-      if (pid === 'gemini') return callGeminiEdge(env, sys, userText, sessionHistory, maxTokens);
+      if (pid === 'gemini') return callGeminiEdge(env, sys, userText, sessionHistory, maxTokens, images);
+      if (pid === 'workers_ai') return callWorkersAiEdge(env, sys, userText, sessionHistory, maxTokens);
       if (pid === 'groq') {
-        return callOpenAiCompatEdge(
-          'groq',
-          env.GROQ_API_KEY,
-          cleanKey(env.GROQ_MODEL) || 'llama-3.3-70b-versatile',
-          sys,
-          userText,
-          sessionHistory,
-          maxTokens
-        );
+        const model = hasImages
+          ? cleanKey(env.GROQ_VISION_MODEL) || 'meta-llama/llama-4-scout-17b-16e-instruct'
+          : cleanKey(env.GROQ_MODEL) || 'llama-3.3-70b-versatile';
+        return callOpenAiCompatEdge('groq', env.GROQ_API_KEY, model, sys, userText, sessionHistory, maxTokens, undefined, images, orchestration.temperature);
       }
       if (pid === 'cerebras') {
         return callOpenAiCompatEdge(
@@ -1056,19 +1841,42 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
           sys,
           userText,
           sessionHistory,
-          maxTokens
+          maxTokens,
+          undefined,
+          [],
+          orchestration.temperature
         );
       }
       if (pid === 'openrouter') {
-        return callOpenAiCompatEdge(
-          'openrouter',
-          env.OPENROUTER_API_KEY,
-          cleanKey(env.OPENROUTER_MODEL) || 'openai/gpt-4o-mini',
+        const model = hasImages
+          ? cleanKey(env.OPENROUTER_VISION_MODEL) || cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free'
+          : cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free';
+        return callOpenAiCompatEdge('openrouter', env.OPENROUTER_API_KEY, model, sys, userText, sessionHistory, maxTokens, env.APP_URL, images, orchestration.temperature);
+      }
+      if (pid === 'claude') {
+        return callClaudeEdge(
+          env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY,
+          cleanKey(env.CLAUDE_MODEL) || 'claude-3-5-haiku-latest',
           sys,
           userText,
           sessionHistory,
           maxTokens,
-          env.APP_URL
+          images,
+          orchestration.temperature
+        );
+      }
+      if (pid === 'grok') {
+        return callOpenAiCompatEdge(
+          'grok',
+          env.XAI_API_KEY || env.GROK_API_KEY,
+          cleanKey(env.GROK_MODEL) || 'grok-2-latest',
+          sys,
+          userText,
+          sessionHistory,
+          maxTokens,
+          undefined,
+          [],
+          orchestration.temperature
         );
       }
       return callOpenAiCompatEdge(
@@ -1078,7 +1886,10 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
         sys,
         userText,
         sessionHistory,
-        maxTokens
+        maxTokens,
+        undefined,
+        images,
+        orchestration.temperature
       );
     };
 
@@ -1089,31 +1900,42 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
     }
 
     let finalReply = first.reply;
-    const qc = validateAnswerQuality({ userText, reply: finalReply, domain: domainRes.domain });
-    if (!qc.passed && qc.correctiveInstruction) {
-      const retry = await invoke(qc.correctiveInstruction);
-      if (retry.ok && retry.reply) finalReply = retry.reply;
+    if (!hasImages) {
+      const qc = validateAnswerQuality({ userText, reply: finalReply, domain: domainRes.domain });
+      if (!qc.passed && qc.correctiveInstruction) {
+        const retry = await invoke(qc.correctiveInstruction);
+        if (retry.ok && retry.reply) finalReply = retry.reply;
+      }
     }
 
-    const nameMap = {
-      gemini: 'Google Gemini',
-      groq: 'Groq LPU Inference',
+    const nameMap: Record<EdgePid, string> = {
+      gemini: hasImages ? 'Google Gemini Vision' : 'Google Gemini',
+      groq: hasImages ? 'Groq Vision LPU' : 'Groq LPU Inference',
       cerebras: 'Cerebras Cloud Inference',
-      openrouter: 'OpenRouter AI',
-      openai: 'OpenAI GPT',
+      openrouter: hasImages ? 'OpenRouter Vision' : 'OpenRouter Gateway',
+      openai: hasImages ? 'OpenAI Vision' : 'OpenAI GPT',
+      claude: hasImages ? 'Anthropic Claude Vision' : 'Anthropic Claude',
+      grok: 'xAI Grok',
+      workers_ai: 'Cloudflare Workers AI',
     };
 
+    const codeArtifacts = extractCodeArtifactsFromReply(finalReply);
     return {
       reply: finalReply,
       detectedLanguage: effectiveLang,
       sources: [],
-      answerCard: domainRes.shouldUseCareerKb ? careerKb.answerCard : null,
+      answerCard: domainRes.shouldUseCareerKb && !hasImages ? careerKb.answerCard : null,
+      codeArtifacts: codeArtifacts.length > 0 ? codeArtifacts : undefined,
+      suggestedWidgets: orchestration.suggestedWidgets.length > 0 ? orchestration.suggestedWidgets : undefined,
       needsLocationPermission: false,
       routing: {
-        activeProvider: mappedId,
+        activeProvider: pid as ApiProviderId,
         activeProviderName: nameMap[pid],
-        routingMode: 'auto',
-        intent: domainRes.domain,
+        modelId: first.modelUsed,
+        routingMode: requestedMode,
+        intent: hasImages ? 'vision_analysis' : domainRes.domain,
+        intelligenceMode: orchestration.intelligenceMode,
+        specialistAgent: orchestration.agentId,
         answerDepth: responseLength === 'short' ? 'simple' : 'basic',
         fallbackUsed: i > 0,
         fallbackReason: i > 0 ? errors.join('; ') : null,
@@ -1124,16 +1946,20 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
   }
 
   return {
-    reply: 'AI providers (Gemini, Groq, Cerebras, OpenRouter, OpenAI) are currently unavailable or not configured in Cloudflare Secrets.',
+    reply: hasImages
+      ? `Vision analysis could not complete right now because no multimodal AI provider responded (${errors.join('; ') || 'keys not configured'}).`
+      : 'No configured AI provider responded (check Gemini, Groq, Cerebras, OpenRouter, OpenAI, Claude, or Grok keys in Cloudflare Secrets).',
     detectedLanguage: effectiveLang,
     sources: [],
     answerCard: null,
     needsLocationPermission: false,
     routing: {
       activeProvider: 'gemini' as ApiProviderId,
-      activeProviderName: 'AI Unavailable',
-      routingMode: 'auto',
-      intent: domainRes.domain,
+      activeProviderName: hasImages ? 'Vision Unavailable' : 'AI Unavailable',
+      routingMode: requestedMode,
+      intent: hasImages ? 'vision_error' : domainRes.domain,
+      intelligenceMode: orchestration.intelligenceMode,
+      specialistAgent: orchestration.agentId,
       answerDepth: 'basic',
       fallbackUsed: true,
       fallbackReason: errors.join('; '),
@@ -1141,6 +1967,194 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
       verificationStatus: 'unverified',
     },
   };
+}
+
+async function runEdgeProvidersHealthCheck(env: WorkerEnv, verifyLive: boolean) {
+  const definitions = [
+    {
+      id: 'gemini' as const,
+      name: 'Google Gemini',
+      configured: isKeySet(env.GEMINI_API_KEY, 20),
+      model: cleanKey(env.GEMINI_MODEL) || DEFAULT_FREE_PRIMARY_MODEL,
+      tier: 'free_tier_key' as const,
+      supportedFeatures: ['reasoning', 'coding', 'vision', 'streaming'],
+      probeUrl: `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey(env.GEMINI_API_KEY))}`,
+      probeHeaders: {} as Record<string, string>,
+      missingErr: 'GEMINI_API_KEY not configured',
+    },
+    {
+      id: 'groq' as const,
+      name: 'Groq LPU Inference',
+      configured: isKeySet(env.GROQ_API_KEY),
+      model: cleanKey(env.GROQ_MODEL) || 'llama-3.3-70b-versatile',
+      tier: 'free_tier_key' as const,
+      supportedFeatures: ['fast-inference', 'coding', 'vision'],
+      probeUrl: 'https://api.groq.com/openai/v1/models',
+      probeHeaders: { Authorization: `Bearer ${cleanKey(env.GROQ_API_KEY)}` },
+      missingErr: 'GROQ_API_KEY not configured',
+    },
+    {
+      id: 'cerebras' as const,
+      name: 'Cerebras Cloud Inference',
+      configured: isKeySet(env.CEREBRAS_API_KEY),
+      model: cleanKey(env.CEREBRAS_MODEL) || 'llama-3.3-70b',
+      tier: 'free_tier_key' as const,
+      supportedFeatures: ['ultra-fast', 'coding', 'reasoning'],
+      probeUrl: 'https://api.cerebras.ai/v1/models',
+      probeHeaders: { Authorization: `Bearer ${cleanKey(env.CEREBRAS_API_KEY)}` },
+      missingErr: 'CEREBRAS_API_KEY not configured',
+    },
+    {
+      id: 'openrouter' as const,
+      name: 'OpenRouter Gateway',
+      configured: isKeySet(env.OPENROUTER_API_KEY),
+      model: cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free',
+      tier: 'free_tier_key' as const,
+      supportedFeatures: ['multi-model', 'coding', 'vision'],
+      probeUrl: 'https://openrouter.ai/api/v1/models',
+      probeHeaders: { Authorization: `Bearer ${cleanKey(env.OPENROUTER_API_KEY)}` },
+      missingErr: 'OPENROUTER_API_KEY not configured',
+    },
+    {
+      id: 'openai' as const,
+      name: 'OpenAI GPT',
+      configured: isKeySet(env.OPENAI_API_KEY),
+      model: cleanKey(env.OPENAI_MODEL) || 'gpt-4o-mini',
+      tier: 'paid_key' as const,
+      supportedFeatures: ['reasoning', 'coding', 'vision'],
+      probeUrl: 'https://api.openai.com/v1/models',
+      probeHeaders: { Authorization: `Bearer ${cleanKey(env.OPENAI_API_KEY)}` },
+      missingErr: 'OPENAI_API_KEY not configured',
+    },
+    {
+      id: 'claude' as const,
+      name: 'Anthropic Claude',
+      configured: isKeySet(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
+      model: cleanKey(env.CLAUDE_MODEL) || 'claude-3-5-haiku-latest',
+      tier: 'paid_key' as const,
+      supportedFeatures: ['reasoning', 'coding', 'vision', 'writing'],
+      probeUrl: 'https://api.anthropic.com/v1/models',
+      probeHeaders: {
+        'x-api-key': cleanKey(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
+        'anthropic-version': '2023-06-01',
+      } as Record<string, string>,
+      missingErr: 'ANTHROPIC_API_KEY not configured',
+    },
+    {
+      id: 'grok' as const,
+      name: 'xAI Grok',
+      configured: isKeySet(env.XAI_API_KEY || env.GROK_API_KEY),
+      model: cleanKey(env.GROK_MODEL) || 'grok-2-latest',
+      tier: 'paid_key' as const,
+      supportedFeatures: ['reasoning', 'coding'],
+      probeUrl: 'https://api.x.ai/v1/models',
+      probeHeaders: { Authorization: `Bearer ${cleanKey(env.XAI_API_KEY || env.GROK_API_KEY)}` },
+      missingErr: 'XAI_API_KEY not configured',
+    },
+    {
+      id: 'workers_ai' as const,
+      name: 'Cloudflare Workers AI',
+      configured: Boolean(env.AI && typeof env.AI.run === 'function'),
+      model: cleanKey(env.WORKERS_AI_CHAT_MODEL) || DEFAULT_WORKERS_AI_CHAT_MODEL,
+      tier: 'free_tier_key' as const,
+      supportedFeatures: ['edge-inference', 'image-generation'],
+      probeUrl: '',
+      probeHeaders: {} as Record<string, string>,
+      missingErr: 'Workers AI binding (env.AI) not attached in wrangler.jsonc',
+    },
+  ];
+
+  const nowIso = new Date().toISOString();
+  return Promise.all(
+    definitions.map(async (d) => {
+      if (!d.configured) {
+        return {
+          id: d.id,
+          name: d.name,
+          available: false,
+          keyConfigured: false,
+          status: 'unavailable' as const,
+          healthStatus: 'NOT CONFIGURED' as ProviderVerificationStatus,
+          activeModel: d.model,
+          tier: d.tier,
+          supportedFeatures: d.supportedFeatures,
+          lastLatencyMs: null,
+          lastError: d.missingErr,
+          verifiedAt: null,
+        };
+      }
+      if (!verifyLive || !d.probeUrl) {
+        return {
+          id: d.id,
+          name: d.name,
+          available: true,
+          keyConfigured: true,
+          status: 'online' as const,
+          healthStatus: 'ONLINE' as ProviderVerificationStatus,
+          activeModel: d.model,
+          tier: d.tier,
+          supportedFeatures: d.supportedFeatures,
+          lastLatencyMs: null,
+          lastError: null,
+          verifiedAt: d.probeUrl ? null : nowIso,
+        };
+      }
+      const t0 = Date.now();
+      try {
+        const res = await fetch(d.probeUrl, {
+          headers: d.probeHeaders,
+          signal: AbortSignal.timeout(4500),
+        });
+        const latency = Date.now() - t0;
+        if (res.ok) {
+          return {
+            id: d.id,
+            name: d.name,
+            available: true,
+            keyConfigured: true,
+            status: 'online' as const,
+            healthStatus: 'ONLINE' as ProviderVerificationStatus,
+            activeModel: d.model,
+            tier: d.tier,
+            supportedFeatures: d.supportedFeatures,
+            lastLatencyMs: latency,
+            lastError: null,
+            verifiedAt: nowIso,
+          };
+        }
+        const degraded = res.status === 429 || res.status >= 500;
+        return {
+          id: d.id,
+          name: d.name,
+          available: degraded,
+          keyConfigured: true,
+          status: (degraded ? 'degraded' : 'unavailable') as 'degraded' | 'unavailable',
+          healthStatus: (degraded ? 'DEGRADED' : 'OFFLINE') as ProviderVerificationStatus,
+          activeModel: d.model,
+          tier: d.tier,
+          supportedFeatures: d.supportedFeatures,
+          lastLatencyMs: latency,
+          lastError: `HTTP ${res.status}`,
+          verifiedAt: nowIso,
+        };
+      } catch (err: any) {
+        return {
+          id: d.id,
+          name: d.name,
+          available: false,
+          keyConfigured: true,
+          status: 'unavailable' as const,
+          healthStatus: 'OFFLINE' as ProviderVerificationStatus,
+          activeModel: d.model,
+          tier: d.tier,
+          supportedFeatures: d.supportedFeatures,
+          lastLatencyMs: Date.now() - t0,
+          lastError: err?.message || `${d.name} unreachable`,
+          verifiedAt: nowIso,
+        };
+      }
+    })
+  );
 }
 
 export default {
@@ -1152,25 +2166,35 @@ export default {
     const url = new URL(request.url);
     const isHttps = isHttpsRequest(request.url, request.headers);
 
+    const hybridResp = await handleWorkerHybridRoutes(request, url, env, isHttps);
+    if (hybridResp) {
+      return hybridResp;
+    }
+
     if (url.pathname === '/api/health') {
       const geminiOk = isKeySet(env.GEMINI_API_KEY, 20);
       const groqOk = isKeySet(env.GROQ_API_KEY);
       const cerebrasOk = isKeySet(env.CEREBRAS_API_KEY);
       const openRouterOk = isKeySet(env.OPENROUTER_API_KEY);
       const openAiOk = isKeySet(env.OPENAI_API_KEY);
+      const claudeOk = isKeySet(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY);
+      const grokOk = isKeySet(env.XAI_API_KEY || env.GROK_API_KEY);
       const fishOk = isKeySet(env.FISH_API_KEY, 8);
       const oauthCfg = resolveGoogleOAuthConfig(env, request.url, request.headers);
       return jsonResponse({
         status: 'online',
-        ai: geminiOk || groqOk || cerebrasOk || openRouterOk || openAiOk,
+        ai: geminiOk || groqOk || cerebrasOk || openRouterOk || openAiOk || claudeOk || grokOk,
         voice: fishOk,
-        system: 'JARVIS ORB Core (Cloudflare Worker)',
+        system: 'J.A.R.V.I.S. Core (Cloudflare Worker)',
+        creator: 'SHARAN V (11-A1)',
         mode: 'production',
         hasGeminiKey: geminiOk,
         hasGroqKey: groqOk,
         hasCerebrasKey: cerebrasOk,
         hasOpenRouterKey: openRouterOk,
         hasOpenAIKey: openAiOk,
+        hasClaudeKey: claudeOk,
+        hasGrokKey: grokOk,
         hasFishAudioKey: fishOk,
         gmailOAuthConfigured: oauthCfg.configured,
         providers: {
@@ -1179,67 +2203,29 @@ export default {
           cerebras: cerebrasOk ? 'online' : 'unavailable',
           openrouter: openRouterOk ? 'online' : 'unavailable',
           openai: openAiOk ? 'online' : 'unavailable',
+          claude: claudeOk ? 'online' : 'unavailable',
+          grok: grokOk ? 'online' : 'unavailable',
           fishAudio: fishOk ? 'online' : 'unavailable',
         },
         timestamp: new Date().toISOString(),
       });
     }
 
-    if (url.pathname === '/api/providers') {
-      const geminiOk = isKeySet(env.GEMINI_API_KEY, 20);
-      const groqOk = isKeySet(env.GROQ_API_KEY);
-      const cerebrasOk = isKeySet(env.CEREBRAS_API_KEY);
-      const openRouterOk = isKeySet(env.OPENROUTER_API_KEY);
-      const openAiOk = isKeySet(env.OPENAI_API_KEY);
+    if (url.pathname === '/api/providers' && request.method === 'GET') {
+      const verify = url.searchParams.get('verify') === '1' || url.searchParams.get('verify') === 'true';
+      const providers = await runEdgeProvidersHealthCheck(env, verify);
       return jsonResponse({
         defaultMode: 'auto',
-        providers: [
-          {
-            id: 'gemini',
-            name: 'Google Gemini',
-            available: geminiOk,
-            keyConfigured: geminiOk,
-            status: geminiOk ? 'online' : 'unavailable',
-            activeModel: cleanKey(env.GEMINI_MODEL) || 'gemini-2.5-flash',
-            tier: 'free_tier_key',
-          },
-          {
-            id: 'groq',
-            name: 'Groq LPU Inference',
-            available: groqOk,
-            keyConfigured: groqOk,
-            status: groqOk ? 'online' : 'unavailable',
-            activeModel: cleanKey(env.GROQ_MODEL) || 'llama-3.3-70b-versatile',
-            tier: 'free_tier_key',
-          },
-          {
-            id: 'cerebras',
-            name: 'Cerebras Cloud Inference',
-            available: cerebrasOk,
-            keyConfigured: cerebrasOk,
-            status: cerebrasOk ? 'online' : 'unavailable',
-            activeModel: cleanKey(env.CEREBRAS_MODEL) || 'llama-3.3-70b',
-            tier: 'free_tier_key',
-          },
-          {
-            id: 'openrouter',
-            name: 'OpenRouter AI',
-            available: openRouterOk,
-            keyConfigured: openRouterOk,
-            status: openRouterOk ? 'online' : 'unavailable',
-            activeModel: cleanKey(env.OPENROUTER_MODEL) || 'openai/gpt-4o-mini',
-            tier: 'paid_key',
-          },
-          {
-            id: 'openai',
-            name: 'OpenAI GPT',
-            available: openAiOk,
-            keyConfigured: openAiOk,
-            status: openAiOk ? 'online' : 'unavailable',
-            activeModel: cleanKey(env.OPENAI_MODEL) || 'gpt-4o-mini',
-            tier: 'paid_key',
-          },
-        ],
+        providers,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    if (url.pathname === '/api/providers/health-check' && request.method === 'POST') {
+      const providers = await runEdgeProvidersHealthCheck(env, true);
+      return jsonResponse({
+        ok: true,
+        providers,
         timestamp: new Date().toISOString(),
       });
     }
@@ -1249,23 +2235,70 @@ export default {
     // ============================================================
     if ((url.pathname === '/api/auth/google' || url.pathname === '/api/gmail/auth/start') && request.method === 'GET') {
       const cfg = resolveGoogleOAuthConfig(env, request.url, request.headers);
+      const isJsonMode = url.searchParams.get('mode') === 'json';
+      const isPopup = url.searchParams.get('popup') === '1' || url.searchParams.get('popup') === 'true';
+
       if (!cfg.configured) {
+        if (isJsonMode) {
+          return jsonResponse(
+            {
+              ok: false,
+              configured: false,
+              redirectUri: cfg.redirectUri || `${url.origin}/api/auth/google/callback`,
+              error: cfg.error,
+            },
+            503
+          );
+        }
         const wantsHtml = (request.headers.get('accept') || '').includes('text/html');
+        if (wantsHtml && isPopup) {
+          return new Response(
+            renderOAuthPopupResultHtml({
+              ok: false,
+              error: cfg.error || 'Google authentication is not configured yet.',
+              origin: url.origin,
+            }),
+            {
+              status: 503,
+              headers: {
+                'Content-Type': 'text/html; charset=utf-8',
+                'Cache-Control': 'no-store',
+              },
+            }
+          );
+        }
         if (wantsHtml) {
           const back = new URL('/', url.origin);
           back.searchParams.set('gmail_auth', 'error');
           back.searchParams.set('message', cfg.error || 'Google authentication is not configured.');
           return Response.redirect(back.toString(), 302);
         }
-        return jsonResponse({ ok: false, configured: false, error: cfg.error }, 503);
+        return jsonResponse({ ok: false, configured: false, redirectUri: cfg.redirectUri, error: cfg.error }, 503);
       }
 
       const includeSend = url.searchParams.get('includeSend') === '1' || url.searchParams.get('includeSend') === 'true';
+      const includeCalendar = url.searchParams.get('includeCalendar') === '1' || url.searchParams.get('includeCalendar') === 'true';
       const { authUrl, stateCookieValue } = await createOAuthAuthorizationRequest({
         config: cfg,
         jarvisUserKey: normalizeUserKey(request),
         includeSend,
+        includeCalendar,
+        isPopup,
       });
+
+      if (isJsonMode) {
+        return jsonResponse(
+          {
+            ok: true,
+            configured: true,
+            authUrl,
+            redirectUri: cfg.redirectUri,
+            isPopup,
+          },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
 
       const headers = new Headers();
       headers.set('Location', authUrl);
@@ -1279,25 +2312,27 @@ export default {
 
     if (url.pathname === '/api/auth/google/callback' && request.method === 'GET') {
       const cfg = resolveGoogleOAuthConfig(env, request.url, request.headers);
-      const redirectWithStatus = (statusVal: 'connected' | 'error', msg?: string) => {
+      const respondCallback = (statusVal: 'connected' | 'error', msg?: string, isPopup = false, email?: string | null) => {
+        const headers = new Headers({ 'Cache-Control': 'no-store' });
+        headers.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, '', { maxAgeSeconds: 0, isHttps }));
+        if (isPopup) {
+          headers.set('Content-Type', 'text/html; charset=utf-8');
+          return new Response(
+            renderOAuthPopupResultHtml({
+              ok: statusVal === 'connected',
+              email: email || null,
+              error: statusVal === 'error' ? msg : null,
+              origin: url.origin,
+            }),
+            { status: statusVal === 'connected' ? 200 : 400, headers }
+          );
+        }
         const dest = new URL('/', url.origin);
         dest.searchParams.set('gmail_auth', statusVal);
         if (msg) dest.searchParams.set('message', msg.slice(0, 180));
-        const headers = new Headers();
         headers.set('Location', dest.toString());
-        headers.set('Cache-Control', 'no-store');
-        headers.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, '', { maxAgeSeconds: 0, isHttps }));
         return new Response(null, { status: 302, headers });
       };
-
-      const oauthError = url.searchParams.get('error');
-      if (oauthError) {
-        return redirectWithStatus('error', mapSafeGoogleOAuthError(oauthError));
-      }
-
-      if (!cfg.configured) {
-        return redirectWithStatus('error', cfg.error || 'Google authentication is not configured.');
-      }
 
       const code = url.searchParams.get('code');
       const returnedState = url.searchParams.get('state');
@@ -1307,8 +2342,19 @@ export default {
         returnedState,
         encryptionSecret: cfg.encryptionSecret,
       });
+      const isPopup = Boolean(stateCheck.payload?.isPopup);
+
+      const oauthError = url.searchParams.get('error');
+      if (oauthError) {
+        return respondCallback('error', mapSafeGoogleOAuthError(oauthError), isPopup);
+      }
+
+      if (!cfg.configured) {
+        return respondCallback('error', cfg.error || 'Google authentication is not configured.', isPopup);
+      }
+
       if (!stateCheck.ok || !stateCheck.payload || !code) {
-        return redirectWithStatus('error', stateCheck.error || 'Missing authorization code from Google.');
+        return respondCallback('error', stateCheck.error || 'Missing authorization code from Google.', isPopup);
       }
 
       const tokenRes = await exchangeGoogleAuthorizationCode({
@@ -1318,7 +2364,7 @@ export default {
         redirectUri: stateCheck.payload.redirectUri,
       });
       if (!tokenRes.ok || !tokenRes.accessToken) {
-        return redirectWithStatus('error', tokenRes.error);
+        return respondCallback('error', tokenRes.error, isPopup);
       }
 
       const prof = await fetchGoogleAccountProfile(tokenRes.accessToken);
@@ -1342,9 +2388,7 @@ export default {
         cookieValue = `kv:${sessionId}`;
       }
 
-      const headers = new Headers();
-      headers.set('Location', new URL('/?gmail_auth=connected', url.origin).toString());
-      headers.set('Cache-Control', 'no-store');
+      const headers = new Headers({ 'Cache-Control': 'no-store' });
       headers.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, '', { maxAgeSeconds: 0, isHttps }));
       headers.append(
         'Set-Cookie',
@@ -1353,6 +2397,18 @@ export default {
           isHttps,
         })
       );
+      if (isPopup) {
+        headers.set('Content-Type', 'text/html; charset=utf-8');
+        return new Response(
+          renderOAuthPopupResultHtml({
+            ok: true,
+            email: bundle.email || null,
+            origin: url.origin,
+          }),
+          { status: 200, headers }
+        );
+      }
+      headers.set('Location', new URL('/?gmail_auth=connected', url.origin).toString());
       return new Response(null, { status: 302, headers });
     }
 
@@ -1370,17 +2426,29 @@ export default {
         );
       }
 
+      const scopes = sess.session?.scopes || [];
+      const canSend =
+        scopes.includes(GMAIL_SEND_SCOPE) ||
+        scopes.includes(GMAIL_COMPOSE_SCOPE) ||
+        scopes.includes(GMAIL_MODIFY_SCOPE);
+      const canReadCalendar = hasCalendarReadScope(scopes);
+      const canWriteCalendar = hasCalendarWriteScope(scopes);
+
       return jsonResponse(
         {
           ok: true,
           configured: cfg.configured,
           oauthConfigured: cfg.configured,
+          redirectUri: cfg.redirectUri || `${url.origin}/api/auth/google/callback`,
           connected: Boolean(sess.session),
+          calendarConnected: Boolean(sess.session) && canReadCalendar,
           needsReconnect: Boolean(sess.revoked),
           email: sess.session?.email || null,
           displayName: sess.session?.displayName || null,
-          scopes: sess.session?.scopes || [],
-          canSend: Boolean(sess.session?.scopes?.includes(GMAIL_SEND_SCOPE)),
+          scopes,
+          canSend,
+          canReadCalendar,
+          canWriteCalendar,
           error: sess.revoked ? sess.error || 'Your Gmail session expired. Please reconnect.' : null,
         },
         200,
@@ -1421,15 +2489,49 @@ export default {
       }
       const q = url.searchParams.get('q') || '';
       const scopeRaw = (url.searchParams.get('scope') || '').toLowerCase();
-      const maxResults = Number(url.searchParams.get('maxResults') || 10);
+      const label = (url.searchParams.get('label') || '').trim();
+      const maxResults = Number(url.searchParams.get('maxResults') || 15);
       const headers = sess.refreshedCookieHeader ? { 'Set-Cookie': sess.refreshedCookieHeader } : undefined;
       if (url.pathname === '/api/gmail/history' || scopeRaw === 'sent' || scopeRaw === 'received' || scopeRaw === 'all') {
         const scope = scopeRaw === 'sent' || scopeRaw === 'received' ? scopeRaw : 'all';
         const out = await searchEdgeGmailHistory(sess.session.accessToken, { query: q, scope, maxResults });
         return jsonResponse(out, out.status || 200, headers);
       }
-      const out = await listEdgeGmailMessages(sess.session.accessToken, { q, maxResults });
+      const out = await listEdgeGmailMessages(sess.session.accessToken, {
+        q,
+        labelIds: label ? [label] : undefined,
+        maxResults,
+      });
       return jsonResponse(out, out.status || 200, headers);
+    }
+
+    if (url.pathname === '/api/gmail/drafts' && request.method === 'GET') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+      }
+      const maxResults = Number(url.searchParams.get('maxResults') || 12);
+      const out = await listEdgeGmailDrafts(sess.session.accessToken, maxResults);
+      return jsonResponse(out, out.status || 200);
+    }
+
+    if (url.pathname === '/api/gmail/drafts' && request.method === 'POST') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+      }
+      const body: any = await request.json().catch(() => ({}));
+      const out = await saveEdgeGmailDraft(sess.session.accessToken, {
+        to: String(body?.to || '').trim(),
+        cc: typeof body?.cc === 'string' ? body.cc.trim() : undefined,
+        bcc: typeof body?.bcc === 'string' ? body.bcc.trim() : undefined,
+        subject: String(body?.subject || '').trim(),
+        body: String(body?.body || ''),
+        threadId: typeof body?.threadId === 'string' ? body.threadId : undefined,
+        inReplyTo: typeof body?.inReplyTo === 'string' ? body.inReplyTo : undefined,
+        attachments: Array.isArray(body?.attachments) ? (body.attachments as EmailAttachmentInput[]) : undefined,
+      });
+      return jsonResponse(out, out.status || 200);
     }
 
     if (url.pathname.startsWith('/api/gmail/messages/') && request.method === 'GET') {
@@ -1484,7 +2586,7 @@ export default {
       if (!sess.session) {
         return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
       }
-      if (!sess.session.scopes.includes(GMAIL_SEND_SCOPE)) {
+      if (!hasGmailSendPermission(sess.session.scopes)) {
         return jsonResponse(
           {
             ok: false,
@@ -1494,7 +2596,11 @@ export default {
         );
       }
       const body: any = await request.json().catch(() => ({}));
+      const attachments: EmailAttachmentInput[] = Array.isArray(body?.attachments)
+        ? body.attachments.slice(0, 5)
+        : [];
       const draft: EmailComposePreview = {
+        draftId: typeof body?.draftId === 'string' ? body.draftId : createIsolatedDraftId(),
         mode: body?.mode === 'reply' || body?.mode === 'reply_all' || body?.mode === 'forward' ? body.mode : 'compose',
         to: String(body?.to || '').trim(),
         cc: typeof body?.cc === 'string' ? body.cc.trim() : undefined,
@@ -1503,8 +2609,9 @@ export default {
         body: String(body?.body || ''),
         threadId: typeof body?.threadId === 'string' ? body.threadId : null,
         inReplyTo: typeof body?.inReplyTo === 'string' ? body.inReplyTo : null,
+        attachments,
       };
-      if (!draft.to || !isValidEmailAddressList(draft.to).valid) {
+      if (!draft.to || !isValidEmailAddressListStrict(draft.to).valid) {
         return jsonResponse({ ok: false, error: 'A valid recipient email address (To) is required.' }, 400);
       }
       if (body?.explicitConfirmed !== true) {
@@ -1549,8 +2656,23 @@ export default {
         body: draft.body,
         threadId: draft.threadId || undefined,
         inReplyTo: draft.inReplyTo || undefined,
+        attachments,
       });
       return jsonResponse(sent, sent.status || 200);
+    }
+
+    if (url.pathname.match(/^\/api\/gmail\/messages\/[^/]+\/modify$/) && request.method === 'POST') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+      }
+      const msgId = url.pathname.split('/')[4] || '';
+      const body: any = await request.json().catch(() => ({}));
+      const out = await modifyEdgeGmailLabels(sess.session.accessToken, msgId, {
+        addLabelIds: Array.isArray(body?.addLabelIds) ? body.addLabelIds.map(String) : [],
+        removeLabelIds: Array.isArray(body?.removeLabelIds) ? body.removeLabelIds.map(String) : [],
+      });
+      return jsonResponse(out, out.status || 200);
     }
 
     if (url.pathname.match(/^\/api\/gmail\/messages\/[^/]+\/trash$/) && request.method === 'POST') {
@@ -1576,47 +2698,264 @@ export default {
       const body: any = await request.json().catch(() => ({}));
       const decision = body?.decision === 'reject' ? 'reject' : 'approve';
       const sess = await readWorkerGmailSession(request, env);
-      const outcome = await resolveEdgeConfirmation(env, sess.session, token, decision);
-      return jsonResponse({
-        ok: outcome.ok,
-        reply: outcome.reply,
-        pendingConfirmation: outcome.pendingConfirmation,
-        emailPreview: outcome.emailPreview,
-        toolTraces: [],
-        routing: {
-          activeProvider: 'knowledge',
-          activeProviderName: 'Gmail Security Gate',
-          routingMode: 'auto',
-          intent: outcome.intent,
-          answerDepth: 'simple',
-          fallbackUsed: false,
-          verificationStatus: outcome.ok ? 'verified' : 'not_applicable',
+      const outcome = await resolveEdgeConfirmation(env, sess.session, token, decision, isHttps);
+      const headers = new Headers();
+      if (outcome.workflowCookieHeader) headers.append('Set-Cookie', outcome.workflowCookieHeader);
+      return jsonResponse(
+        {
+          ok: outcome.ok,
+          reply: outcome.reply,
+          pendingConfirmation: outcome.pendingConfirmation,
+          emailPreview: outcome.emailPreview,
+          gmailMessageId: outcome.gmailMessageId || null,
+          toolTraces: [],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Gmail Security Gate',
+            routingMode: 'auto',
+            intent: outcome.intent,
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: outcome.ok ? 'verified' : 'not_applicable',
+          },
         },
+        200,
+        headers
+      );
+    }
+
+    if (url.pathname === '/api/image-generation' && request.method === 'POST') {
+      const body: any = await request.json().catch(() => ({}));
+      const prompt = String(body?.prompt || '').trim();
+      if (!prompt) {
+        return jsonResponse({ ok: false, error: 'Image prompt is required.' }, 400);
+      }
+      const outcome = await generateImageEdge({
+        prompt,
+        aspectRatio: body?.aspectRatio,
+        quality: body?.quality,
+        model: body?.model,
+        geminiApiKey: env.GEMINI_API_KEY,
+        workersAiBinding: env.AI,
+      });
+      if (!outcome.ok || !outcome.imageDataUrl) {
+        return jsonResponse(
+          {
+            ok: false,
+            modelId: outcome.modelId,
+            requiresPaidKey: Boolean(outcome.requiresPaidKey),
+            error: outcome.error || 'Image generation failed.',
+          },
+          outcome.requiresPaidKey ? 402 : 502
+        );
+      }
+      return jsonResponse({
+        ok: true,
+        modelId: outcome.modelId,
+        mimeType: outcome.mimeType,
+        imageDataUrl: outcome.imageDataUrl,
+        revisedPrompt: outcome.revisedPrompt ?? null,
+      });
+    }
+
+    if (url.pathname === '/api/image-generation/history' && request.method === 'GET') {
+      return jsonResponse({ ok: true, images: [], edgeFallback: true });
+    }
+
+    if (url.pathname === '/api/research/history' && request.method === 'GET') {
+      return jsonResponse({ ok: true, sessions: [], edgeFallback: true });
+    }
+
+    if (url.pathname === '/api/agents/runs' && request.method === 'GET') {
+      return jsonResponse({ ok: true, runs: [], edgeFallback: true });
+    }
+
+    // Google Calendar v3 REST Edge Routes
+    if (url.pathname === '/api/calendar/events' && request.method === 'GET') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+      }
+      if (!hasCalendarReadScope(sess.session.scopes)) {
+        return jsonResponse({
+          ok: false,
+          needsCalendarScope: true,
+          error: 'Google Calendar permission has not been granted yet. Enable "Also allow Google Calendar" and reconnect.',
+        }, 403);
+      }
+      const out = await listEdgeCalendarEvents(sess.session.accessToken, {
+        timeMin: url.searchParams.get('timeMin') || undefined,
+        timeMax: url.searchParams.get('timeMax') || undefined,
+        maxResults: url.searchParams.get('maxResults') ? Number(url.searchParams.get('maxResults')) : 15,
+        q: url.searchParams.get('q') || undefined,
+      });
+      return jsonResponse(out, out.status || 200);
+    }
+
+    if (url.pathname === '/api/calendar/today' && request.method === 'GET') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+      }
+      if (!hasCalendarReadScope(sess.session.scopes)) {
+        return jsonResponse({
+          ok: false,
+          needsCalendarScope: true,
+          error: 'Google Calendar permission has not been granted yet.',
+        }, 403);
+      }
+      const tzOffset = Number(url.searchParams.get('tzOffset') || 330);
+      const out = await getEdgeTodayCalendarSummary(sess.session.accessToken, Number.isFinite(tzOffset) ? tzOffset : 330);
+      return jsonResponse(out, out.status || 200);
+    }
+
+    if (url.pathname === '/api/calendar/availability' && request.method === 'POST') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+      }
+      if (!hasCalendarReadScope(sess.session.scopes)) {
+        return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar permission required.' }, 403);
+      }
+      const body: any = await request.json().catch(() => ({}));
+      const timeMin = String(body?.timeMin || '').trim();
+      const timeMax = String(body?.timeMax || '').trim();
+      if (!timeMin || !timeMax || Number.isNaN(Date.parse(timeMin)) || Number.isNaN(Date.parse(timeMax))) {
+        return jsonResponse({ ok: false, error: 'Valid ISO timeMin and timeMax are required.' }, 400);
+      }
+      const out = await checkEdgeCalendarAvailability(sess.session.accessToken, {
+        timeMin: new Date(timeMin).toISOString(),
+        timeMax: new Date(timeMax).toISOString(),
+      });
+      return jsonResponse(out, out.status || 200);
+    }
+
+    if (url.pathname === '/api/calendar/events' && request.method === 'POST') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+      }
+      if (!hasCalendarWriteScope(sess.session.scopes)) {
+        return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403);
+      }
+      const body: any = await request.json().catch(() => ({}));
+      const summary = String(body?.summary || '').trim().slice(0, 240);
+      const startIso = String(body?.startIso || '').trim();
+      const endIso = String(body?.endIso || '').trim();
+      if (!summary || !startIso || !endIso || Number.isNaN(Date.parse(startIso)) || Number.isNaN(Date.parse(endIso))) {
+        return jsonResponse({ ok: false, error: 'Summary, startIso, and endIso are required.' }, 400);
+      }
+      const eventInput = {
+        summary,
+        description: typeof body?.description === 'string' ? body.description.slice(0, 2000) : undefined,
+        location: typeof body?.location === 'string' ? body.location.slice(0, 300) : undefined,
+        startIso: new Date(startIso).toISOString(),
+        endIso: new Date(endIso).toISOString(),
+        timeZone: typeof body?.timeZone === 'string' ? body.timeZone.slice(0, 64) : undefined,
+      };
+      if (body?.explicitConfirmed !== true) {
+        const token = await sealEncryptedJson(
+          {
+            module: 'calendar',
+            action: 'create_calendar_event',
+            title: `Create Calendar Event: ${eventInput.summary}`,
+            description: `${new Date(eventInput.startIso).toLocaleString()} – ${new Date(eventInput.endIso).toLocaleTimeString()}`,
+            jarvisUserKey: normalizeUserKey(request),
+            expiresAt: Date.now() + 10 * 60_000,
+            eventInput,
+          } satisfies EdgeSealedConfirmationPayload,
+          getConfirmSecret(env),
+          'edge_confirm'
+        );
+        return jsonResponse({
+          ok: true,
+          status: 'awaiting_confirmation',
+          pendingConfirmation: {
+            token,
+            module: 'calendar',
+            action: 'create_calendar_event',
+            title: `Create Calendar Event: ${eventInput.summary}`,
+            description: `${new Date(eventInput.startIso).toLocaleString()} – ${new Date(eventInput.endIso).toLocaleTimeString()}`,
+            params: { eventInput },
+            sessionId: 'edge',
+            status: 'pending',
+            expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+            createdAt: new Date().toISOString(),
+          },
+          message: 'Confirmation required before adding this event to Google Calendar.',
+        });
+      }
+      const created = await createEdgeCalendarEvent(sess.session.accessToken, eventInput);
+      return jsonResponse(created, created.status || 200);
+    }
+
+    if (url.pathname.match(/^\/api\/calendar\/events\/[^/]+$/) && request.method === 'PATCH') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) return jsonResponse({ ok: false, error: 'Google account connection required.' }, 401);
+      if (!hasCalendarWriteScope(sess.session.scopes)) return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403);
+      const eventId = decodeURIComponent(url.pathname.split('/')[4] || '');
+      const body: any = await request.json().catch(() => ({}));
+      const startIso = String(body?.startIso || '').trim();
+      const endIso = String(body?.endIso || '').trim();
+      if (!eventId || !startIso || !endIso || Number.isNaN(Date.parse(startIso)) || Number.isNaN(Date.parse(endIso))) {
+        return jsonResponse({ ok: false, error: 'Valid eventId, startIso, and endIso are required.' }, 400);
+      }
+      const res = await rescheduleEdgeCalendarEvent(sess.session.accessToken, eventId, {
+        startIso: new Date(startIso).toISOString(),
+        endIso: new Date(endIso).toISOString(),
+        timeZone: body?.timeZone,
+        summary: body?.summary,
+      });
+      return jsonResponse(res, res.status || 200);
+    }
+
+    if (url.pathname.match(/^\/api\/calendar\/events\/[^/]+$/) && request.method === 'DELETE') {
+      const sess = await readWorkerGmailSession(request, env);
+      if (!sess.session) return jsonResponse({ ok: false, error: 'Google account connection required.' }, 401);
+      if (!hasCalendarWriteScope(sess.session.scopes)) return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403);
+      const eventId = decodeURIComponent(url.pathname.split('/')[4] || '');
+      const res = await cancelEdgeCalendarEvent(sess.session.accessToken, eventId);
+      return jsonResponse(res, res.status || 200);
+    }
+
+    if (url.pathname === '/api/vision/analyze' && request.method === 'POST') {
+      const body: any = await request.json().catch(() => ({}));
+      const ext = extractEdgeImagesFromBody(body);
+      if (!ext.ok) return jsonResponse({ ok: false, error: ext.error }, 400);
+      if (ext.images.length === 0) return jsonResponse({ ok: false, error: 'Image attachment data is required.' }, 400);
+      return jsonResponse({
+        ok: true,
+        count: ext.images.length,
+        visionModelUsed: cleanKey(env.GEMINI_MODEL) || cleanKey(env.GROQ_VISION_MODEL) || DEFAULT_FREE_PRIMARY_MODEL,
       });
     }
 
     if ((url.pathname === '/api/chat' || url.pathname === '/api/assistant') && request.method === 'POST') {
       const t0 = Date.now();
-      const body = await request.json().catch(() => ({}));
-      if (!body?.message || !String(body.message).trim()) {
-        return jsonResponse({ error: 'Message content is required.' }, 400);
+      const body: any = await request.json().catch(() => ({}));
+      const hasAttachment = Boolean(body?.imageAttachment?.data || (Array.isArray(body?.images) && body.images.length > 0));
+      if ((!body?.message || !String(body.message).trim()) && !hasAttachment) {
+        return jsonResponse({ error: 'Message content or image attachment is required.' }, 400);
       }
       const res: any = await handleChatEdge(env, request, body);
-      const headers = res.refreshedCookieHeader ? { 'Set-Cookie': res.refreshedCookieHeader } : undefined;
-      delete res.refreshedCookieHeader;
+      const headers = new Headers();
+      if (Array.isArray(res.setCookieHeaders)) {
+        for (const c of res.setCookieHeaders) headers.append('Set-Cookie', c);
+      }
+      delete res.setCookieHeaders;
       return jsonResponse({ ...res, latencyMs: Date.now() - t0 }, 200, headers);
     }
 
     if (url.pathname === '/api/chat/stream' && request.method === 'POST') {
       const t0 = Date.now();
-      const body = await request.json().catch(() => ({}));
+      const body: any = await request.json().catch(() => ({}));
       const res: any = await handleChatEdge(env, request, body);
       const headers = new Headers({
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
       });
-      if (res.refreshedCookieHeader) {
-        headers.append('Set-Cookie', res.refreshedCookieHeader);
+      if (Array.isArray(res.setCookieHeaders)) {
+        for (const c of res.setCookieHeaders) headers.append('Set-Cookie', c);
       }
       const ssePayload =
         `data: ${JSON.stringify({ chunk: res.reply })}\n\n` +
@@ -1625,6 +2964,8 @@ export default {
           fullText: res.reply,
           sources: res.sources || [],
           answerCard: res.answerCard || null,
+          codeArtifacts: res.codeArtifacts || [],
+          suggestedWidgets: res.suggestedWidgets || [],
           pendingConfirmation: res.pendingConfirmation || null,
           emailPreview: res.emailPreview || null,
           toolTraces: res.toolTraces || [],
@@ -1687,6 +3028,215 @@ export default {
           limit: Number.isFinite(limit) ? limit : 50,
         }),
       });
+    }
+
+    // Lightweight Edge Document Analyzer for text/CSV/JSON/Markdown/source-code files
+    if (url.pathname === '/api/document/analyze' && request.method === 'POST') {
+      const body: any = await request.json().catch(() => ({}));
+      const doc = body?.document || body;
+      const name = String(doc?.name || 'document.txt').trim();
+      const rawData = String(doc?.data || '').trim();
+      if (!rawData) {
+        return jsonResponse({ ok: false, error: 'Document content is required.' }, 400);
+      }
+      const ext = name.split('.').pop()?.toLowerCase() || 'txt';
+      const isTextLike = ['txt', 'md', 'csv', 'json', 'ts', 'tsx', 'js', 'jsx', 'py', 'html', 'css', 'sql', 'yaml', 'yml', 'xml', 'sh'].includes(ext);
+      if (!isTextLike) {
+        return jsonResponse({
+          ok: false,
+          fileName: name,
+          format: ext,
+          error: `Binary ${ext.toUpperCase()} parsing is handled by the full Node server; upload plain text, Markdown, CSV, JSON, or code on Edge.`,
+        }, 400);
+      }
+      const cleanedB64 = rawData.replace(/^data:[^;]+;base64,/i, '');
+      let decoded = rawData;
+      if (/^[A-Za-z0-9+/=\s]+$/.test(cleanedB64) && cleanedB64.length % 4 === 0 && !rawData.includes('\n')) {
+        try {
+          decoded = atob(cleanedB64.replace(/\s+/g, ''));
+        } catch {
+          decoded = rawData;
+        }
+      }
+      const limited = decoded.slice(0, 48000);
+      const wordCount = limited.split(/\s+/).filter(Boolean).length;
+      const lineCount = limited.split(/\r?\n/).length;
+      return jsonResponse({
+        ok: true,
+        fileName: name,
+        format: ['csv', 'json', 'md', 'txt'].includes(ext) ? ext : 'code',
+        sizeBytes: decoded.length,
+        extractedText: limited,
+        wordCount,
+        lineCount,
+        truncated: decoded.length > limited.length,
+      });
+    }
+
+    if (url.pathname === '/api/intelligence/modes' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        modes: Object.values(INTELLIGENCE_MODES),
+        agents: SPECIALIST_AGENT_LIST,
+        personalityStyles: Object.values(PERSONALITY_STYLE_CATALOG),
+      });
+    }
+
+    if (url.pathname === '/api/data-studio/analyze' && request.method === 'POST') {
+      const body: any = await request.json().catch(() => ({}));
+      const content = String(body?.content || '');
+      const format = body?.format === 'json' || body?.format === 'csv' ? body.format : undefined;
+      const analysis = DataScienceService.analyzeDataset({ content, format });
+      return jsonResponse(analysis, analysis.ok ? 200 : 400);
+    }
+
+    if (url.pathname === '/api/system/digital-twin' && request.method === 'GET') {
+      const configuredProviders = [
+        { id: 'gemini', configured: Boolean(env.GEMINI_API_KEY?.trim()), tier: 'free_tier_key' },
+        { id: 'groq', configured: Boolean(env.GROQ_API_KEY?.trim()), tier: 'free_tier_key' },
+        { id: 'cerebras', configured: Boolean(env.CEREBRAS_API_KEY?.trim()), tier: 'free_tier_key' },
+        { id: 'openrouter', configured: Boolean(env.OPENROUTER_API_KEY?.trim()), tier: 'free_tier_key' },
+        { id: 'openai', configured: Boolean(env.OPENAI_API_KEY?.trim()), tier: 'paid_key' },
+        { id: 'workers_ai', configured: Boolean(env.AI), tier: 'free_keyless' },
+      ];
+      return jsonResponse({
+        ok: true,
+        edgeFallback: true,
+        twin: {
+          generatedAt: new Date().toISOString(),
+          runtime: 'cloudflare_worker',
+          agentCount: SPECIALIST_AGENT_LIST.length,
+          widgetCount: 18,
+          apiRoutesCount: 48,
+          builtinPluginsCount: 6,
+          providersConfigured: configuredProviders,
+          databaseCounts: {},
+          recentOpenIncidents: 0,
+          activeTasksCount: 0,
+          envFlags: {
+            GEMINI_API_KEY: Boolean(env.GEMINI_API_KEY?.trim()),
+            GROQ_API_KEY: Boolean(env.GROQ_API_KEY?.trim()),
+            CEREBRAS_API_KEY: Boolean(env.CEREBRAS_API_KEY?.trim()),
+            OPENROUTER_API_KEY: Boolean(env.OPENROUTER_API_KEY?.trim()),
+            OPENAI_API_KEY: Boolean(env.OPENAI_API_KEY?.trim()),
+            GOOGLE_OAUTH_CLIENT_ID: Boolean(env.GOOGLE_CLIENT_ID?.trim()),
+          },
+        },
+      });
+    }
+
+    if (url.pathname === '/api/jace/context' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        edgeFallback: true,
+        context: {
+          sessionId: url.searchParams.get('sessionId') || 'default',
+          userId: 'default',
+          generatedAt: new Date().toISOString(),
+          isOffline: false,
+          activeTopic: null,
+          openWidgets: [],
+          activeAutonomousTasksCount: 0,
+          pendingConfirmationsCount: 0,
+          indexedDocumentsCount: 0,
+          recentDocumentTitles: [],
+          dueRemindersCount: 0,
+          openIncidentsCount: 0,
+          weakJeeChapters: [],
+          compactSummary: 'Cloudflare Edge Worker runtime active.',
+        },
+      });
+    }
+
+    if (url.pathname === '/api/jace/suggestions' && request.method === 'GET') {
+      return jsonResponse({ ok: true, edgeFallback: true, suggestions: [] });
+    }
+    if (url.pathname === '/api/workspace/tasks' && request.method === 'GET') {
+      return jsonResponse({ ok: true, edgeFallback: true, tasks: [] });
+    }
+    if (url.pathname === '/api/workflows' && request.method === 'GET') {
+      return jsonResponse({ ok: true, edgeFallback: true, workflows: [], executions: [] });
+    }
+    if (url.pathname === '/api/knowledge-graph' && request.method === 'GET') {
+      return jsonResponse({ ok: true, edgeFallback: true, nodes: [], edges: [] });
+    }
+    if (url.pathname === '/api/system/incidents' && request.method === 'GET') {
+      return jsonResponse({ ok: true, edgeFallback: true, incidents: [] });
+    }
+    if (url.pathname === '/api/plugins' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        edgeFallback: true,
+        plugins: [
+          {
+            id: 'plugin_data_profiler',
+            name: 'CSV & JSON Data Science Profiler',
+            version: '1.0.0',
+            description: 'Statistical schema inference, anomaly detection, and cleaned previews (active on Edge).',
+            category: 'data',
+            permissions: ['data:read_upload'],
+            enabled: true,
+            isBuiltin: true,
+            status: 'active',
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+      });
+    }
+
+    if (url.pathname.startsWith('/api/productivity/tasks')) {
+      if (request.method === 'POST') {
+        const body: any = await request.json().catch(() => ({}));
+        const title = String(body?.title || '').trim().slice(0, 240);
+        if (!title) return jsonResponse({ ok: false, error: 'Task title is required.' }, 400);
+        const now = new Date().toISOString();
+        return jsonResponse(
+          {
+            ok: true,
+            edgeFallback: true,
+            task: {
+              id: `edge_task_${Date.now().toString(36)}`,
+              userId: 'default',
+              title,
+              notes: body?.notes ? String(body.notes) : null,
+              priority: ['low', 'medium', 'high'].includes(body?.priority) ? body.priority : 'medium',
+              status: ['todo', 'in_progress', 'done'].includes(body?.status) ? body.status : 'todo',
+              dueAt: body?.dueAt ? String(body.dueAt) : null,
+              tags: Array.isArray(body?.tags) ? body.tags.map(String) : [],
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+          201
+        );
+      }
+      return jsonResponse({ ok: true, tasks: [], edgeFallback: true });
+    }
+    if (url.pathname.startsWith('/api/productivity/notes')) {
+      if (request.method === 'POST') {
+        const body: any = await request.json().catch(() => ({}));
+        const title = String(body?.title || '').trim().slice(0, 200) || 'Untitled Note';
+        const now = new Date().toISOString();
+        return jsonResponse(
+          {
+            ok: true,
+            edgeFallback: true,
+            note: {
+              id: `edge_note_${Date.now().toString(36)}`,
+              userId: 'default',
+              title,
+              content: String(body?.content || ''),
+              category: String(body?.category || 'general'),
+              pinned: Boolean(body?.pinned),
+              tags: Array.isArray(body?.tags) ? body.tags.map(String) : [],
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+          201
+        );
+      }
+      return jsonResponse({ ok: true, notes: [], edgeFallback: true });
     }
 
     // Safe Edge fallbacks for frontend startup polling routes (prevent HTML fallback on /api/*)

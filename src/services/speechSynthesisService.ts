@@ -232,6 +232,7 @@ class SpeechSynthesisService {
           this.startTimeoutId = null;
         }
         this.isSpeaking = true;
+        this.isPaused = false;
         soundEffects.playSpeechStart();
         audioAnalyzer.startSpeakingCadence();
         onStart?.();
@@ -240,6 +241,7 @@ class SpeechSynthesisService {
       utterance.onend = () => {
         clearActiveTimers();
         this.isSpeaking = false;
+        this.isPaused = false;
         this.currentUtterance = null;
         audioAnalyzer.stopSpeakingCadence();
         onEnd?.();
@@ -250,6 +252,7 @@ class SpeechSynthesisService {
         clearActiveTimers();
         console.warn('Speech synthesis utterance error:', e);
         this.isSpeaking = false;
+        this.isPaused = false;
         this.currentUtterance = null;
         audioAnalyzer.stopSpeakingCadence();
         onError?.(e);
@@ -260,7 +263,7 @@ class SpeechSynthesisService {
       this.resumeIntervalId = setInterval(() => {
         if (!this.isSpeaking) {
           clearActiveTimers();
-        } else if (this.synth?.paused) {
+        } else if (this.synth?.paused && !this.isPaused) {
           this.synth.resume();
         }
       }, 5000);
@@ -319,7 +322,40 @@ class SpeechSynthesisService {
     }
     audioAnalyzer.stopSpeakingCadence();
     this.isSpeaking = false;
+    this.isPaused = false;
     this.currentUtterance = null;
+  }
+
+  public pause(): boolean {
+    if (this.synth && this.isSpeaking && !this.isPaused) {
+      try {
+        this.synth.pause();
+        this.isPaused = true;
+        audioAnalyzer.stopSpeakingCadence();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  public resume(): boolean {
+    if (this.synth && this.isPaused) {
+      try {
+        this.isPaused = false;
+        this.synth.resume();
+        audioAnalyzer.startSpeakingCadence();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  public getIsPaused(): boolean {
+    return this.isPaused;
   }
 
   public enqueue(

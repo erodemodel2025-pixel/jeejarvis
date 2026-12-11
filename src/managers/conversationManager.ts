@@ -9,6 +9,9 @@
  * - Context-aware follow-up suggestions
  */
 
+import { resolveIntelligenceMode } from '../config/modelConfig';
+import { extractCodeArtifactsFromReply, orchestrateQuery } from '../intelligence/agentOrchestrator';
+import { JaceEngine } from '../intelligence/jaceEngine';
 import { getJarvisDatabase } from '../db/jarvisDatabase';
 import { classifyQuestionDomain } from '../intelligence/questionClassifier';
 import type {
@@ -16,11 +19,15 @@ import type {
   ApiProviderId,
   ApiRoutingMetadata,
   CentralToolTrace,
+  CodeArtifactPayload,
   ConversationSummaryRecord,
   DocumentAnalysisResult,
   DocumentAttachment,
+  EducationBoard,
   EmailComposePreview,
+  IntelligenceMode,
   PendingConfirmationRecord,
+  PersonalityStyle,
   QuestionDomain,
   ResearchMode,
   ResearchReport,
@@ -39,13 +46,18 @@ export interface ConversationTurnInput {
   gmailAccessToken?: string | null;
   gmailUserEmail?: string | null;
   languageMode?: unknown;
+  educationBoard?: EducationBoard;
   conversationHistory?: unknown;
   history?: unknown;
   userMemoryContext?: unknown;
   imageAttachment?: { data: string; mimeType: string; name?: string; captureSource?: 'upload' | 'paste' | 'screen_capture' } | null;
+  images?: Array<{ data: string; mimeType: string; name?: string; captureSource?: 'upload' | 'paste' | 'screen_capture' }> | null;
   documentAttachment?: DocumentAttachment | null;
   educationalMode?: unknown;
   voiceMode?: unknown;
+  intelligenceMode?: unknown;
+  personalityStyle?: PersonalityStyle | null;
+  openWidgets?: string[];
   responseLength?: unknown;
   isVoiceQuery?: unknown;
   timezone?: unknown;
@@ -79,6 +91,8 @@ export interface ConversationTurnOutput {
   researchReport?: ResearchReport | null;
   visionAnalysis?: VisionAnalysisResult | null;
   documentAnalysis?: DocumentAnalysisResult | null;
+  codeArtifacts?: CodeArtifactPayload[];
+  suggestedWidgets?: string[];
   toolTraces?: CentralToolTrace[];
   latencyMs: number;
 }
@@ -120,6 +134,17 @@ export class ConversationManager {
       return ['இதை மேலும் எளிமையாக விளக்குங்கள்', 'நடைமுறை உதாரணம் ஒன்று சொல்லுங்கள்'];
     }
 
+    if (params.effectiveLang === 'hi') {
+      if (params.domain === 'physics' || params.domain === 'chemistry' || params.domain === 'mathematics' || params.domain === 'science_research') {
+        return [
+          shortTopic ? `${shortTopic} पर एक अभ्यास प्रश्न दिखाएँ` : 'इस पर एक अभ्यास प्रश्न दें',
+          'इसमें छात्र कौन-सी सामान्य गलती करते हैं?',
+          'मुख्य सूत्र और शर्त संक्षेप में बताएँ',
+        ];
+      }
+      return ['इसे एक आसान उदाहरण के साथ समझाएँ', 'मुख्य बिंदु संक्षेप में लिखें'];
+    }
+
     if (params.effectiveLang === 'tanglish') {
       if (params.domain === 'physics' || params.domain === 'chemistry' || params.domain === 'mathematics') {
         return [
@@ -136,28 +161,28 @@ export class ConversationManager {
       case 'chemistry':
       case 'mathematics':
         return [
-          shortTopic ? `Give me a JEE-level practice problem on ${shortTopic}` : 'Show a quick JEE practice problem on this',
-          'What common exam trap should I avoid here?',
+          shortTopic ? `Give me a practice problem on ${shortTopic}` : 'Show a quick practice problem on this',
+          'Explain the core intuition and edge cases',
           'Summarize the key formula and validity condition',
         ];
       case 'engineering_jee':
       case 'career_guidance':
         return [
-          'Compare top college or exam pathways for this',
-          'What skills should I prioritize in Year 1?',
+          'Compare pathways and trade-offs for this',
+          'What foundational skills should I prioritize first?',
         ];
       case 'computer_science':
         return [
-          'Show a clean code example for this',
-          'What is the time and space complexity?',
+          'Show a clean production-ready code example',
+          'Explain time/space complexity and edge cases',
         ];
       case 'everyday_conversation':
       case 'personal_social':
         return [];
       default:
         return shortTopic
-          ? [`Tell me more about ${shortTopic}`, 'Summarize the key takeaway briefly']
-          : ['Give me a practical example', 'Summarize in 2 sentences'];
+          ? [`Explore ${shortTopic} deeper`, 'Summarize the key takeaways as action items']
+          : ['Give me a concrete practical example', 'Summarize the key takeaways briefly'];
     }
   }
 
@@ -243,7 +268,8 @@ export class ConversationManager {
   ): Promise<ConversationTurnOutput> {
     const reqStart = Date.now();
     const db = getJarvisDatabase();
-    const prefs = MemoryManager.getPreferences();
+    const userId = normalizeMemoryUserId(input.userId);
+    const prefs = MemoryManager.getPreferences(userId);
 
     const rawMessage = clampText(input.message, 4000);
     const userText =
@@ -257,7 +283,6 @@ export class ConversationManager {
     const timezone = typeof input.timezone === 'string' && input.timezone.trim() ? input.timezone.trim().slice(0, 64) : undefined;
 
     const sid = sanitizeSessionId(input.sessionId);
-    const userId = normalizeMemoryUserId(input.userId);
     const incomingRaw = Array.isArray(input.conversationHistory) && input.conversationHistory.length > 0
       ? input.conversationHistory
       : Array.isArray(input.history)
@@ -266,6 +291,14 @@ export class ConversationManager {
 
     const contextWindow = MemoryManager.buildContextWindow(sid, incomingRaw as any[], 10);
     const resolvedActiveTopic = clampText(input.activeTopic, 200) || contextWindow.activeTopic || null;
+
+    const normalizedImages =
+      Array.isArray(input.images) && input.images.length > 0
+        ? input.images.filter((im) => im && typeof im.data === 'string' && im.data.trim())
+        : input.imageAttachment?.data
+        ? [input.imageAttachment]
+        : [];
+    const primaryImage = input.imageAttachment?.data ? input.imageAttachment : normalizedImages[0] || null;
 
     // Step 1: Central AI Tool Router interception (Confirmations, Memory, PC Control, Research Modes, Vision/OCR, Document Parsing, Automation, Planner, KB)
     const toolRoute = await CentralToolRouter.interceptAndRoute({
@@ -281,7 +314,8 @@ export class ConversationManager {
       isVoiceQuery: input.isVoiceQuery !== undefined ? Boolean(input.isVoiceQuery) : true,
       timezone,
       conversationHistory: contextWindow.history,
-      imageAttachment: input.imageAttachment || null,
+      imageAttachment: primaryImage,
+      images: normalizedImages,
       documentAttachment: input.documentAttachment || null,
       researchMode: input.researchMode || null,
       confirmedActionToken: input.confirmedActionToken || null,
@@ -289,6 +323,19 @@ export class ConversationManager {
       testOverrides: input.isDevAuthorized ? input.testOverrides : undefined,
       abortSignal: input.abortSignal,
     });
+
+    const requestedMode: IntelligenceMode = resolveIntelligenceMode(
+      typeof input.intelligenceMode === 'string' && input.intelligenceMode.trim()
+        ? input.intelligenceMode
+        : prefs.intelligenceMode
+    );
+
+    const toolCodeArtifacts = toolRoute.handled ? extractCodeArtifactsFromReply(toolRoute.reply || '') : [];
+    const toolSuggestedWidgets: string[] = [];
+    if (toolRoute.researchReport) toolSuggestedWidgets.push('research_viewer');
+    if (toolRoute.documentAnalysis) toolSuggestedWidgets.push('document_viewer');
+    if (toolRoute.emailPreview) toolSuggestedWidgets.push('email_workspace');
+    if (toolCodeArtifacts.length > 0) toolSuggestedWidgets.push('code_preview');
 
     if (toolRoute.handled && toolRoute.reply && toolRoute.routing) {
       if (onChunk) {
@@ -298,7 +345,7 @@ export class ConversationManager {
 
       let updatedSummary: ConversationSummaryRecord | null = MemoryManager.getConversationSummary(sid);
       if (!input.abortSignal?.aborted) {
-        db.appendMessage({ conversationId: sid, role: 'user', content: userText, language: effectiveLang });
+        db.appendMessage({ conversationId: sid, role: 'user', content: userText, language: effectiveLang, userId });
         db.appendMessage({
           conversationId: sid,
           role: 'assistant',
@@ -307,6 +354,7 @@ export class ConversationManager {
           providerId: toolRoute.routing.activeProvider,
           sources: toolRoute.sources || [],
           verificationStatus: toolRoute.routing.verificationStatus || null,
+          userId,
         });
       }
 
@@ -318,7 +366,10 @@ export class ConversationManager {
         answerCard: null,
         needsLocationPermission: false,
         needsScreenCaptureAuthorization: toolRoute.needsScreenCaptureAuthorization,
-        routing: toolRoute.routing,
+        routing: {
+          ...toolRoute.routing,
+          intelligenceMode: toolRoute.routing.intelligenceMode || requestedMode,
+        },
         suggestedFollowUps: toolRoute.suggestedFollowUps || [],
         summary: updatedSummary,
         pendingConfirmation: toolRoute.pendingConfirmation || null,
@@ -326,6 +377,8 @@ export class ConversationManager {
         researchReport: toolRoute.researchReport || null,
         visionAnalysis: toolRoute.visionAnalysis || null,
         documentAnalysis: toolRoute.documentAnalysis || null,
+        codeArtifacts: toolCodeArtifacts,
+        suggestedWidgets: Array.from(new Set(toolSuggestedWidgets)),
         toolTraces: toolRoute.toolTraces,
         latencyMs: Date.now() - reqStart,
       };
@@ -341,11 +394,42 @@ export class ConversationManager {
 
     const effectivePromptForRouter = toolRoute.enrichedUserPromptForLlm || userText;
 
+    const effectiveBoard: EducationBoard =
+      input.educationBoard || prefs.educationBoard || 'CBSE';
+    const postPreClass = classifyQuestionDomain(userText, contextWindow.history, resolvedActiveTopic);
+    const orchPreview = orchestrateQuery({
+      userText,
+      requestedMode,
+      voiceMode: typeof input.voiceMode === 'string' ? input.voiceMode : prefs.voiceMode,
+      domain: postPreClass.domain,
+      detailedIntent: postPreClass.detailedIntent,
+      hasDocument: Boolean(toolRoute.extraDocumentForLlm || input.documentAttachment),
+      needsLiveWeb: Boolean(toolRoute.extraSourcesForLlm?.length),
+    });
+    const jaceSnap = JaceEngine.buildCompactContextSnapshot({
+      sessionId: sid,
+      userId,
+      openWidgets: input.openWidgets,
+      activeTopic: resolvedActiveTopic,
+    });
+    const agentRun = db.logAgentRunStart({
+      sessionId: sid,
+      userId,
+      agentId: orchPreview.agentId,
+      agentLabel: orchPreview.agentLabel,
+      intelligenceMode: orchPreview.intelligenceMode,
+      userQuery: userText.slice(0, 220),
+    });
+
     const result = await IntelligenceRouter.route(
       {
         userText: effectivePromptForRouter,
         effectiveLang,
         educationalMode,
+        educationBoard: effectiveBoard,
+        intelligenceMode: requestedMode,
+        personalityStyle: (input.personalityStyle || prefs.personalityStyle || 'professional') as PersonalityStyle,
+        jaceContextSummary: jaceSnap.compactSummary,
         voiceMode: (typeof input.voiceMode === 'string' ? input.voiceMode : prefs.voiceMode) as any,
         responseLength: (typeof input.responseLength === 'string' ? input.responseLength : prefs.responseLength) as any,
         isVoiceQuery: input.isVoiceQuery !== undefined ? Boolean(input.isVoiceQuery) : true,
@@ -354,11 +438,12 @@ export class ConversationManager {
         conversationHistory: contextWindow.history,
         summaryContext: contextWindow.rollingSummary,
         userMemoryContext: rankedMemoryContext,
-        imageAttachment: input.imageAttachment || null,
+        imageAttachment: primaryImage,
+        images: normalizedImages,
         documentAttachment: toolRoute.extraDocumentForLlm || input.documentAttachment || null,
         locationContext: input.locationContext || null,
-        apiMode: input.apiMode === 'manual' ? 'manual' : 'auto',
-        selectedApiProvider: input.selectedApiProvider ?? null,
+        apiMode: input.apiMode === 'manual' ? 'manual' : prefs.apiRoutingMode === 'manual' ? 'manual' : 'auto',
+        selectedApiProvider: input.selectedApiProvider ?? prefs.selectedApiProvider ?? null,
         fallbackApiProvider: input.fallbackApiProvider ?? 'auto',
         testOverrides: input.isDevAuthorized ? input.testOverrides : undefined,
         abortSignal: input.abortSignal,
@@ -383,7 +468,13 @@ export class ConversationManager {
 
     // Abort-safe persistence: only persist turn if client did NOT abort mid-stream
     if (!input.abortSignal?.aborted) {
-      db.appendMessage({ conversationId: sid, role: 'user', content: userText, language: effectiveLang });
+      db.completeAgentRun(agentRun.id, {
+        status: 'completed',
+        providerId: result.routing.activeProvider,
+        modelId: result.routing.modelId || null,
+        latencyMs: Date.now() - reqStart,
+      });
+      db.appendMessage({ conversationId: sid, role: 'user', content: userText, language: effectiveLang, userId });
       db.appendMessage({
         conversationId: sid,
         role: 'assistant',
@@ -392,6 +483,7 @@ export class ConversationManager {
         providerId: result.routing.activeProvider,
         sources: combinedSources,
         verificationStatus: result.routing.verificationStatus || null,
+        userId,
       });
 
       db.upsertSessionContext({
@@ -410,6 +502,23 @@ export class ConversationManager {
           updatedSummary = this.buildExtractiveSummary(sid);
         }
       }
+
+      try {
+        JaceEngine.evaluateProactiveOpportunities({
+          sessionId: sid,
+          userId,
+          eventType: toolRoute.researchReport?.conflictDetected ? 'research_conflict' : 'chat_turn',
+          payload: { query: userText },
+        });
+      } catch {
+        // non-fatal proactive evaluation
+      }
+    } else {
+      db.completeAgentRun(agentRun.id, {
+        status: 'failed',
+        errorMessage: 'aborted',
+        latencyMs: Date.now() - reqStart,
+      });
     }
 
     const suggestedFollowUps = this.generateFollowUpSuggestions({
@@ -419,6 +528,11 @@ export class ConversationManager {
       activeTopic: nextTopic || resolvedActiveTopic,
       effectiveLang,
     });
+
+    const mergedWidgets = new Set<string>(result.suggestedWidgets || []);
+    if (toolRoute.documentAnalysis) mergedWidgets.add('document_viewer');
+    if (toolRoute.researchReport) mergedWidgets.add('research_viewer');
+    if ((result.codeArtifacts?.length || 0) > 0) mergedWidgets.add('code_preview');
 
     return {
       ok: true,
@@ -432,6 +546,8 @@ export class ConversationManager {
       summary: updatedSummary,
       visionAnalysis: toolRoute.visionAnalysis || null,
       documentAnalysis: toolRoute.documentAnalysis || null,
+      codeArtifacts: result.codeArtifacts || [],
+      suggestedWidgets: Array.from(mergedWidgets),
       latencyMs: Date.now() - reqStart,
     };
   }

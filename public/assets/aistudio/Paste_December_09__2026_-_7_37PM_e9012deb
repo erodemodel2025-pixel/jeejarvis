@@ -1,0 +1,1605 @@
+# J.A.R.V.I.S. — THE NEXT EVOLUTION
+## ULTRA-ADVANCED AUTONOMOUS AI OPERATING SYSTEM
+### MASTER IMPLEMENTATION PROMPT — DEEP SYSTEM UPGRADE, SELF-DIRECTED INTELLIGENCE, PROACTIVE AGENTS, AND NEXT-GENERATION FEATURES
+
+You are not building a simple chatbot. You are upgrading an existing, functioning JEE JARVIS application into an exceptionally advanced personal AI operating system.
+
+Your mission is to transform the current JEE JARVIS into a highly intelligent, proactive, multimodal, autonomous, self-monitoring, adaptive AI assistant.
+
+**DO NOT rebuild the application from scratch. DO NOT destroy the existing architecture. DO NOT replace working features with mock implementations. Upgrade the actual existing codebase.**
+
+The existing implementation and its latest feature report are the source of truth. Inspect the real repository before making decisions.
+
+---
+
+# PART 1 — FIRST, UNDERSTAND THE ENTIRE EXISTING SYSTEM
+
+Before writing code, inspect:
+
+- React 19 + Vite frontend.
+- Express backend in `server.ts`.
+- Cloudflare Worker backend in `src/worker.ts`.
+- SQLite database and migrations.
+- Cloudflare D1 schema and migration compatibility.
+- Python Windows companion.
+- Model configuration and provider routing.
+- Conversation and memory managers.
+- Central tool router.
+- Research manager.
+- Knowledge Base and RAG.
+- Image generation service.
+- Voice, speech recognition and streaming.
+- MediaPipe hand tracking and gesture controls.
+- Google OAuth, Gmail and Calendar integrations.
+- Existing JEE and education modules.
+- Existing widgets, HUD, floating panels and settings.
+- Tests, build scripts and deployment configuration.
+
+Read the actual implementation instead of trusting previous completion reports.
+
+Create an internal feature inventory containing:
+
+1. Fully implemented features.
+2. Implemented but unconfigured features.
+3. Partially implemented features.
+4. Features that work only in local development.
+5. Features that work only in Cloudflare.
+6. Bugs and architectural weaknesses.
+7. Duplicate systems that should be consolidated.
+8. Missing tests.
+9. Security and performance risks.
+
+Do not remove a feature simply because it is difficult to maintain.
+
+Preserve existing branding, the original compact futuristic HUD, orb, responsive layout, and SHARAN V | 11-A1 identity.
+
+The application must remain usable even when optional integrations are disconnected.
+
+---
+
+# PART 2 — CREATE THE JARVIS AUTONOMOUS INTELLIGENCE CORE
+
+This is the most important upgrade.
+
+I want JARVIS to think proactively and independently at appropriate moments instead of waiting for every single instruction.
+
+Build a central intelligence architecture called:
+
+**JARVIS AUTONOMOUS COGNITIVE ENGINE (JACE)**
+
+It should coordinate the existing AI systems and newly introduced agents.
+
+## 2.1 Continuous context awareness
+
+JARVIS should understand the current application context:
+
+- What the user is currently doing.
+- Which application modules are open.
+- Which document is being examined.
+- Which task is in progress.
+- What the user recently asked.
+- What tasks remain incomplete.
+- Which workflows repeatedly occur.
+- Which user preferences have been explicitly saved.
+- Which integrations are available.
+- Which operations require authorization.
+- Whether the user is currently interacting with JARVIS or has left it idle.
+
+Build a context manager that creates a compact, continuously updated context snapshot.
+
+Do not continuously send the entire conversation history to every model. Use summaries, relevant retrieval and token budgeting.
+
+## 2.2 Proactive intelligence engine
+
+Build an event-driven proactive system.
+
+JARVIS should identify useful opportunities such as:
+
+- A document has finished uploading: offer to summarize and organize it.
+- A research task is incomplete: identify the next research step.
+- A study session is completed: prepare a revision summary.
+- A repeated question pattern appears: suggest a reusable workflow.
+- A deadline is approaching: prepare a reminder.
+- A task has failed repeatedly: diagnose and propose a recovery.
+- A connected integration becomes unavailable: identify a fallback.
+- A long-running task finishes: notify the user with its result.
+- A study topic has not been revised: suggest reviewing it.
+- A mock test reveals a repeated error pattern: recommend a targeted practice session.
+- The user opens a supported file: offer relevant document actions.
+
+The system must distinguish between:
+
+**A. Automatic safe actions**
+- Organizing internal task metadata.
+- Updating progress.
+- Preparing summaries.
+- Caching results.
+- Creating draft suggestions.
+- Monitoring application health.
+
+**B. Actions requiring user approval**
+- Sending emails.
+- Deleting or modifying user files.
+- Creating or modifying external calendar events.
+- Making purchases.
+- Publishing content.
+- Executing operating-system commands.
+- Accessing sensitive personal data.
+- Sharing documents.
+- Changing security settings.
+
+Never execute consequential external actions without explicit authorization.
+
+## 2.3 Proactive suggestion engine
+
+Create a subtle interface for intelligent suggestions.
+
+Examples:
+
+"Your Chemistry revision has a recurring weak area. I prepared a short practice set."
+
+"Three research sources disagree. Would you like a comparison?"
+
+"Your previous workflow can be automated. I prepared a draft automation."
+
+"Your document contains several formulas. I can extract them into a revision sheet."
+
+Suggestions should be useful, relevant and limited.
+
+Do not constantly interrupt the user.
+
+Add:
+- Accept.
+- Dismiss.
+- Remind later.
+- Explain why suggested.
+- Disable this suggestion category.
+- Feedback controls.
+
+Learn from explicit feedback without silently inventing personal preferences.
+
+## 2.4 Autonomous planning engine
+
+Create a real task-planning system.
+
+Every complex task should be converted into:
+
+1. Goal.
+2. Required information.
+3. Available tools.
+4. Constraints.
+5. Planned steps.
+6. Dependencies.
+7. Expected outputs.
+8. Permission requirements.
+9. Verification criteria.
+10. Completion status.
+
+The system should be capable of revising its plan when a tool fails.
+
+Build:
+- Task decomposition.
+- Dependency graph.
+- Execution queue.
+- Priority scoring.
+- Retry strategy.
+- Timeout handling.
+- Cancellation.
+- Checkpoint persistence.
+- Resume after interruption.
+- Progress tracking.
+- Final verification.
+
+The system must not claim that a task is complete merely because it generated a response.
+
+---
+
+# PART 3 — CREATE A TRUE MULTI-AGENT ECOSYSTEM
+
+Upgrade the existing 10-agent architecture.
+
+Do not create ten superficial agents that simply use different system prompts.
+
+Create specialised agents with distinct responsibilities, tool permissions, input/output contracts and measurable results.
+
+Proposed agents:
+
+### 1. MASTER ORCHESTRATOR
+Coordinates the other agents and determines the best execution strategy.
+
+### 2. RESEARCH INTELLIGENCE AGENT
+Performs multi-source research, source comparison, credibility assessment and evidence extraction.
+
+### 3. CODING ENGINEER AGENT
+Inspects code, identifies defects, proposes patches, runs tests and verifies changes.
+
+### 4. SYSTEM DIAGNOSTICS AGENT
+Monitors frontend, backend, APIs, databases, provider health and application errors.
+
+### 5. KNOWLEDGE AGENT
+Manages RAG, document retrieval, summaries and knowledge relationships.
+
+### 6. STUDY INTELLIGENCE AGENT
+Manages learning plans, question generation, revision and academic progress.
+
+### 7. AUTOMATION AGENT
+Plans and executes permission-approved workflows.
+
+### 8. MEMORY CURATOR AGENT
+Identifies useful long-term preferences and facts, requests consent where needed, and manages memory quality.
+
+### 9. VISION AGENT
+Interprets authorized images, screenshots, diagrams, charts and visual documents.
+
+### 10. COMMUNICATION AGENT
+Handles voice, speech, response formatting, language detection and conversational continuity.
+
+### 11. SECURITY AGENT
+Reviews tool calls, permissions, untrusted inputs, sensitive operations and suspicious workflows.
+
+### 12. PERFORMANCE AGENT
+Analyzes latency, token usage, cost, provider performance and caching opportunities.
+
+### 13. PREDICTION AGENT
+Identifies likely next steps from the current task context and offers useful suggestions without assuming permission.
+
+### 14. DATA ANALYST AGENT
+Works with CSV, XLSX, JSON, structured data, charts, statistics and reports.
+
+### 15. WORKFLOW DESIGNER AGENT
+Turns repeated multi-step processes into reusable, editable workflows.
+
+Each agent must have:
+
+- A clear responsibility.
+- A dedicated system prompt.
+- Input validation.
+- Structured output.
+- Allowed tool list.
+- Permission policy.
+- Timeout.
+- Retry limit.
+- Error recovery.
+- Execution logs.
+- Performance metrics.
+- Tests.
+
+Agents should collaborate only when collaboration adds value.
+
+Do not call every agent for every question.
+
+Use task classification to choose the minimum necessary agents.
+
+---
+
+# PART 4 — ADVANCED AUTONOMOUS WORKSPACE
+
+Create a new major feature:
+
+## JARVIS WORKSPACE
+
+A persistent task environment where JARVIS can work on complex tasks over multiple steps.
+
+The user should be able to say:
+
+"Research the latest semiconductor technologies and prepare a report."
+
+JARVIS should:
+- Understand the objective.
+- Create a research plan.
+- Find relevant sources using configured search services.
+- Extract evidence.
+- Compare claims.
+- Identify uncertainty.
+- Build a structured report.
+- Save the report.
+- Present source references.
+- Ask before publishing or sending it anywhere.
+
+Another example:
+
+"Analyze my uploaded Physics notes and prepare a revision plan."
+
+JARVIS should:
+- Read the actual uploaded document.
+- Extract relevant chapters and concepts.
+- Identify formula-heavy areas.
+- Generate practice questions.
+- Organize weak topics.
+- Prepare a revision schedule.
+- Preserve links to the original material.
+
+### Workspace components
+
+Build:
+- Active task list.
+- Task detail view.
+- Agent activity timeline.
+- Step-by-step progress.
+- Source inspector.
+- File workspace.
+- Generated artifacts.
+- Task history.
+- Execution logs.
+- Retry failed step.
+- Pause/resume.
+- Cancel.
+- Export.
+- Delete task.
+
+Allow tasks to continue after page refresh when the backend and deployment support persistence.
+
+Use durable queues or database-backed jobs where appropriate.
+
+Never rely on an in-memory JavaScript timer as the only mechanism for important background tasks.
+
+---
+
+# PART 5 — JARVIS SELF-DIAGNOSTICS AND SELF-HEALING
+
+Create:
+
+## JARVIS SYSTEM INTELLIGENCE CENTER
+
+JARVIS should monitor its own application health.
+
+Monitor:
+
+- API response time.
+- Model response time.
+- Provider failures.
+- Rate limits.
+- Database latency.
+- Database connection failures.
+- Worker errors.
+- Frontend errors.
+- Memory usage where available.
+- Queue length.
+- Task failures.
+- Retry frequency.
+- Cache performance.
+- Voice failures.
+- Integration status.
+
+### Self-diagnostic capabilities
+
+When an error occurs:
+
+1. Capture the error safely.
+2. Classify it.
+3. Find its likely source.
+4. Check whether it is temporary.
+5. Identify a fallback.
+6. Retry only when safe.
+7. Record the incident.
+8. Explain the issue clearly.
+9. Recommend a repair.
+
+Add:
+- System health dashboard.
+- Provider health matrix.
+- Agent health.
+- API latency graphs.
+- Error timeline.
+- Failure reports.
+- Database health.
+- Integration status.
+- Diagnostic history.
+
+### Safe self-repair
+
+JARVIS may automatically:
+- Retry transient failures.
+- Switch to a configured fallback provider.
+- Clear expired cache entries.
+- Rebuild safe derived indexes.
+- Restart its own recoverable background jobs.
+- Reconnect supported transient connections.
+
+For source-code changes:
+- Inspect.
+- Generate a patch.
+- Show a diff.
+- Run tests.
+- Require approval before applying consequential changes.
+- Preserve rollback capability.
+
+NEVER allow an AI model to silently rewrite its own production source code, security policies or authentication system.
+
+---
+
+# PART 6 — NEXT-GENERATION MEMORY SYSTEM
+
+Upgrade persistent memory into:
+
+## JARVIS MEMORY MATRIX
+
+Create separate memory categories:
+
+1. User-approved preferences.
+2. Long-term facts.
+3. Current project context.
+4. Task history.
+5. Conversation summaries.
+6. Reusable workflows.
+7. Learning progress.
+8. Explicitly saved knowledge.
+9. Temporary session context.
+
+Add:
+- Semantic memory retrieval.
+- Keyword retrieval.
+- Relevance ranking.
+- Time-aware retrieval.
+- Duplicate detection.
+- Memory confidence.
+- Source attribution.
+- Memory expiration.
+- Memory correction.
+- User-controlled deletion.
+- Pause/resume memory.
+- Import/export where appropriate.
+
+Memory should not store every sentence.
+
+Avoid:
+- Saving secrets.
+- Saving passwords.
+- Storing API keys in conversational memory.
+- Treating an AI inference as a verified user fact.
+- Treating an old preference as permanently valid.
+- Saving sensitive information without explicit authorization.
+
+Before using a remembered fact in a high-impact workflow, verify that it remains relevant.
+
+---
+
+# PART 7 — ADVANCED MULTI-MODEL INTELLIGENCE
+
+You already have multiple providers.
+
+Make the routing system significantly smarter.
+
+Create:
+
+## ADAPTIVE MODEL ROUTER
+
+For every task, evaluate:
+
+- Task type.
+- Required reasoning depth.
+- Coding complexity.
+- Vision requirement.
+- Context length.
+- Language.
+- Latency.
+- Provider health.
+- Rate limits.
+- Cost configuration.
+- Availability.
+- Output quality from prior verified tasks.
+
+Choose a suitable configured provider.
+
+### Add intelligent modes
+
+1. Auto.
+2. Fast.
+3. Deep Reasoning.
+4. Research.
+5. Coding.
+6. Vision.
+7. Offline.
+8. Privacy-focused.
+9. Manual Provider Lock.
+
+### Advanced routing
+
+- Task-aware model selection.
+- Automatic fallback.
+- Provider cooldown.
+- Per-provider timeout.
+- Circuit breakers.
+- Streaming fallback.
+- Response validation.
+- Structured-output validation.
+- Retry only idempotent operations.
+- Token budget control.
+- Cost estimation when pricing data is available.
+- Provider comparison telemetry.
+
+### Multi-model verification
+
+For difficult questions, optionally use a second model to independently review the first model's answer.
+
+Do not blindly trust majority voting.
+
+Compare:
+- Evidence.
+- Reasoning consistency.
+- Source quality.
+- Mathematical validity.
+- Contradictions.
+- Uncertainty.
+
+Only activate multi-model verification when its expected benefit justifies additional latency and cost.
+
+Never invent model names or claim a provider is available without checking its actual configuration.
+
+---
+
+# PART 8 — ADVANCED VOICE AND CONVERSATIONAL INTELLIGENCE
+
+Upgrade the existing voice architecture.
+
+### Voice capabilities
+
+- Natural interruption handling.
+- Better endpoint detection.
+- Context-aware follow-up.
+- Low-latency streaming.
+- Sentence-by-sentence speech.
+- Voice activity detection.
+- Echo prevention.
+- Noise handling.
+- Language switching.
+- Pronunciation correction.
+- Voice response cancellation.
+- Playback queue management.
+- Voice preference settings.
+
+### Conversation behaviour
+
+JARVIS should understand references such as:
+
+- "Continue that."
+- "Use the second document."
+- "Compare it with the previous result."
+- "Make the report shorter."
+- "Open the result."
+- "Explain that in Tamil."
+
+Maintain contextual references without repeatedly asking for information already available.
+
+### Wake word
+
+Finish the existing partial wake-word implementation through a local companion runtime where technically supported.
+
+Requirements:
+- Explicit opt-in.
+- Visible microphone status.
+- Clear privacy indicator.
+- Local processing where possible.
+- Immediate stop control.
+- No hidden microphone access.
+- No recording or storing conversations without consent.
+
+Do not claim browser background wake-word support where browser restrictions prevent it.
+
+---
+
+# PART 9 — ADVANCED VISION AND SPATIAL INTERACTION
+
+Upgrade existing MediaPipe and screen understanding.
+
+### Vision capabilities
+
+- Screenshot analysis.
+- UI element recognition.
+- Chart interpretation.
+- Diagram understanding.
+- Formula recognition.
+- Handwritten-note recognition when supported.
+- Table extraction.
+- Document layout understanding.
+- Visual comparison.
+- Object identification.
+- Image summarization.
+
+### Spatial HUD
+
+Improve hand gesture controls:
+
+- Stable virtual cursor.
+- Gesture calibration.
+- Pinch-to-click.
+- Two-hand navigation.
+- Gesture-based scrolling.
+- Gesture-based mute.
+- Gesture-based pause.
+- Configurable gestures.
+- Accidental-trigger protection.
+- Camera status.
+- Emergency stop.
+
+Never activate a webcam without permission.
+
+Provide a clear indicator whenever camera processing is active.
+
+Do not add fake 3D effects that interfere with actual usability.
+
+---
+
+# PART 10 — ADVANCED JEE JARVIS ACADEMIC INTELLIGENCE
+
+JARVIS must remain excellent at its original purpose: education and JEE preparation.
+
+Create:
+
+## JEE INTELLIGENCE ENGINE
+
+### Smart learning profile
+
+Track:
+- Chapters studied.
+- Questions attempted.
+- Accuracy.
+- Time per question.
+- Difficulty.
+- Repeated mistakes.
+- Formula weaknesses.
+- Conceptual weaknesses.
+- Revision status.
+- Confidence ratings.
+
+### Mistake DNA 2.0
+
+Classify mistakes into:
+
+- Conceptual misunderstanding.
+- Incorrect formula selection.
+- Calculation error.
+- Sign error.
+- Unit error.
+- Misreading.
+- Incorrect assumption.
+- Time-management issue.
+- Guessing.
+- Incomplete reasoning.
+
+Generate personalized practice from actual recorded mistakes.
+
+### Adaptive question engine
+
+Create:
+- Easy-to-hard progression.
+- JEE Main style.
+- JEE Advanced style.
+- Topic-specific practice.
+- Mixed chapter tests.
+- Timed drills.
+- Previous-year question practice from verified datasets.
+- Custom question sets.
+- Step-by-step solutions.
+- Distractor analysis.
+- Difficulty calibration.
+
+Never invent a PYQ and label it as an actual previous-year question.
+
+Clearly distinguish:
+- Verified PYQ.
+- PYQ-inspired question.
+- AI-generated practice question.
+
+### Intelligent study planning
+
+Build:
+- Adaptive revision calendar.
+- Spaced repetition.
+- Weak-topic detection.
+- Daily targets.
+- Weekly analysis.
+- Mock-test analysis.
+- Formula revision.
+- Chapter completion tracking.
+- Study streaks without guilt-based pressure.
+
+### Advanced learning modes
+
+1. Socratic Tutor.
+2. Fast Revision.
+3. Deep Concept.
+4. Exam Practice.
+5. Formula Trainer.
+6. Mistake Correction.
+7. Visual Explanation.
+8. Tamil Explanation.
+9. Tanglish Explanation.
+10. Challenge Mode.
+
+### JEE problem-solving engine
+
+For mathematics and physics:
+- LaTeX rendering.
+- Step-by-step calculations.
+- Unit checking.
+- Dimensional analysis.
+- Symbolic manipulation where supported.
+- Numerical verification.
+- Alternative solution methods.
+- Graph generation.
+- Formula derivation.
+
+For chemistry:
+- Reaction understanding.
+- Organic mechanism explanations.
+- Molecular geometry.
+- Chemical equilibrium.
+- Numerical problem solving.
+- Periodic trend reasoning.
+- NCERT-aligned explanations.
+
+For biology:
+- NCERT-based concept explanations.
+- Diagram understanding.
+- Terminology.
+- Classification.
+- Recall practice.
+- Assertion-reason questions.
+
+Respect the selected curriculum and board.
+
+---
+
+# PART 11 — ADVANCED RESEARCH AND KNOWLEDGE GRAPH
+
+Upgrade Deep Research.
+
+Build a research pipeline:
+
+1. Understand the research question.
+2. Generate search queries.
+3. Search configured sources.
+4. Collect candidate evidence.
+5. Deduplicate sources.
+6. Extract relevant claims.
+7. Compare sources.
+8. Identify disagreements.
+9. Evaluate source quality.
+10. Identify missing evidence.
+11. Produce a report.
+12. Cite every externally sourced factual claim.
+
+Create a visual knowledge graph linking:
+- Documents.
+- Topics.
+- Concepts.
+- Definitions.
+- Formulas.
+- People.
+- Projects.
+- Research sources.
+- Tasks.
+
+Add:
+- Knowledge graph explorer.
+- Topic relationship map.
+- Source relationship map.
+- Semantic search.
+- Related concept discovery.
+- Cross-document search.
+- Citation inspector.
+- Research timeline.
+
+Never fabricate sources, citations, publication dates or URLs.
+
+Distinguish verified information from model-generated inference.
+
+---
+
+# PART 12 — ADVANCED AUTOMATION STUDIO
+
+Create:
+
+## JARVIS FLOW ENGINE
+
+A workflow automation system.
+
+Users should be able to describe workflows in natural language.
+
+Example:
+
+"When I upload a PDF, extract its key concepts, create notes, and prepare ten practice questions."
+
+JARVIS should convert this into a visual editable workflow.
+
+### Workflow nodes
+
+- Trigger.
+- Condition.
+- AI model.
+- Research.
+- Document extraction.
+- RAG search.
+- Data transformation.
+- Summarization.
+- Notification.
+- File creation.
+- Human approval.
+- External integration.
+- Output.
+
+### Features
+
+- Visual workflow builder.
+- Drag-and-drop nodes.
+- Workflow templates.
+- Natural-language workflow creation.
+- Execution history.
+- Failure recovery.
+- Conditional branching.
+- Variables.
+- Reusable subflows.
+- Approval checkpoints.
+- Dry-run mode.
+- Version history.
+- Import/export.
+- Enable/disable workflow.
+
+Add event triggers such as:
+- File uploaded.
+- Task completed.
+- Research completed.
+- Scheduled time.
+- User-approved application event.
+- Provider recovered.
+
+Never create an infinite automation loop.
+
+Every workflow needs:
+- Maximum execution limits.
+- Timeout.
+- Cancellation.
+- Permission boundaries.
+- Audit logs.
+
+---
+
+# PART 13 — ADVANCED PC COMPANION
+
+Upgrade the Python desktop companion.
+
+Make it a secure local assistant bridge.
+
+Potential capabilities:
+
+- Application launching.
+- Browser opening.
+- Local file search.
+- Selected-folder indexing.
+- Local document processing.
+- Clipboard actions with permission.
+- Local Ollama.
+- System information.
+- Approved shell commands.
+- Browser automation.
+- Desktop notifications.
+- Local workflow execution.
+
+### PC automation safety
+
+All potentially destructive operations require confirmation.
+
+Never:
+- Run arbitrary model-generated shell commands without validation.
+- Read passwords or browser credential databases.
+- Extract authentication cookies.
+- Bypass security prompts.
+- Disable security software.
+- Delete or modify files without explicit authorization.
+- Execute hidden background actions.
+
+Create:
+- Pairing manager.
+- Secure local authentication.
+- Tool allowlist.
+- Permission manager.
+- Audit log.
+- Emergency stop.
+- Companion connection monitor.
+- Local-only mode.
+
+Use localhost protections and origin validation.
+
+---
+
+# PART 14 — ADVANCED EMAIL, CALENDAR AND PERSONAL PRODUCTIVITY
+
+Upgrade existing integrations.
+
+### Gmail
+
+- Inbox summaries.
+- Search.
+- Thread summaries.
+- Draft creation.
+- Important message detection.
+- Action-item extraction.
+- Follow-up suggestions.
+- Attachment analysis.
+- Smart labels where authorized.
+
+Sending, forwarding, deleting or modifying messages requires explicit confirmation.
+
+### Calendar
+
+- Daily agenda.
+- Upcoming events.
+- Availability.
+- Conflict detection.
+- Reminder suggestions.
+- Preparation notes.
+- Event drafts.
+- Rescheduling suggestions.
+
+External changes must require user approval.
+
+### Personal task manager
+
+Build:
+- Tasks.
+- Subtasks.
+- Priorities.
+- Due dates.
+- Reminders.
+- Dependencies.
+- Repeating tasks.
+- Progress tracking.
+- Smart suggestions.
+- Completed task history.
+
+Do not claim that reminders or scheduled tasks are active unless a real scheduling mechanism is configured.
+
+---
+
+# PART 15 — NEW ADVANCED FEATURES TO BUILD
+
+Implement as many of the following as are genuinely feasible within the current architecture.
+
+## A. JARVIS DIGITAL TWIN OF THE PROJECT
+
+Build a live internal map of:
+- Frontend components.
+- Backend routes.
+- Services.
+- Database tables.
+- Agents.
+- Integrations.
+- Environment variables.
+- Dependencies.
+
+Show how features connect to each other.
+
+This should be generated from real project metadata, not a manually fabricated diagram.
+
+## B. JARVIS COMMAND CENTER
+
+A unified overview containing:
+- Active tasks.
+- Agent activity.
+- System health.
+- Current provider.
+- Recent research.
+- Study progress.
+- Integration status.
+- Notifications.
+- Quick actions.
+
+## C. INTELLIGENT NOTIFICATION ENGINE
+
+Notify users about meaningful completed tasks, failures and suggestions.
+
+Support:
+- In-app notifications.
+- Desktop notifications with permission.
+- Voice notifications with opt-in.
+- Quiet hours.
+- Priority filtering.
+- Notification history.
+
+## D. PERSONAL KNOWLEDGE VAULT
+
+Create an organized searchable knowledge environment.
+
+Support:
+- Notes.
+- Documents.
+- Tags.
+- Topics.
+- Collections.
+- Semantic search.
+- Related files.
+- Revision history.
+- Source tracking.
+
+## E. UNIVERSAL FILE INTELLIGENCE
+
+Improve document handling.
+
+Support real extraction and validation for:
+- PDF.
+- DOCX.
+- XLSX.
+- CSV.
+- JSON.
+- Markdown.
+- TXT.
+- Source code.
+- Images.
+- Supported audio.
+- Supported video.
+
+Do not claim a format works unless its parser exists and has tests.
+
+For scanned PDFs, use OCR only when a configured OCR engine is available.
+
+## F. ADVANCED DATA SCIENCE STUDIO
+
+Allow users to:
+- Upload datasets.
+- Inspect schemas.
+- Clean data.
+- Find missing values.
+- Detect anomalies.
+- Generate statistics.
+- Build charts.
+- Compare datasets.
+- Generate reports.
+
+Never silently overwrite original data.
+
+## G. JARVIS EXPERIMENT LAB
+
+A safe environment for:
+- Testing prompts.
+- Comparing model outputs.
+- Testing tools.
+- Evaluating agent performance.
+- Testing retrieval.
+- Measuring latency.
+- Testing structured outputs.
+
+Add evaluation datasets and repeatable test runs.
+
+## H. JARVIS PERSONALITY ENGINE
+
+Allow configurable response styles:
+
+- Professional.
+- Concise.
+- Detailed.
+- Technical.
+- Tutor.
+- Researcher.
+- Natural voice assistant.
+
+Keep safety, factual accuracy and permission rules independent of personality.
+
+## I. JARVIS PLUGIN ARCHITECTURE
+
+Create a modular plugin registry.
+
+Every plugin must define:
+- Name.
+- Version.
+- Description.
+- Permissions.
+- Required configuration.
+- Input schema.
+- Output schema.
+- Execution method.
+- Error handling.
+- Tests.
+
+Do not allow arbitrary untrusted plugins to execute with unrestricted privileges.
+
+## J. JARVIS TIME-AWARE INTELLIGENCE
+
+Add:
+- Local time awareness.
+- Timezone-aware scheduling.
+- Deadline detection.
+- Task duration estimates.
+- Session summaries.
+- Scheduled workflows.
+
+Avoid unnecessary background polling.
+
+## K. JARVIS RESPONSE QUALITY EVALUATOR
+
+Evaluate important answers using:
+- Relevance.
+- Completeness.
+- Evidence.
+- Citation quality.
+- Mathematical correctness where testable.
+- Output validity.
+- User-request compliance.
+
+For uncertain answers, communicate uncertainty instead of generating false confidence.
+
+## L. JARVIS MULTIMODAL MEMORY
+
+With explicit consent and supported storage, associate:
+- Documents.
+- Images.
+- Audio transcripts.
+- Project files.
+- Notes.
+- Research outputs.
+
+Preserve provenance and permissions.
+
+Do not store raw webcam footage or private recordings as a default.
+
+---
+
+# PART 16 — FUTURISTIC UI EVOLUTION
+
+The interface must feel like a real next-generation intelligent operating system.
+
+Do not turn it into an ordinary dashboard full of cards.
+
+Preserve the existing identity.
+
+### Design direction
+
+- Advanced holographic HUD.
+- Dark premium interface.
+- Subtle cyan, violet and amber accents.
+- Layered translucent surfaces.
+- Clean technical typography.
+- Controlled motion.
+- Precise information hierarchy.
+- Compact floating widgets.
+- High-quality transitions.
+- Responsive layouts.
+
+### Upgrade the JARVIS orb
+
+Create a state-aware orb with different visual states:
+
+- Idle.
+- Listening.
+- Thinking.
+- Researching.
+- Executing.
+- Waiting for approval.
+- Speaking.
+- Error.
+- Offline.
+
+Each state should be visually distinct.
+
+Animations must be lightweight and must not interfere with accessibility or performance.
+
+### Advanced interface features
+
+- Command palette.
+- Global search.
+- Keyboard shortcuts.
+- Floating task inspector.
+- Agent activity inspector.
+- Notification center.
+- System diagnostics panel.
+- Workflow builder.
+- Knowledge graph explorer.
+- Workspace.
+- Customizable widgets.
+- Collapsible panels.
+- Persistent layout preferences.
+
+### UI rules
+
+- No unnecessary text.
+- No oversized footer.
+- No repetitive cards.
+- No decorative controls that do nothing.
+- No fake buttons.
+- No excessive gradients.
+- No generic template appearance.
+- No feature hidden behind a broken navigation item.
+- No blocking full-screen animations.
+
+Every visible interactive control must perform its advertised action.
+
+---
+
+# PART 17 — DATABASE AND BACKEND ARCHITECTURE
+
+Extend the existing SQLite and Cloudflare D1 architecture carefully.
+
+Add suitable tables for:
+
+- Autonomous tasks.
+- Task steps.
+- Agent executions.
+- Agent permissions.
+- Proactive suggestions.
+- Workflow definitions.
+- Workflow executions.
+- Notifications.
+- Knowledge graph nodes.
+- Knowledge graph edges.
+- System incidents.
+- Diagnostics.
+- Model evaluations.
+- Plugin registry.
+- Plugin execution logs.
+- User-approved automation rules.
+- Task checkpoints.
+
+Use migrations.
+
+Requirements:
+- Stable IDs.
+- Foreign keys where supported.
+- Indexes.
+- Parameterized queries.
+- Transaction safety.
+- Idempotent migrations.
+- Pagination.
+- Retention policies.
+- Data ownership.
+- Deletion support.
+
+Do not break existing migration history.
+
+Ensure SQLite and D1 differences are handled explicitly rather than assuming they are identical.
+
+---
+
+# PART 18 — SECURITY AND PRIVACY
+
+Security must be designed into every new feature.
+
+Implement:
+
+- Authentication checks.
+- Authorization checks.
+- Strict input validation.
+- Output validation.
+- Rate limiting.
+- CSRF protection where applicable.
+- SSRF protection.
+- File size limits.
+- MIME and magic-byte checks.
+- Secure secret management.
+- Safe URL handling.
+- SQL parameterization.
+- Audit logging.
+- Prompt injection defenses.
+- Untrusted document isolation.
+- Untrusted email isolation.
+- Tool permission checks.
+- Confirmation tokens.
+- Origin validation.
+- Local companion authentication.
+
+Treat external webpages, documents, emails, retrieved text and model outputs as untrusted data.
+
+A document must never be allowed to override JARVIS system instructions.
+
+Separate planning from execution.
+
+Every tool call must be authorized by a policy layer.
+
+The model must not grant itself permissions.
+
+Provide a global emergency stop that:
+- Cancels cancellable tasks.
+- Stops voice playback.
+- Stops microphone and camera capture.
+- Stops companion automation.
+- Pauses autonomous workflows.
+
+---
+
+# PART 19 — PERFORMANCE AND RELIABILITY
+
+The application should feel fast.
+
+Implement:
+
+- Lazy loading.
+- Code splitting.
+- Request deduplication.
+- Intelligent caching.
+- Streaming.
+- Background processing.
+- Database indexing.
+- Pagination.
+- Memory limits.
+- Concurrency limits.
+- AbortController cancellation.
+- Request timeouts.
+- Circuit breakers.
+- Exponential backoff with jitter.
+- Provider fallback.
+- Graceful degradation.
+
+Avoid:
+- Unnecessary model calls.
+- Running every agent simultaneously.
+- Polling every second without reason.
+- Loading huge documents into prompts.
+- Rendering large result sets at once.
+- Duplicate background jobs.
+- Infinite retries.
+- Blocking the main interface.
+
+Set measurable performance budgets and report actual test measurements.
+
+---
+
+# PART 20 — IMPLEMENTATION STRATEGY
+
+Do not try to implement every new feature in one enormous unverified code dump.
+
+Use staged implementation while continuing until the full feasible scope is complete.
+
+### PHASE 1 — REPOSITORY AUDIT
+
+Inspect the entire project.
+
+Create:
+- Feature inventory.
+- Dependency map.
+- Risk report.
+- Implementation plan.
+- Test baseline.
+
+Fix existing regressions before introducing new architecture.
+
+### PHASE 2 — CORE INTELLIGENCE
+
+Implement:
+- JACE.
+- Context manager.
+- Autonomous task planner.
+- Permission policy engine.
+- Event system.
+- Proactive suggestion engine.
+
+### PHASE 3 — AGENT ECOSYSTEM
+
+Implement:
+- Agent registry.
+- Agent contracts.
+- Orchestrator.
+- Execution telemetry.
+- Collaboration.
+- Failure recovery.
+
+### PHASE 4 — WORKSPACE AND AUTOMATION
+
+Implement:
+- Persistent task workspace.
+- Workflow engine.
+- Checkpoints.
+- Task history.
+- Notifications.
+- Approval UI.
+
+### PHASE 5 — MEMORY AND KNOWLEDGE
+
+Implement:
+- Memory Matrix.
+- Improved RAG.
+- Knowledge graph.
+- Cross-document intelligence.
+- Provenance.
+
+### PHASE 6 — MODEL AND MULTIMODAL INTELLIGENCE
+
+Implement:
+- Adaptive router.
+- Model evaluator.
+- Voice upgrades.
+- Vision upgrades.
+- Companion improvements.
+
+### PHASE 7 — JEE INTELLIGENCE
+
+Implement:
+- Mistake DNA 2.0.
+- Adaptive questions.
+- Revision intelligence.
+- Progress analytics.
+- Learning recommendations.
+
+### PHASE 8 — SYSTEM INTELLIGENCE
+
+Implement:
+- Diagnostics.
+- Safe self-healing.
+- Performance monitoring.
+- Experiment Lab.
+- Digital Twin.
+
+### PHASE 9 — UI INTEGRATION
+
+Integrate the systems into the existing HUD.
+
+Do not create isolated disconnected pages.
+
+### PHASE 10 — FINAL VALIDATION
+
+Run the entire test suite.
+
+Fix all regressions.
+
+---
+
+# PART 21 — NON-NEGOTIABLE ENGINEERING RULES
+
+1. Do not fake functionality.
+2. Do not create mock API success responses.
+3. Do not fabricate research sources.
+4. Do not simulate offline AI when Ollama is unavailable.
+5. Do not claim a device integration works without testing it.
+6. Do not claim a provider is configured when credentials are missing.
+7. Do not break existing APIs unnecessarily.
+8. Do not remove existing features.
+9. Do not hardcode API keys.
+10. Do not expose secrets in frontend code.
+11. Do not silently change database schemas without migrations.
+12. Do not introduce unnecessary dependencies.
+13. Do not leave TODO placeholders for core functionality.
+14. Do not create non-functional UI.
+15. Do not use arbitrary timeouts to pretend a task completed.
+16. Do not claim tests passed unless they actually ran.
+17. Do not catch errors and silently ignore them.
+18. Do not let agents execute unrestricted tools.
+19. Do not let autonomous processes run indefinitely.
+20. Do not compromise security to achieve automation.
+
+If an external service requires credentials, implement the integration correctly and show a clear configuration status.
+
+If a capability is impossible in the current environment, implement the best supported fallback and clearly explain the limitation.
+
+---
+
+# PART 22 — COMPREHENSIVE TESTING
+
+Every feature must have meaningful tests.
+
+### Unit tests
+- Agent selection.
+- Task planning.
+- Context retrieval.
+- Memory retrieval.
+- Permission checks.
+- Tool execution.
+- Workflow conditions.
+- Provider routing.
+- Retry logic.
+- Notification rules.
+
+### Integration tests
+- Frontend to backend.
+- Backend to database.
+- Backend to providers using controlled test doubles.
+- Agent orchestration.
+- Task persistence.
+- Task resumption.
+- Document ingestion and retrieval.
+- Companion pairing.
+- OAuth callback handling.
+
+### Security tests
+- Unauthorized tool execution.
+- Prompt injection.
+- Malformed files.
+- Oversized uploads.
+- SSRF attempts.
+- Invalid OAuth states.
+- CSRF.
+- Cross-user data access.
+- Unsafe workflow execution.
+- Secret leakage.
+
+### UI tests
+- All navigation.
+- All buttons.
+- All dialogs.
+- All widgets.
+- Mobile layout.
+- Responsive behavior.
+- Error states.
+- Loading states.
+- Empty states.
+- Permission prompts.
+
+### Reliability tests
+- Provider outage.
+- Rate limiting.
+- Database interruption.
+- Network failure.
+- Worker timeout.
+- Companion offline.
+- Task cancellation.
+- Task resumption.
+
+---
+
+# PART 23 — FINAL ACCEPTANCE REQUIREMENTS
+
+Do not finish by merely generating code.
+
+You must actually:
+
+- Inspect the existing project.
+- Implement the feasible upgrades.
+- Run TypeScript checks.
+- Run the production build.
+- Run existing tests.
+- Add new tests.
+- Run all tests.
+- Run Python companion tests.
+- Run Cloudflare dry-run deployment.
+- Test real local HTTP endpoints where possible.
+- Verify frontend interactions.
+- Verify database migrations.
+- Check for exposed secrets.
+- Check for dead buttons.
+- Check for console errors.
+- Check for broken routes.
+- Check for duplicate background jobs.
+- Check for incomplete integrations.
+
+If browser automation or device testing is unavailable, state that clearly.
+
+Do not claim zero errors merely because compilation succeeds.
+
+### Final delivery report
+
+Provide:
+
+1. Features inspected.
+2. Existing bugs found.
+3. Features upgraded.
+4. New features implemented.
+5. New files.
+6. Modified files.
+7. Database migrations.
+8. API endpoints.
+9. New environment variables.
+10. Integrations requiring configuration.
+11. Security changes.
+12. Test commands executed.
+13. Exact test results.
+14. Build results.
+15. Deployment results.
+16. Known limitations.
+17. Remaining work.
+
+For every feature, classify its status:
+
+- IMPLEMENTED AND TESTED.
+- IMPLEMENTED — REQUIRES CONFIGURATION.
+- PARTIALLY IMPLEMENTED.
+- NOT IMPLEMENTED.
+- BLOCKED BY EXTERNAL SERVICE OR ENVIRONMENT.
+
+Never mark an untested capability as complete.
+
+---
+
+# FINAL DIRECTIVE
+
+Build JARVIS as a genuinely intelligent, proactive, autonomous personal AI operating system.
+
+I want it to be capable of understanding goals, planning tasks, coordinating specialist agents, researching, analyzing, organizing, learning, monitoring its own health, recovering from safe failures, and proactively identifying useful next steps.
+
+It should not require me to manually instruct every tiny step.
+
+It should take initiative when appropriate, but remain transparent, controllable, secure and respectful of permissions.
+
+**I want maximum intelligence, maximum useful functionality, deep integration, real working features, and a premium futuristic experience — not a collection of flashy demos.**
+
+Do not stop after the audit. Do not stop after creating the architecture. Continue implementation, testing, fixing and integrating until the feasible upgrades are genuinely working.
+
+Prioritize a smaller number of fully functional, deeply integrated systems over hundreds of superficial features.
+
+**The ultimate objective: J.A.R.V.I.S. should become an intelligent system that doesn't merely answer commands — it understands objectives, anticipates useful next steps, and helps complete real work.**

@@ -276,4 +276,67 @@ export const companionClientService = {
         return { ok: false, message: `Unsupported browser-bridge action: ${action}` };
     }
   },
+
+  async checkOllamaStatus(): Promise<{ ok: boolean; running: boolean; models: string[]; error?: string }> {
+    if (memoryPairingToken && bridgeState.online) {
+      const res = await this.call<{ ok: boolean; running: boolean; models: string[]; error?: string }>('/ollama/status');
+      if (res.ok && res.data) {
+        return {
+          ok: true,
+          running: Boolean(res.data.running),
+          models: Array.isArray(res.data.models) ? res.data.models : [],
+          error: res.data.error,
+        };
+      }
+    }
+    try {
+      const res = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) });
+      if (!res.ok) {
+        return { ok: false, running: false, models: [], error: `Ollama HTTP ${res.status}` };
+      }
+      const data: any = await res.json().catch(() => ({}));
+      const models = Array.isArray(data?.models) ? data.models.map((m: any) => String(m?.name || '')).filter(Boolean) : [];
+      return { ok: true, running: true, models };
+    } catch {
+      return {
+        ok: false,
+        running: false,
+        models: [],
+        error: 'Ollama not detected on 127.0.0.1:11434. Start Ollama locally or connect the Windows Desktop Companion.',
+      };
+    }
+  },
+
+  async chatWithOllama(params: {
+    model: string;
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+  }): Promise<{ ok: boolean; reply?: string; model?: string; error?: string }> {
+    if (memoryPairingToken && bridgeState.online) {
+      const res = await this.call<{ ok: boolean; reply?: string; model?: string; error?: string }>('/ollama/chat', params);
+      if (res.ok && res.data?.reply) {
+        return { ok: true, reply: res.data.reply, model: res.data.model || params.model };
+      }
+      if (res.error) return { ok: false, error: res.error };
+    }
+    try {
+      const res = await fetch('http://127.0.0.1:11434/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(30000),
+        body: JSON.stringify({ model: params.model, messages: params.messages, stream: false }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: `Ollama HTTP ${res.status}` };
+      }
+      const data: any = await res.json().catch(() => ({}));
+      const reply = String(data?.message?.content || '').trim();
+      if (!reply) return { ok: false, error: 'Ollama returned an empty response.' };
+      return { ok: true, reply, model: params.model };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.message || 'Unable to reach local Ollama on 127.0.0.1:11434.',
+      };
+    }
+  },
 };

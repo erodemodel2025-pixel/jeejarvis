@@ -1,7 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
+  Command,
   ImagePlus,
+  LayoutGrid,
+  Mail,
+  MessageSquare,
   Mic,
   Monitor,
   Moon,
@@ -11,6 +16,7 @@ import {
   Search,
   Send,
   Settings,
+  Sparkles,
   Square,
   Sun,
   Volume2,
@@ -19,6 +25,7 @@ import {
 } from 'lucide-react';
 import { SpaceHudBackground } from './components/SpaceHudBackground';
 import { JarvisOrb } from './components/JarvisOrb';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ResponsePanel, type TranscriptCorrectionMeta } from './components/ResponsePanel';
 import { speechRecognitionService, type TranscriptMetadata } from './services/speechRecognitionService';
 import { speechSynthesisService } from './services/speechSynthesisService';
@@ -36,6 +43,13 @@ import {
   type GmailAuthState,
 } from './services/gmailAuthService';
 import { companionClientService, type CompanionBridgeState } from './services/companionClientService';
+import { hybridSyncClient, type HybridSyncState } from './services/hybridSyncClient';
+import { sendCrossPlatformNotification } from './services/platformBridge';
+import {
+  handTrackingService,
+  type HandCalibrationConfig,
+  type HandTrackingFrame,
+} from './services/handTrackingService';
 import { readClipboardOnCommand, scanSensitiveClipboardContent, writeClipboardOnCommand } from './services/clipboardService';
 import { VisionManager } from './managers/visionManager';
 import { VoiceManager } from './managers/voiceManager';
@@ -46,15 +60,23 @@ import { readDisplayIntroPreference, writeDisplayIntroPreference } from './intro
 import { StartupDisplayIntro } from './intro/StartupDisplayIntro';
 import {
   AnswerCardData,
+  ApiProviderId,
   ApiRoutingMetadata,
+  ApiRoutingMode,
+  AssistantState,
   BackendConnectionState,
   ChatMessage,
+  CodeArtifactPayload,
   ConversationSummaryRecord,
   ConversationThreadMeta,
+  DocumentAnalysisResult,
   DocumentAttachment,
+  EducationBoard,
   EmailComposePreview,
   FishVoiceOption,
   HudIntensity,
+  ImageAttachmentInput,
+  IntelligenceMode,
   JeeAnalyticsSummary,
   JeeOverlaySection,
   JeeProfile,
@@ -62,6 +84,8 @@ import {
   LanguageMode,
   PcControlActionType,
   PendingConfirmationRecord,
+  PersonalityStyle,
+  ProactiveSuggestionRecord,
   ResearchReport,
   ResponseLengthPreference,
   RevisionQueueItem,
@@ -73,8 +97,21 @@ import {
   VoiceInputMode,
   VoiceMode,
   VoiceState,
+  WidgetId,
 } from './types';
+import { INTELLIGENCE_MODES, PERSONALITY_STYLE_CATALOG } from './config/modelConfig';
+import { parseEmailWorkspaceCommand } from './services/gmailNlu';
+import { useWidgetManager } from './components/widgets/useWidgetManager';
+import type { EmailWorkspaceTab } from './components/widgets/FloatingEmailWidget';
+import { JARVIS_WIDGET_CATALOG, JARVIS_WIDGET_DEFINITIONS } from './components/widgets/JarvisWidgetsHub';
+import type { WidgetDefinition } from './components/widgets/widgetTypes';
 
+const FloatingEmailWidget = lazy(() =>
+  import('./components/widgets/FloatingEmailWidget').then((m) => ({ default: m.FloatingEmailWidget }))
+);
+const JarvisWidgetsHub = lazy(() =>
+  import('./components/widgets/JarvisWidgetsHub').then((m) => ({ default: m.JarvisWidgetsHub }))
+);
 const AnswerCard = lazy(() =>
   import('./components/AnswerCard').then((m) => ({ default: m.AnswerCard }))
 );
@@ -102,6 +139,28 @@ const JeeAnalyticsProfileView = lazy(() =>
 const FocusTimerView = lazy(() =>
   import('./components/FocusTimerView').then((m) => ({ default: m.FocusTimerView }))
 );
+
+const EMAIL_WORKSPACE_WIDGET_DEFS: WidgetDefinition[] = [
+  {
+    id: 'email_workspace',
+    title: 'Email Workspace',
+    defaultBounds: (vw, vh) => {
+      const width = Math.min(760, Math.max(360, vw - 48));
+      const height = Math.min(620, Math.max(420, vh - 110));
+      return {
+        x: Math.max(16, Math.round((vw - width) / 2)),
+        y: Math.max(56, Math.round((vh - height) / 2)),
+        width,
+        height,
+      };
+    },
+  },
+];
+
+const ALL_WIDGET_DEFS: WidgetDefinition[] = [
+  ...EMAIL_WORKSPACE_WIDGET_DEFS,
+  ...JARVIS_WIDGET_DEFINITIONS,
+];
 
 function getSessionId(): string {
   try {
@@ -148,7 +207,14 @@ function extractTopicLabel(text: string): string {
 
 export default function App() {
   const [voiceState, setVoiceState] = useState<VoiceState>(() => voiceController.getState());
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>('jee');
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>('study');
+  const [intelligenceMode, setIntelligenceMode] = useState<IntelligenceMode>('fast');
+  const [personalityStyle, setPersonalityStyle] = useState<PersonalityStyle>('professional');
+  const [hybridSyncState, setHybridSyncState] = useState<HybridSyncState>(() => hybridSyncClient.getState());
+  const [jaceSuggestions, setJaceSuggestions] = useState<ProactiveSuggestionRecord[]>([]);
+  const [showCommandPalette, setShowCommandPalette] = useState<boolean>(false);
+  const [commandPaletteQuery, setCommandPaletteQuery] = useState<string>('');
+  const [isVoicePaused, setIsVoicePaused] = useState<boolean>(() => voiceEngine.getIsPaused());
   const [voiceInputMode, setVoiceInputMode] = useState<VoiceInputMode>(() => voiceController.getInputMode());
   const [classroomMode, setClassroomMode] = useState<boolean>(() => voiceController.getClassroomMode());
   const [handsFreeMode, setHandsFreeMode] = useState<boolean>(() => VoiceManager.getHandsFree());
@@ -207,21 +273,45 @@ export default function App() {
   const [speechSpeed, setSpeechSpeed] = useState<number>(() => voiceEngine.getSpeechSpeed());
   const [speechVolume, setSpeechVolume] = useState<number>(() => voiceEngine.getSpeechVolume());
   const [languageMode, setLanguageMode] = useState<LanguageMode>('auto');
+  const [educationBoard, setEducationBoard] = useState<EducationBoard>('NCERT');
+  const [apiRoutingMode, setApiRoutingMode] = useState<ApiRoutingMode>('auto');
+  const [selectedApiProvider, setSelectedApiProvider] = useState<ApiProviderId | null>(null);
+  const [offlineOllamaEnabled, setOfflineOllamaEnabled] = useState<boolean>(false);
+  const [ollamaModel, setOllamaModel] = useState<string>('llama3.2');
+  const [handTrackingState, setHandTrackingState] = useState<HandTrackingFrame>(() => handTrackingService.getState());
+  const [handCalibration, setHandCalibration] = useState<HandCalibrationConfig>(() => handTrackingService.getCalibration());
   const [textInput, setTextInput] = useState<string>('');
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
-  const [attachedImage, setAttachedImage] = useState<{
-    data: string;
-    mimeType: string;
-    name: string;
-    captureSource?: 'upload' | 'paste' | 'screen_capture';
-  } | null>(null);
+  const [attachedImages, setAttachedImages] = useState<ImageAttachmentInput[]>([]);
+  const lastVisualContextRef = useRef<ImageAttachmentInput[]>([]);
   const [attachedDocument, setAttachedDocument] = useState<DocumentAttachment | null>(null);
   const [educationalMode, setEducationalMode] = useState<'standard' | 'fast' | 'socratic' | 'mcq'>('standard');
   const [isCapturingScreen, setIsCapturingScreen] = useState<boolean>(false);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmationRecord | null>(null);
   const [emailPreview, setEmailPreview] = useState<EmailComposePreview | null>(null);
+  const [emailWorkspaceTab, setEmailWorkspaceTab] = useState<EmailWorkspaceTab>('compose');
+  const {
+    widgets,
+    openWidget,
+    closeWidget,
+    minimizeWidget,
+    restoreWidget,
+    toggleMaximizeWidget,
+    focusWidget,
+    resetWidget,
+    updateWidgetBounds,
+    applyWorkspaceCommand,
+  } = useWidgetManager(ALL_WIDGET_DEFS);
   const [lastResearchReport, setLastResearchReport] = useState<ResearchReport | null>(null);
   const [lastVisionAnalysis, setLastVisionAnalysis] = useState<VisionAnalysisResult | null>(null);
+  const [lastDocumentAnalysis, setLastDocumentAnalysis] = useState<DocumentAnalysisResult | null>(null);
+  const [codeArtifacts, setCodeArtifacts] = useState<CodeArtifactPayload[]>([]);
+  const [activeCodeArtifact, setActiveCodeArtifact] = useState<CodeArtifactPayload | null>(null);
+  const [suggestedWidgets, setSuggestedWidgets] = useState<WidgetId[]>([]);
+  const [showWidgetMenu, setShowWidgetMenu] = useState<boolean>(false);
+  const [liveClock, setLiveClock] = useState<string>(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  );
   const [locationContext, setLocationContext] = useState<{ lat?: number; lon?: number; city?: string } | null>(null);
   const [awaitingLocationConfirm, setAwaitingLocationConfirm] = useState<string | null>(null);
   const [keyboardOffsetPx, setKeyboardOffsetPx] = useState<number>(0);
@@ -264,6 +354,7 @@ export default function App() {
   const inputFormRef = useRef<HTMLFormElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const handVideoRef = useRef<HTMLVideoElement | null>(null);
   const conversationHistoryRef = useRef<ChatMessage[]>([]);
   const lastSubmittedQueryRef = useRef<{ key: string; timestamp: number } | null>(null);
   const inFlightQueryKeyRef = useRef<string | null>(null);
@@ -274,6 +365,7 @@ export default function App() {
   const activeTopicRef = useRef<string>('');
   const whyDepthRef = useRef<number>(0);
   const pendingClipboardSendRef = useRef<{ text: string; operation: string; targetLanguage?: string; reasons: string[] } | null>(null);
+  const hasIdlePromptedRef = useRef<boolean>(false);
 
   const logClientIssue = useCallback((msg: string) => {
     const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
@@ -329,6 +421,9 @@ export default function App() {
     const unsubVoice = voiceController.subscribeState((state) => {
       setVoiceState(state);
     });
+    const unsubPause = voiceEngine.subscribePause((paused) => {
+      setIsVoicePaused(paused);
+    });
     const unsubGmail = subscribeGmailAuth((st) => {
       setGmailState(st);
       if (st.connected) {
@@ -340,12 +435,128 @@ export default function App() {
     const unsubComp = companionClientService.subscribe((st) => {
       setCompanionState(st);
     });
+    const unsubHand = handTrackingService.subscribe((frame) => {
+      setHandTrackingState(frame);
+    });
+    void hybridSyncClient.initialize();
+    const unsubHybrid = hybridSyncClient.subscribe((st) => {
+      setHybridSyncState(st);
+      const nextUid = st.account?.id || getGmailAuthState().user?.email?.toLowerCase() || 'default';
+      memoryService.setActiveUserId(nextUid);
+    });
+    const unsubSyncEvents = hybridSyncClient.onSyncEvent((ev) => {
+      if (ev.entityType === 'preferences') {
+        void memoryService.loadPreferences().then((prefs) => {
+          if (prefs.preferredLanguage) setLanguageMode(prefs.preferredLanguage);
+          if (prefs.voiceMode && prefs.voiceMode !== 'mock') setVoiceMode(prefs.voiceMode);
+          if (prefs.intelligenceMode && prefs.intelligenceMode in INTELLIGENCE_MODES) {
+            setIntelligenceMode(prefs.intelligenceMode);
+          }
+          if (prefs.personalityStyle && prefs.personalityStyle in PERSONALITY_STYLE_CATALOG) {
+            setPersonalityStyle(prefs.personalityStyle);
+          }
+          if (prefs.responseLength) setResponseLength(prefs.responseLength);
+          if (typeof prefs.memoryEnabled === 'boolean') setMemoryEnabled(prefs.memoryEnabled);
+        });
+      } else if (ev.entityType === 'memory') {
+        void memoryService.syncFromServer();
+      } else if (ev.entityType === 'conversation' && ev.entityId === sessionIdRef.current) {
+        fetch(`/api/history?sessionId=${encodeURIComponent(sessionIdRef.current)}`, {
+          credentials: 'include',
+          headers: getScopedAuthHeaders(),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (Array.isArray(data?.messages)) {
+              const mapped: ChatMessage[] = data.messages.map((m: any) => ({
+                role: m.role === 'user' ? 'user' : 'assistant',
+                content: String(m.content || ''),
+                language: m.language || 'en',
+                timestamp: Date.parse(m.createdAt) || Date.now(),
+                sources: Array.isArray(m.sources) ? m.sources : [],
+              }));
+              conversationHistoryRef.current = mapped;
+              setConversationTurns(mapped);
+            }
+          })
+          .catch(() => {});
+      }
+
+      if (hybridSyncClient.getState().notificationPreferences?.syncAlertsEnabled && typeof document !== 'undefined' && document.hidden) {
+        void sendCrossPlatformNotification(
+          'J.A.R.V.I.S. Synced',
+          `Updated ${ev.entityType} from another device.`
+        );
+      }
+    });
     return () => {
       unsubVoice();
+      unsubPause();
       unsubGmail();
       unsubComp();
+      unsubHand();
+      unsubHybrid();
+      unsubSyncEvents();
+      handTrackingService.stop();
     };
   }, []);
+
+  // Execute safe HUD interactions when MediaPipe hand gestures fire
+  useEffect(() => {
+    if (!handTrackingState.active) return;
+
+    if (handTrackingState.openPalmTriggered) {
+      if (voiceState === 'speaking') {
+        voiceEngine.togglePauseSpeaking();
+        setNoticeMessage('Open-palm gesture toggled speech playback.');
+      } else {
+        const nextMuted = !isMuted;
+        setIsMuted(nextMuted);
+        voiceEngine.setMuted(nextMuted);
+        setNoticeMessage(nextMuted ? 'Open-palm gesture muted voice.' : 'Open-palm gesture unmuted voice.');
+      }
+    }
+
+    if (handTrackingState.pinchClicked && handTrackingState.cursor && typeof document !== 'undefined') {
+      const px = Math.max(0, Math.min(window.innerWidth - 1, Math.round(handTrackingState.cursor.x * window.innerWidth)));
+      const py = Math.max(0, Math.min(window.innerHeight - 1, Math.round(handTrackingState.cursor.y * window.innerHeight)));
+      const el = document.elementFromPoint(px, py) as HTMLElement | null;
+      const target = el?.closest('button, a, input, select, textarea, [role="button"]') as HTMLElement | null;
+      if (target && !target.hasAttribute('disabled')) {
+        target.click();
+      }
+    }
+
+    if (handTrackingState.zoomDelta !== 0 && typeof document !== 'undefined') {
+      const mainEl = document.querySelector('main');
+      if (mainEl) {
+        mainEl.scrollBy({ top: -handTrackingState.zoomDelta, behavior: 'auto' });
+      }
+    }
+  }, [handTrackingState, isMuted, voiceState]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setLiveClock(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowWidgetMenu(false);
+        setCommandPaletteQuery('');
+        setShowCommandPalette((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        if (showCommandPalette) setShowCommandPalette(false);
+        if (showWidgetMenu) setShowWidgetMenu(false);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [showCommandPalette, showWidgetMenu]);
 
   useEffect(() => {
     voiceController.setOverlayLocked(activeOverlay === 'mock' || showStartupIntro);
@@ -439,6 +650,12 @@ export default function App() {
           if (cancelled) return;
           if (prefs.preferredLanguage) setLanguageMode(prefs.preferredLanguage);
           if (prefs.voiceMode && prefs.voiceMode !== 'mock') setVoiceMode(prefs.voiceMode);
+          if (prefs.intelligenceMode && prefs.intelligenceMode in INTELLIGENCE_MODES) {
+            setIntelligenceMode(prefs.intelligenceMode);
+          }
+          if (prefs.personalityStyle && prefs.personalityStyle in PERSONALITY_STYLE_CATALOG) {
+            setPersonalityStyle(prefs.personalityStyle);
+          }
           if (prefs.responseLength) setResponseLength(prefs.responseLength);
           if (typeof prefs.classroomMode === 'boolean') {
             setClassroomMode(prefs.classroomMode);
@@ -450,6 +667,22 @@ export default function App() {
           }
           if (typeof prefs.memoryEnabled === 'boolean') {
             setMemoryEnabled(prefs.memoryEnabled);
+          }
+          if (prefs.educationBoard) setEducationBoard(prefs.educationBoard);
+          if (prefs.apiRoutingMode) setApiRoutingMode(prefs.apiRoutingMode);
+          if (prefs.selectedApiProvider !== undefined) setSelectedApiProvider(prefs.selectedApiProvider ?? null);
+          if (typeof prefs.offlineOllamaEnabled === 'boolean') setOfflineOllamaEnabled(prefs.offlineOllamaEnabled);
+          if (prefs.ollamaModel) setOllamaModel(prefs.ollamaModel);
+        })
+        .catch(() => {});
+      fetch(
+        `/api/jace/suggestions?sessionId=${encodeURIComponent(sessionIdRef.current)}`,
+        { credentials: 'include', headers: getScopedAuthHeaders() }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!cancelled && Array.isArray(d?.suggestions)) {
+            setJaceSuggestions(d.suggestions);
           }
         })
         .catch(() => {});
@@ -598,6 +831,7 @@ export default function App() {
   const handleEmergencyStop = useCallback(async () => {
     stopInteraction();
     voiceEngine.stopSpeaking();
+    handTrackingService.stop('Emergency stop deactivated camera tracking.');
     setPendingConfirmation(null);
     setEmailPreview(null);
     try {
@@ -609,7 +843,7 @@ export default function App() {
     } catch {
       // ignore offline
     }
-    setNoticeMessage('Emergency stop activated. Speech, active requests, and pending confirmations cancelled.');
+    setNoticeMessage('Emergency stop activated. Speech, camera tracking, active requests, and pending confirmations cancelled.');
   }, [stopInteraction]);
 
   const handleToggleMemoryEnabled = useCallback(async (nextEnabled?: boolean) => {
@@ -691,8 +925,12 @@ export default function App() {
     setConversationSummary(null);
     setPendingConfirmation(null);
     setEmailPreview(null);
+    setAttachedImages([]);
+    lastVisualContextRef.current = [];
     setLastResearchReport(null);
     setLastVisionAnalysis(null);
+    setLastDocumentAnalysis(null);
+    setSuggestedWidgets([]);
     setAwaitingLocationConfirm(null);
     setLastAssistantReply('Session cleared. Ask anything whenever you are ready.');
     void memoryService.clearLocalConversation(sessionIdRef.current);
@@ -719,6 +957,10 @@ export default function App() {
     setLastRouting(null);
     setSuggestedFollowUps([]);
     setConversationSummary(null);
+    setAttachedImages([]);
+    lastVisualContextRef.current = [];
+    setLastDocumentAnalysis(null);
+    setSuggestedWidgets([]);
     setAwaitingLocationConfirm(null);
     setLastAssistantReply('');
     setNoticeMessage('Started a new conversation session.');
@@ -814,6 +1056,21 @@ export default function App() {
         return true;
       }
 
+      if (lower === '/email' || lower === '/mail' || lower === 'open composer') {
+        setEmailWorkspaceTab('compose');
+        openWidget('email_workspace');
+        setNoticeMessage('Email Workspace opened.');
+        return true;
+      }
+      const emailWsCmd = parseEmailWorkspaceCommand(trimmed);
+      if (emailWsCmd) {
+        if (emailWsCmd.type === 'open' && emailWsCmd.tab) {
+          setEmailWorkspaceTab(emailWsCmd.tab);
+        }
+        const statusMsg = applyWorkspaceCommand('email_workspace', emailWsCmd);
+        setNoticeMessage(statusMsg);
+        return true;
+      }
       if (lower === '/dev' || lower === '/test' || lower === 'open developer mode' || lower === 'open dev options') {
         setShowHub(false);
         setShowDevDrawer(true);
@@ -1180,6 +1437,7 @@ export default function App() {
       return false;
     },
     [
+      applyWorkspaceCommand,
       dailyMission,
       handleClearConversation,
       handleEmergencyStop,
@@ -1189,6 +1447,7 @@ export default function App() {
       jeeProfile,
       lastAssistantReply,
       lastReplyLang,
+      openWidget,
       speakResponse,
     ]
   );
@@ -1199,20 +1458,39 @@ export default function App() {
       opts?: {
         isVoiceQuery?: boolean;
         transcriptMeta?: TranscriptMetadata;
-        overrideImage?: { data: string; mimeType: string; name: string } | null;
+        overrideImage?: ImageAttachmentInput | null;
+        overrideImages?: ImageAttachmentInput[] | null;
         overrideDocument?: DocumentAttachment | null;
         overrideLocation?: { lat?: number; lon?: number; city?: string } | null;
       }
     ) => {
       const cleanQuery = query.trim();
-      const imageToProcess = opts?.overrideImage !== undefined ? opts.overrideImage : attachedImage;
+      let imagesToProcess: ImageAttachmentInput[] =
+        opts?.overrideImages !== undefined
+          ? opts.overrideImages || []
+          : opts?.overrideImage !== undefined
+          ? opts.overrideImage
+            ? [opts.overrideImage]
+            : []
+          : attachedImages;
       const docToProcess = opts?.overrideDocument !== undefined ? opts.overrideDocument : attachedDocument;
       let activeLoc = opts?.overrideLocation !== undefined ? opts.overrideLocation : locationContext;
       const isVoiceQuery = opts?.isVoiceQuery ?? true;
 
-      if (!cleanQuery && !imageToProcess && !docToProcess) return;
+      if (
+        imagesToProcess.length === 0 &&
+        !docToProcess &&
+        cleanQuery &&
+        lastVisualContextRef.current.length > 0 &&
+        /\b(zoom|read|text|error|diagram|image|screenshot|picture|photo|it|this|that|above|inspect|what\s+does|solve\s+this|solve\s+it|crop|label|caption|describe\s+again)\b/i.test(cleanQuery)
+      ) {
+        imagesToProcess = lastVisualContextRef.current.slice(0, 2);
+      }
 
-      if (!imageToProcess && !docToProcess && cleanQuery) {
+      const primaryImage = imagesToProcess[0] || null;
+      if (!cleanQuery && imagesToProcess.length === 0 && !docToProcess) return;
+
+      if (imagesToProcess.length === 0 && !docToProcess && cleanQuery) {
         const handled = await tryHandleCommand(cleanQuery);
         if (handled) {
           setLiveInterimSpeech('');
@@ -1267,7 +1545,7 @@ export default function App() {
         }
       }
 
-      const dedupeKey = `${queryToSend.toLowerCase()}|${imageToProcess?.name || ''}|${docToProcess?.name || ''}`;
+      const dedupeKey = `${queryToSend.toLowerCase()}|${imagesToProcess.map((i) => i.name).join(',')}|${docToProcess?.name || ''}`;
       if (!opts?.overrideLocation) {
         if (inFlightQueryKeyRef.current === dedupeKey) return;
         if (
@@ -1303,6 +1581,10 @@ export default function App() {
         whyDepthRef.current = nextWhyDepth;
       }
 
+      if (imagesToProcess.length > 0) {
+        lastVisualContextRef.current = imagesToProcess.slice(0, 2);
+      }
+
       setNoticeMessage(null);
       setRequestError(null);
       setConnectionProblem(false);
@@ -1313,8 +1595,10 @@ export default function App() {
         queryToSend ||
           (docToProcess
             ? `Document: ${docToProcess.name}`
-            : imageToProcess
-            ? `Image: ${imageToProcess.name}`
+            : primaryImage
+            ? imagesToProcess.length > 1
+              ? `${imagesToProcess.length} Images: ${imagesToProcess.map((i) => i.name).join(', ')}`
+              : `Image: ${primaryImage.name}`
             : '')
       );
       setLiveInterimSpeech('');
@@ -1326,8 +1610,10 @@ export default function App() {
       setNeedsGmailAuth(false);
       setLastResearchReport(null);
       setLastVisionAnalysis(null);
+      setLastDocumentAnalysis(null);
+      setSuggestedWidgets([]);
       setLastAssistantReply('');
-      if (attachedImage) setAttachedImage(null);
+      if (attachedImages.length > 0) setAttachedImages([]);
       if (attachedDocument) setAttachedDocument(null);
 
       if (activeChatAbortRef.current) {
@@ -1349,8 +1635,8 @@ export default function App() {
           queryToSend ||
           (docToProcess
             ? `Document: ${docToProcess.name}`
-            : imageToProcess
-            ? `Image: ${imageToProcess.name}`
+            : primaryImage
+            ? `Image: ${primaryImage.name}`
             : ''),
         timestamp: Date.now(),
       };
@@ -1382,6 +1668,75 @@ export default function App() {
       }
 
       try {
+        const useDirectOllama =
+          (offlineOllamaEnabled || (apiRoutingMode === 'manual' && selectedApiProvider === 'ollama')) &&
+          imagesToProcess.length === 0 &&
+          !docToProcess;
+
+        if (useDirectOllama) {
+          const ollamaMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+            {
+              role: 'system',
+              content: `You are J.A.R.V.I.S. running offline via local Ollama (${ollamaModel}). Creator: SHARAN V | 11-A1. Education Board: ${educationBoard}. Be accurate, concise, and never invent citations or live web facts when offline.`,
+            },
+            ...priorHistory.slice(-6).map((m) => ({
+              role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+              content: m.content,
+            })),
+            { role: 'user', content: queryToSend },
+          ];
+          const ollamaRes = await companionClientService.chatWithOllama({
+            model: ollamaModel,
+            messages: ollamaMessages,
+          });
+          const measuredLatency = Math.round(performance.now() - reqStartMs);
+          setLastLatencyMs(measuredLatency);
+          setIsProcessing(false);
+          inFlightQueryKeyRef.current = null;
+          if (activeChatAbortRef.current === abortController) activeChatAbortRef.current = null;
+
+          if (!ollamaRes.ok || !ollamaRes.reply) {
+            const errText = ollamaRes.error || 'Local Ollama is not reachable on 127.0.0.1:11434.';
+            setRequestError(errText);
+            setLastAssistantReply(errText);
+            setLastResponseStatus(`Error · Ollama`);
+            voiceEngine.setState('error');
+            return;
+          }
+
+          const finalReply = ollamaRes.reply;
+          const ollamaRouting: ApiRoutingMetadata = {
+            routingMode: 'manual',
+            activeProvider: 'ollama',
+            activeProviderName: `Local Ollama (${ollamaRes.model || ollamaModel})`,
+            answerDepth: 'basic',
+            fallbackUsed: false,
+            intent: 'offline_ollama',
+          };
+          setLastAssistantReply(finalReply);
+          setLastRouting(ollamaRouting);
+          setLastReplySources([]);
+          setLastReplyLang(languageMode !== 'auto' ? languageMode : detectQueryLanguage(finalReply));
+          setLastResponseStatus(`OK · Ollama (${ollamaModel})`);
+
+          const assistantTurn: ChatMessage = {
+            role: 'assistant',
+            content: finalReply,
+            timestamp: Date.now(),
+            language: languageMode !== 'auto' ? languageMode : 'en',
+            routing: ollamaRouting,
+          };
+          conversationHistoryRef.current = [...conversationHistoryRef.current, assistantTurn];
+          setConversationTurns([...conversationHistoryRef.current]);
+          void memoryService.saveConversationTurnLocally(sessionIdRef.current, assistantTurn);
+          if (!isMuted && activeOverlay !== 'mock') {
+            speakResponse(finalReply, assistantTurn.language || 'en');
+          } else {
+            voiceEngine.setState('idle');
+          }
+          return;
+        }
+
         const response = await fetch('/api/chat/stream', {
           method: 'POST',
           credentials: 'include',
@@ -1391,8 +1746,16 @@ export default function App() {
             message: queryToSend,
             sessionId: sessionIdRef.current,
             languageMode,
+            educationBoard,
+            apiMode: apiRoutingMode,
+            selectedApiProvider,
             educationalMode,
             voiceMode,
+            intelligenceMode,
+            personalityStyle,
+            openWidgets: Object.entries(widgets)
+              .filter(([, w]) => w.open && !w.minimized)
+              .map(([id]) => id),
             responseLength,
             isVoiceQuery,
             timezone: clientTz,
@@ -1400,7 +1763,8 @@ export default function App() {
             whyDepth: nextWhyDepth,
             conversationHistory: priorHistory.slice(-6),
             userMemoryContext,
-            imageAttachment: imageToProcess,
+            imageAttachment: primaryImage,
+            images: imagesToProcess,
             documentAttachment: docToProcess,
             locationContext: activeLoc,
           }),
@@ -1428,6 +1792,9 @@ export default function App() {
         let nextEmailPreview: EmailComposePreview | null = null;
         let nextResearchRep: ResearchReport | null = null;
         let nextVisionRes: VisionAnalysisResult | null = null;
+        let nextDocAnalysis: DocumentAnalysisResult | null = null;
+        let nextCodeArtifacts: CodeArtifactPayload[] = [];
+        let nextSuggestedWidgets: WidgetId[] = [];
         let nextToolTraces: any[] = [];
         let needsScreenAuth = false;
         let buffer = '';
@@ -1488,6 +1855,9 @@ export default function App() {
                 if (data.emailPreview) nextEmailPreview = data.emailPreview;
                 if (data.researchReport) nextResearchRep = data.researchReport;
                 if (data.visionAnalysis) nextVisionRes = data.visionAnalysis;
+                if (data.documentAnalysis) nextDocAnalysis = data.documentAnalysis;
+                if (Array.isArray(data.codeArtifacts)) nextCodeArtifacts = data.codeArtifacts;
+                if (Array.isArray(data.suggestedWidgets)) nextSuggestedWidgets = data.suggestedWidgets;
                 if (Array.isArray(data.toolTraces)) nextToolTraces = data.toolTraces;
               }
             } catch {
@@ -1518,6 +1888,20 @@ export default function App() {
         setEmailPreview(nextEmailPreview);
         setLastResearchReport(nextResearchRep);
         setLastVisionAnalysis(nextVisionRes);
+        setLastDocumentAnalysis(nextDocAnalysis);
+        setSuggestedWidgets(nextSuggestedWidgets);
+        nextSuggestedWidgets.forEach((wid) => {
+          if (wid === 'image_studio' || wid === 'calendar' || wid === 'hand_control') {
+            openWidget(wid);
+          }
+        });
+        if (nextCodeArtifacts.length > 0) {
+          setCodeArtifacts((prev) => [
+            ...nextCodeArtifacts,
+            ...prev.filter((p) => !nextCodeArtifacts.some((n) => n.id === p.id)),
+          ].slice(0, 12));
+          setActiveCodeArtifact(nextCodeArtifacts[0]);
+        }
 
         const requiresGmailSignIn =
           routingInfo?.intent === 'email_auth_required' ||
@@ -1564,6 +1948,18 @@ export default function App() {
         if (nextSummary) setConversationSummary(nextSummary);
         setLastResponseStatus(`OK · ${routingInfo?.activeProviderName || routingInfo?.activeProvider || 'router'}`);
         if (needsLoc) setAwaitingLocationConfirm(queryToSend);
+        hasIdlePromptedRef.current = false;
+        fetch(
+          `/api/jace/suggestions?sessionId=${encodeURIComponent(sessionIdRef.current)}`,
+          { credentials: 'include', headers: getScopedAuthHeaders() }
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (Array.isArray(d?.suggestions)) {
+              setJaceSuggestions(d.suggestions);
+            }
+          })
+          .catch(() => {});
 
         const assistantTurn: ChatMessage = {
           role: 'assistant',
@@ -1615,7 +2011,7 @@ export default function App() {
         logClientIssue(`Chat error: ${errMsg}`);
 
         const friendlyError = isOnline
-          ? 'Unable to reach JEEJARVIS right now. Please retry or open Study Tools.'
+          ? 'Unable to reach J.A.R.V.I.S. right now. Please retry or open Learning Tools.'
           : 'Currently offline. Open Menu to use Practice, PYQs, Formulas, and Focus Timer locally.';
         setRequestError(friendlyError);
         setLastAssistantReply(friendlyError);
@@ -1626,16 +2022,23 @@ export default function App() {
     },
     [
       activeOverlay,
+      apiRoutingMode,
       attachedDocument,
-      attachedImage,
+      attachedImages,
       awaitingLocationConfirm,
+      educationBoard,
       educationalMode,
+      intelligenceMode,
       isMuted,
       isOnline,
       languageMode,
       locationContext,
       logClientIssue,
+      offlineOllamaEnabled,
+      ollamaModel,
+      openWidget,
       responseLength,
+      selectedApiProvider,
       speakResponse,
       tryHandleCommand,
       voiceMode,
@@ -1675,6 +2078,11 @@ export default function App() {
         return;
       }
       if (e.code === 'Escape') {
+        if (handTrackingService.getState().active) {
+          handTrackingService.stop('Hand control stopped via Escape key.');
+          setNoticeMessage('Hand tracking camera turned off.');
+          return;
+        }
         if (showHub) {
           setShowHub(false);
           return;
@@ -1749,7 +2157,11 @@ export default function App() {
 
   const handleSelectedFile = (file: File, source: 'upload' | 'paste' = 'upload') => {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    const isDocExt = ['pdf', 'docx', 'txt', 'md', 'markdown', 'csv', 'json'].includes(ext);
+    const isDocExt = [
+      'pdf', 'docx', 'xlsx', 'txt', 'md', 'markdown', 'csv', 'json',
+      'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'java', 'cpp', 'c', 'h', 'hpp',
+      'cs', 'go', 'rs', 'rb', 'php', 'html', 'htm', 'css', 'scss', 'sql', 'yaml', 'yml', 'xml', 'sh', 'bash',
+    ].includes(ext);
 
     if (file.type.startsWith('image/')) {
       const reader = new FileReader();
@@ -1767,19 +2179,26 @@ export default function App() {
           return;
         }
         setAttachedDocument(null);
-        setAttachedImage({
+        const preparedItem: ImageAttachmentInput = {
           data: check.prepared.data,
           mimeType: check.prepared.mimeType,
           name: check.prepared.name || file.name,
           captureSource: source,
-        });
+        };
+        setAttachedImages((prev) => [...prev, preparedItem].slice(0, 4));
         setNoticeMessage(`Image attached: ${file.name}`);
       };
       reader.readAsDataURL(file);
       return;
     }
 
-    if (isDocExt || file.type === 'application/pdf' || file.type.includes('wordprocessingml') || file.type.startsWith('text/')) {
+    if (
+      isDocExt ||
+      file.type === 'application/pdf' ||
+      file.type.includes('wordprocessingml') ||
+      file.type.includes('spreadsheetml') ||
+      file.type.startsWith('text/')
+    ) {
       if (file.size === 0) {
         setNoticeMessage(`Document "${file.name}" is empty.`);
         return;
@@ -1792,20 +2211,26 @@ export default function App() {
       reader.onload = () => {
         const dataUrl = String(reader.result || '');
         const base64 = dataUrl.split(',')[1] || '';
-        setAttachedImage(null);
+        setAttachedImages([]);
         setAttachedDocument({
           name: file.name,
-          mimeType: file.type || (ext === 'pdf' ? 'application/pdf' : 'text/plain'),
+          mimeType:
+            file.type ||
+            (ext === 'pdf'
+              ? 'application/pdf'
+              : ext === 'xlsx'
+              ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+              : 'text/plain'),
           data: base64,
           sizeBytes: file.size,
         });
-        setNoticeMessage(`Document attached: ${file.name}`);
+        setNoticeMessage(`File attached: ${file.name}`);
       };
       reader.readAsDataURL(file);
       return;
     }
 
-    setNoticeMessage('Please select a supported image (PNG/JPEG/WEBP/GIF) or document (PDF/DOCX/TXT/MD/CSV/JSON).');
+    setNoticeMessage('Please select a supported image (PNG/JPEG/WEBP/GIF), document (PDF/DOCX/XLSX/TXT/MD/CSV/JSON), or code file.');
   };
 
   const handleAuthorizedScreenCapture = useCallback(async () => {
@@ -1844,12 +2269,13 @@ export default function App() {
         setNoticeMessage(check.error);
         return;
       }
-      setAttachedImage({
+      const captured: ImageAttachmentInput = {
         data: check.prepared.data,
         mimeType: check.prepared.mimeType,
         name: check.prepared.name || 'screen-capture.png',
         captureSource: 'screen_capture',
-      });
+      };
+      setAttachedImages((prev) => [...prev, captured].slice(0, 4));
       setNoticeMessage('Authorized screen frame attached. Ask your question or click Send.');
     } catch (err: any) {
       const cancelled = err?.name === 'NotAllowedError' || err?.name === 'AbortError';
@@ -1941,22 +2367,22 @@ export default function App() {
   }, [activeOverlay, isMuted, isOnline, showStartupIntro, speakResponse]);
 
   const handlePaste = (e: React.ClipboardEvent) => {
-    const item = Array.from(e.clipboardData.items).find((it) => it.kind === 'file');
-    if (item) {
+    const fileItems = Array.from(e.clipboardData.items).filter((it) => it.kind === 'file');
+    fileItems.slice(0, 4).forEach((item) => {
       const file = item.getAsFile();
       if (file) handleSelectedFile(file, 'paste');
-    }
+    });
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleSelectedFile(file, 'upload');
+    const files = Array.from(e.dataTransfer.files || []).slice(0, 4);
+    files.forEach((file) => handleSelectedFile(file, 'upload'));
   };
 
   const handleTextSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!textInput.trim() && !attachedImage && !attachedDocument) return;
+    if (!textInput.trim() && attachedImages.length === 0 && !attachedDocument) return;
     const query =
       textInput.trim() ||
       (attachedDocument ? `Analyze this attached document (${attachedDocument.name}).` : 'Inspect this attached image.');
@@ -1978,12 +2404,35 @@ export default function App() {
     voiceState === 'speaking' ||
     isProcessing;
 
+  const hasDraft = Boolean(textInput.trim() || attachedImages.length > 0 || attachedDocument);
+  const showOfflineBar = (!isOnline || backendState === 'offline') && !dismissedOfflineBanner;
+  const effectiveConnectionState: BackendConnectionState = !isOnline ? 'offline' : backendState;
+  const hasConversationCard = Boolean(lastAssistantReply || isProcessing || lastUserPrompt);
+
+  const assistantState: AssistantState = !isOnline || effectiveConnectionState === 'offline'
+    ? 'offline'
+    : voiceState === 'error' || Boolean(requestError)
+    ? 'error'
+    : voiceState === 'interrupted'
+    ? 'interrupted'
+    : pendingConfirmation?.status === 'pending'
+    ? 'waiting_for_approval'
+    : isListeningVisual
+    ? 'listening'
+    : voiceState === 'generating_voice' || voiceState === 'speaking'
+    ? 'speaking'
+    : isProcessing || voiceState === 'thinking' || voiceState === 'processing' || voiceState === 'searching'
+    ? 'processing'
+    : 'idle';
+
   const statusKeyword = !isOnline
     ? 'OFFLINE'
     : voiceState === 'error'
     ? 'MIC ISSUE'
     : speakerLockStatus?.distantNoiseRejected
     ? 'FILTERING'
+    : pendingConfirmation?.status === 'pending'
+    ? 'AWAITING APPROVAL'
     : voiceState === 'starting'
     ? 'STARTING'
     : voiceState === 'speechDetected' || voiceState === 'endpointPending'
@@ -2000,7 +2449,7 @@ export default function App() {
 
   const statusKeywordTone = !isOnline || voiceState === 'error'
     ? 'text-rose-600 dark:text-rose-400'
-    : speakerLockStatus?.distantNoiseRejected
+    : speakerLockStatus?.distantNoiseRejected || pendingConfirmation?.status === 'pending'
     ? 'text-amber-600 dark:text-amber-300'
     : voiceState === 'speechDetected' || voiceState === 'endpointPending'
     ? 'text-emerald-600 dark:text-emerald-300'
@@ -2010,12 +2459,80 @@ export default function App() {
     ? 'text-amber-600 dark:text-amber-300'
     : 'text-sky-600 dark:text-[#2dd4ff]';
 
-  const handleConnectGmailInline = useCallback(async (includeSend: boolean = false) => {
+  const handleRespondJaceSuggestion = useCallback(
+    async (
+      sugg: ProactiveSuggestionRecord,
+      action: 'accept' | 'dismiss' | 'snooze' | 'disable_category'
+    ) => {
+      setJaceSuggestions((prev) => prev.filter((item) => item.id !== sugg.id));
+      try {
+        await fetch(`/api/jace/suggestions/${encodeURIComponent(sugg.id)}/respond`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: getScopedAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ action, snoozeMinutes: 60 }),
+        });
+      } catch {
+        // ignore offline dismissal error
+      }
+      if (action === 'accept') {
+        if (sugg.actionType === 'open_widget' && sugg.actionPayload?.widgetId) {
+          openWidget(sugg.actionPayload.widgetId as WidgetId);
+        } else if (sugg.actionType === 'open_jee') {
+          setActiveOverlay((sugg.actionPayload?.section as Exclude<JeeOverlaySection, 'none'>) || 'practice');
+        } else if (sugg.actionType === 'run_self_heal') {
+          openWidget('system_center');
+        } else if (sugg.actionType === 'create_workflow') {
+          openWidget('flow_automation');
+        } else if (sugg.actionType === 'chat_prompt') {
+          const prompt = String(sugg.actionPayload?.prompt || sugg.title || '').trim();
+          if (prompt) void processQuery(prompt, { isVoiceQuery: false });
+        }
+      }
+    },
+    [openWidget, processQuery]
+  );
+
+  // Subtle once-per-idle J.A.C.E. opportunity refresh (never loops or nags twice in one idle window)
+  useEffect(() => {
+    if (isProcessing || isListeningVisual || !isOnline || effectiveConnectionState === 'offline') {
+      return;
+    }
+    if (hasIdlePromptedRef.current || jaceSuggestions.length > 0) return;
+
+    const timer = window.setTimeout(() => {
+      if (hasIdlePromptedRef.current) return;
+      hasIdlePromptedRef.current = true;
+      const openList = Object.entries(widgets)
+        .filter(([, w]) => w.open && !w.minimized)
+        .map(([id]) => id)
+        .join(',');
+      fetch(
+        `/api/jace/suggestions?sessionId=${encodeURIComponent(sessionIdRef.current)}&refresh=1${
+          openList ? `&openWidgets=${encodeURIComponent(openList)}` : ''
+        }`,
+        { credentials: 'include', headers: getScopedAuthHeaders() }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.suggestions) && d.suggestions.length > 0) {
+            setJaceSuggestions(d.suggestions);
+          }
+        })
+        .catch(() => {});
+    }, 45000);
+
+    return () => window.clearTimeout(timer);
+  }, [effectiveConnectionState, isListeningVisual, isOnline, isProcessing, jaceSuggestions.length, widgets]);
+
+  const handleConnectGmailInline = useCallback(async (includeSend: boolean = false, includeCalendar: boolean = false) => {
     try {
-      const res = await connectGmail(includeSend);
+      const res = await connectGmail(includeSend, includeCalendar);
       if (res.connected) {
         setNeedsGmailAuth(false);
-        setNoticeMessage(`Gmail connected${res.user?.email ? `: ${res.user.email}` : ''}.`);
+        setNoticeMessage(
+          `Google connected${res.user?.email ? `: ${res.user.email}` : ''}${includeCalendar ? ' (Gmail + Calendar)' : ''}.`
+        );
         const queuedPrompt = pendingGmailRetryPromptRef.current;
         pendingGmailRetryPromptRef.current = null;
         if (queuedPrompt) {
@@ -2028,11 +2545,6 @@ export default function App() {
       setNoticeMessage(err?.message || 'Google sign-in was cancelled or failed.');
     }
   }, [processQuery]);
-
-  const hasDraft = Boolean(textInput.trim() || attachedImage || attachedDocument);
-  const showOfflineBar = (!isOnline || backendState === 'offline') && !dismissedOfflineBanner;
-  const effectiveConnectionState: BackendConnectionState = !isOnline ? 'offline' : backendState;
-  const hasConversationCard = Boolean(lastAssistantReply || isProcessing || lastUserPrompt);
 
   return (
     <div
@@ -2056,12 +2568,35 @@ export default function App() {
       )}
 
       {/* Minimal Top Bar */}
-      <header className="relative z-20 w-full px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-3 shrink-0">
-        <span className="font-brand text-[14px] sm:text-[16px] tracking-[0.14em] text-slate-900 dark:text-white select-none whitespace-nowrap">
-          JEE JARVIS
-        </span>
+      <header className="relative z-20 w-full px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="font-brand text-[14px] sm:text-[16px] tracking-[0.16em] text-slate-900 dark:text-white select-none whitespace-nowrap">
+            J.A.R.V.I.S.
+          </span>
+          <span className="hidden md:inline font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+            {liveClock}
+          </span>
+        </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0 relative">
+          <select
+            value={intelligenceMode}
+            onChange={(e) => {
+              const next = e.target.value as IntelligenceMode;
+              setIntelligenceMode(next);
+              void memoryService.savePreferences({ intelligenceMode: next });
+            }}
+            aria-label="Intelligence Mode"
+            title="Select J.A.R.V.I.S. Intelligence Mode"
+            className="hidden sm:inline-block h-8 px-2.5 rounded-full bg-white/85 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-cyan-200 focus:outline-none focus:ring-2 focus:ring-cyan-400 cursor-pointer"
+          >
+            {Object.values(INTELLIGENCE_MODES).map((m) => (
+              <option key={m.id} value={m.id} className="bg-white dark:bg-[#090d17] text-slate-900 dark:text-slate-100">
+                {m.label}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => void handleEmergencyStop()}
@@ -2099,6 +2634,121 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => {
+              setCommandPaletteQuery('');
+              setShowCommandPalette(true);
+            }}
+            aria-label="Open Command Palette (Ctrl+K)"
+            title="Command Palette (Ctrl+K)"
+            className="hidden sm:inline-flex h-8 px-2.5 rounded-full bg-white/85 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-[11px] font-mono text-slate-600 dark:text-slate-300 items-center gap-1 hover:border-cyan-400/60 transition-colors"
+          >
+            <Command className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-300" />
+            <span>Ctrl+K</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowWidgetMenu((prev) => !prev)}
+            aria-label="HUD Widgets"
+            aria-expanded={showWidgetMenu}
+            title="HUD Widgets"
+            className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              showWidgetMenu || Object.values(widgets).some((w) => w.open)
+                ? 'bg-sky-500/15 text-sky-700 dark:text-cyan-300'
+                : 'text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.08]'
+            }`}
+          >
+            <LayoutGrid className="w-[17px] h-[17px]" />
+          </button>
+
+          {showWidgetMenu && (
+            <div className="absolute right-0 top-11 w-64 rounded-2xl bg-white/95 dark:bg-[#090e1c]/95 border border-slate-200 dark:border-white/15 shadow-2xl p-2 z-50 backdrop-blur-md space-y-1">
+              <div className="px-2 py-1 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span>HUD Widgets</span>
+                <button
+                  type="button"
+                  onClick={() => setShowWidgetMenu(false)}
+                  className="hover:text-slate-900 dark:hover:text-white"
+                  aria-label="Close widgets menu"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (widgets.email_workspace?.open && !widgets.email_workspace?.minimized) {
+                    minimizeWidget('email_workspace');
+                  } else {
+                    setEmailWorkspaceTab(emailPreview ? 'compose' : gmailState.connected ? 'inbox' : 'compose');
+                    openWidget('email_workspace');
+                  }
+                  setShowWidgetMenu(false);
+                }}
+                className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-800 dark:text-slate-100"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Mail className="w-3.5 h-3.5 text-sky-500" />
+                  Email Workspace
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {widgets.email_workspace?.open ? (widgets.email_workspace?.minimized ? 'MIN' : 'OPEN') : 'OFF'}
+                </span>
+              </button>
+              <div className="max-h-72 overflow-y-auto space-y-0.5 pt-0.5 border-t border-slate-100 dark:border-white/[0.06]">
+                {JARVIS_WIDGET_CATALOG.map((item) => {
+                  const win = widgets[item.id];
+                  const isSuggested = suggestedWidgets.includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        if (win?.open && !win?.minimized) minimizeWidget(item.id);
+                        else openWidget(item.id);
+                        setShowWidgetMenu(false);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-800 dark:text-slate-100"
+                    >
+                      <span className="truncate">
+                        {item.label}
+                        {isSuggested && (
+                          <span className="ml-1.5 text-[9.5px] font-mono text-sky-600 dark:text-cyan-300">●</span>
+                        )}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                        {win?.open ? (win?.minimized ? 'MIN' : 'OPEN') : 'OFF'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (widgets.email_workspace?.open && !widgets.email_workspace?.minimized) {
+                minimizeWidget('email_workspace');
+              } else {
+                setEmailWorkspaceTab(emailPreview ? 'compose' : gmailState.connected ? 'inbox' : 'compose');
+                openWidget('email_workspace');
+              }
+            }}
+            aria-label="Open Email Workspace"
+            title="Email Workspace"
+            className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              widgets.email_workspace?.open
+                ? 'bg-sky-500/15 text-sky-700 dark:text-cyan-300'
+                : 'text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.08]'
+            }`}
+          >
+            <Mail className="w-[17px] h-[17px]" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowHub(true)}
             aria-label="Open Settings"
             title="Settings"
@@ -2115,7 +2765,7 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-500/35 text-xs">
             <span className="flex items-center gap-1.5 text-amber-800 dark:text-amber-200 font-medium">
               <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-              Service offline. Local JEE tools remain available.
+              Service offline. Local study &amp; workspace tools remain available.
             </span>
             <button
               type="button"
@@ -2139,6 +2789,7 @@ export default function App() {
         <div className="shrink-0 flex flex-col items-center bg-transparent">
           <JarvisOrb
             state={voiceState}
+            assistantState={assistantState}
             smartBoardMode={smartBoardMode}
             theme={theme}
             hudIntensity={hudIntensity}
@@ -2146,6 +2797,9 @@ export default function App() {
             isOffline={effectiveConnectionState === 'offline'}
             onOrbClick={() => voiceController.handleOrbOrTapMic()}
           />
+          <span className="sr-only" aria-live="polite">
+            Assistant state: {assistantState}
+          </span>
         </div>
 
         {/* Greeting & Primary Actions */}
@@ -2217,6 +2871,57 @@ export default function App() {
               )}
             </div>
           )}
+
+          {jaceSuggestions.length > 0 && (
+            <div
+              role="region"
+              aria-label="Proactive suggestion"
+              className="mt-1 w-full max-w-lg rounded-xl bg-white/90 dark:bg-[#0b1325]/90 border border-sky-400/35 dark:border-cyan-400/30 px-3 py-2 text-left shadow-sm backdrop-blur-md space-y-1.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-300 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {jaceSuggestions[0].title}
+                    </div>
+                    <p className="text-[11.5px] text-slate-600 dark:text-slate-300 leading-snug">
+                      {jaceSuggestions[0].message}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRespondJaceSuggestion(jaceSuggestions[0], 'dismiss')}
+                  aria-label="Dismiss suggestion"
+                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                  {jaceSuggestions[0].whySuggested}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleRespondJaceSuggestion(jaceSuggestions[0], 'snooze')}
+                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                  >
+                    Snooze
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRespondJaceSuggestion(jaceSuggestions[0], 'accept')}
+                    className="px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-medium"
+                  >
+                    {jaceSuggestions[0].actionLabel || 'Run'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Clean Centered Conversation Response Panel */}
@@ -2245,9 +2950,21 @@ export default function App() {
             needsGmailAuth={needsGmailAuth}
             isSigningInGmail={gmailState.isSigningIn}
             onConnectGmail={(includeSend) => void handleConnectGmailInline(includeSend)}
+            onOpenEmailWorkspace={() => {
+              setEmailWorkspaceTab('compose');
+              openWidget('email_workspace');
+            }}
             researchReport={lastResearchReport}
             visionAnalysis={lastVisionAnalysis}
             transcriptCorrection={lastTranscriptCorrection}
+            isSpeaking={voiceState === 'speaking'}
+            isVoicePaused={isVoicePaused}
+            onTogglePauseVoice={() => voiceEngine.togglePauseSpeaking()}
+            onOpenCodePreview={(artifact) => {
+              setActiveCodeArtifact(artifact);
+              setCodeArtifacts((prev) => [artifact, ...prev.filter((a) => a.id !== artifact.id)].slice(0, 12));
+              openWidget('code_preview');
+            }}
           />
         )}
 
@@ -2274,20 +2991,27 @@ export default function App() {
           transform: keyboardOffsetPx > 0 ? `translateY(-${keyboardOffsetPx}px)` : undefined,
         }}
       >
-        {attachedImage && (
-          <div className="flex items-center justify-between gap-2 text-xs text-sky-700 dark:text-cyan-300 px-3.5 py-1.5 rounded-full bg-white/95 dark:bg-[#0b1220]/95 border border-slate-200 dark:border-white/10">
-            <span className="truncate">
-              {attachedImage.captureSource === 'screen_capture' ? 'Screen Authorized: ' : 'Attached: '}
-              {attachedImage.name}
-            </span>
-            <button
-              type="button"
-              onClick={() => setAttachedImage(null)}
-              aria-label="Remove attached image"
-              className="text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+        {attachedImages.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {attachedImages.map((img, idx) => (
+              <div
+                key={`${img.name}-${idx}`}
+                className="flex items-center gap-2 text-xs text-sky-700 dark:text-cyan-300 px-3 py-1 rounded-full bg-white/95 dark:bg-[#0b1220]/95 border border-slate-200 dark:border-white/10 max-w-full"
+              >
+                <span className="truncate max-w-[200px]">
+                  {img.captureSource === 'screen_capture' ? 'Screen: ' : 'Image: '}
+                  {img.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAttachedImages((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label={`Remove ${img.name}`}
+                  className="text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
 
@@ -2396,11 +3120,12 @@ export default function App() {
           <input
             ref={imageInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.txt,.md,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv,application/json"
+            multiple
+            accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.xlsx,.txt,.md,.csv,.json,.ts,.tsx,.js,.jsx,.py,.java,.cpp,.c,.h,.cs,.go,.rs,.rb,.php,.html,.css,.sql,.yaml,.yml,.xml,.sh,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/markdown,text/csv,application/json"
             className="hidden"
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) handleSelectedFile(file);
+              const files = Array.from(e.target.files || []).slice(0, 4);
+              files.forEach((file) => handleSelectedFile(file));
               e.currentTarget.value = '';
             }}
           />
@@ -2408,8 +3133,8 @@ export default function App() {
             type="button"
             disabled={isProcessing}
             onClick={() => imageInputRef.current?.click()}
-            aria-label="Attach image or document"
-            title="Attach image or document (.pdf, .docx, .txt, .md, .csv, .json)"
+            aria-label="Attach image, document, or code file"
+            title="Attach image, document (.pdf, .docx, .xlsx, .csv, .json), or code file"
             className="min-h-[40px] w-10 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] disabled:opacity-40 transition-colors shrink-0"
           >
             <ImagePlus className="w-[18px] h-[18px]" />
@@ -2471,9 +3196,62 @@ export default function App() {
           )}
         </form>
 
+        {/* Mobile Quick-Access Navigation Bar (compact, thumb-friendly 44px touch targets) */}
+        <nav
+          aria-label="Mobile quick actions"
+          className="sm:hidden grid grid-cols-5 gap-1 pt-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => voiceController.handleOrbOrTapMic()}
+            className="min-h-[44px] rounded-xl bg-white/85 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-200"
+          >
+            <Mic className="w-4 h-4 text-sky-600 dark:text-cyan-300" />
+            <span>Voice</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCommandPaletteQuery('');
+              setShowCommandPalette(true);
+            }}
+            className="min-h-[44px] rounded-xl bg-white/85 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-200"
+          >
+            <LayoutGrid className="w-4 h-4 text-sky-600 dark:text-cyan-300" />
+            <span>HUD</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPracticeConfig({});
+              setActiveOverlay('practice');
+            }}
+            className="min-h-[44px] rounded-xl bg-white/85 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-200"
+          >
+            <BookOpen className="w-4 h-4 text-sky-600 dark:text-cyan-300" />
+            <span>JEE</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHistory(true)}
+            className="min-h-[44px] rounded-xl bg-white/85 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-200"
+          >
+            <MessageSquare className="w-4 h-4 text-sky-600 dark:text-cyan-300" />
+            <span>History</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHub(true)}
+            className="min-h-[44px] rounded-xl bg-white/85 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-200"
+          >
+            <Settings className="w-4 h-4 text-sky-600 dark:text-cyan-300" />
+            <span>Settings</span>
+          </button>
+        </nav>
+
         {/* Permanent Subtle Website Developer Credit */}
         <p className="text-center font-mono text-[10.5px] sm:text-[11px] tracking-[0.06em] text-slate-500 dark:text-slate-400/80 select-none leading-tight">
-          Web Developed by{' '}
+          J.A.R.V.I.S. · Web Developed by{' '}
           <span className="font-semibold text-sky-700 dark:text-cyan-300/95">SHARAN V</span>{' '}
           | 11-A1
         </p>
@@ -2487,6 +3265,49 @@ export default function App() {
             onClose={() => setShowHub(false)}
             voiceMode={voiceMode}
             onChangeVoiceMode={handleModeChange}
+            intelligenceMode={intelligenceMode}
+            onChangeIntelligenceMode={(mode) => {
+              setIntelligenceMode(mode);
+              void memoryService.savePreferences({ intelligenceMode: mode });
+              setNoticeMessage(`Intelligence Mode: ${INTELLIGENCE_MODES[mode]?.label || mode}`);
+            }}
+            personalityStyle={personalityStyle}
+            onChangePersonalityStyle={(style) => {
+              setPersonalityStyle(style);
+              void memoryService.savePreferences({ personalityStyle: style });
+              setNoticeMessage(`Personality Style: ${PERSONALITY_STYLE_CATALOG[style]?.label || style}`);
+            }}
+            hybridSyncState={hybridSyncState}
+            educationBoard={educationBoard}
+            onChangeEducationBoard={(board) => {
+              setEducationBoard(board);
+              void memoryService.savePreferences({ educationBoard: board });
+              setNoticeMessage(`Curriculum Board: ${board}`);
+            }}
+            apiRoutingMode={apiRoutingMode}
+            selectedApiProvider={selectedApiProvider}
+            onChangeApiRouting={(mode, provider) => {
+              setApiRoutingMode(mode);
+              setSelectedApiProvider(provider);
+              void memoryService.savePreferences({ apiRoutingMode: mode, selectedApiProvider: provider });
+              setNoticeMessage(
+                mode === 'manual' && provider ? `Provider locked to ${provider}` : 'AI routing set to Auto'
+              );
+            }}
+            offlineOllamaEnabled={offlineOllamaEnabled}
+            ollamaModel={ollamaModel}
+            onChangeOllamaSettings={(enabled, model) => {
+              setOfflineOllamaEnabled(enabled);
+              setOllamaModel(model);
+              void memoryService.savePreferences({ offlineOllamaEnabled: enabled, ollamaModel: model });
+              setNoticeMessage(enabled ? `Offline AI enabled (${model})` : 'Offline Ollama disabled');
+            }}
+            widgets={widgets}
+            onToggleWidget={(id) => {
+              const win = widgets[id];
+              if (win?.open && !win?.minimized) minimizeWidget(id);
+              else openWidget(id);
+            }}
             languageMode={languageMode}
             onChangeLanguageMode={(lang) => {
               setLanguageMode(lang);
@@ -2580,7 +3401,11 @@ export default function App() {
             memoryEnabled={memoryEnabled}
             onToggleMemoryEnabled={() => void handleToggleMemoryEnabled()}
             gmailState={gmailState}
-            onConnectGmail={(includeSend) => void handleConnectGmailInline(includeSend)}
+            onConnectGmail={(includeSend, includeCalendar) => void handleConnectGmailInline(includeSend, includeCalendar)}
+            onOpenEmailWorkspace={() => {
+              setEmailWorkspaceTab(emailPreview ? 'compose' : gmailState.connected ? 'inbox' : 'compose');
+              openWidget('email_workspace');
+            }}
             onDisconnectGmail={async () => {
               await disconnectGmail();
               setNeedsGmailAuth(false);
@@ -2595,8 +3420,19 @@ export default function App() {
             onPreferencesSynced={(prefs: UserPreferences) => {
               if (prefs.preferredLanguage) setLanguageMode(prefs.preferredLanguage);
               if (prefs.voiceMode && prefs.voiceMode !== 'mock') setVoiceMode(prefs.voiceMode);
+              if (prefs.intelligenceMode && prefs.intelligenceMode in INTELLIGENCE_MODES) {
+                setIntelligenceMode(prefs.intelligenceMode);
+              }
+              if (prefs.personalityStyle && prefs.personalityStyle in PERSONALITY_STYLE_CATALOG) {
+                setPersonalityStyle(prefs.personalityStyle);
+              }
               if (prefs.responseLength) setResponseLength(prefs.responseLength);
               if (typeof prefs.memoryEnabled === 'boolean') setMemoryEnabled(prefs.memoryEnabled);
+              if (prefs.educationBoard) setEducationBoard(prefs.educationBoard);
+              if (prefs.apiRoutingMode) setApiRoutingMode(prefs.apiRoutingMode);
+              if (prefs.selectedApiProvider !== undefined) setSelectedApiProvider(prefs.selectedApiProvider ?? null);
+              if (typeof prefs.offlineOllamaEnabled === 'boolean') setOfflineOllamaEnabled(prefs.offlineOllamaEnabled);
+              if (prefs.ollamaModel) setOllamaModel(prefs.ollamaModel);
             }}
           />
         )}
@@ -2831,7 +3667,258 @@ export default function App() {
             }}
           />
         )}
+
+        {widgets.email_workspace?.open && (
+          <FloatingEmailWidget
+            windowState={widgets.email_workspace}
+            activeTab={emailWorkspaceTab}
+            onChangeTab={setEmailWorkspaceTab}
+            sessionId={sessionIdRef.current}
+            gmailState={gmailState}
+            onConnectGmail={(includeSend) => void handleConnectGmailInline(includeSend)}
+            emailPreview={emailPreview}
+            onFocus={() => focusWidget('email_workspace')}
+            onClose={() => closeWidget('email_workspace')}
+            onMinimize={() => minimizeWidget('email_workspace')}
+            onToggleMaximize={() => toggleMaximizeWidget('email_workspace')}
+            onResetLayout={() => resetWidget('email_workspace')}
+            onUpdateBounds={(bounds) => updateWidgetBounds('email_workspace', bounds)}
+            onEmailSent={(detail) => {
+              setNoticeMessage(`Email sent to ${detail.to}`);
+            }}
+          />
+        )}
+
+        {Object.entries(widgets).some(([id, w]) => id !== 'email_workspace' && w.open) && (
+          <JarvisWidgetsHub
+            widgets={widgets}
+            onFocus={focusWidget}
+            onClose={closeWidget}
+            onMinimize={minimizeWidget}
+            onToggleMaximize={toggleMaximizeWidget}
+            onResetLayout={resetWidget}
+            onUpdateBounds={updateWidgetBounds}
+            sessionId={sessionIdRef.current}
+            activeCodeArtifact={activeCodeArtifact}
+            codeArtifacts={codeArtifacts}
+            onSelectCodeArtifact={setActiveCodeArtifact}
+            researchReport={lastResearchReport}
+            lastDocumentAnalysis={lastDocumentAnalysis}
+            conversationSummary={conversationSummary}
+            onRefreshSummary={() => setShowHistory(true)}
+            activeProviderName={lastRouting?.activeProviderName || null}
+            lastLatencyMs={lastLatencyMs}
+            turnCount={conversationTurns.length}
+            connectionState={effectiveConnectionState}
+            intelligenceMode={intelligenceMode}
+            gmailConnected={gmailState.connected}
+            canReadCalendar={gmailState.canReadCalendar}
+            canWriteCalendar={gmailState.canWriteCalendar}
+            onConnectCalendar={() => void handleConnectGmailInline(true, true)}
+            handTrackingState={handTrackingState}
+            handCalibration={handCalibration}
+            onUpdateHandCalibration={(patch) => {
+              const updated = handTrackingService.updateCalibration(patch);
+              setHandCalibration(updated);
+            }}
+            onStartHandControl={async () => {
+              if (handVideoRef.current) {
+                const res = await handTrackingService.start(handVideoRef.current);
+                if (!res.ok && res.error) setNoticeMessage(res.error);
+              }
+            }}
+            onStopHandControl={() => {
+              handTrackingService.stop();
+              setNoticeMessage('Hand tracking camera turned off.');
+            }}
+            onBindHandCanvas={(canvas) => handTrackingService.bindPreviewCanvas(canvas)}
+          />
+        )}
       </Suspense>
+
+      <video ref={handVideoRef} playsInline muted className="hidden" />
+
+      {handTrackingState.active && handTrackingState.cursor && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none fixed z-[9999] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-transform duration-75 ${
+            handTrackingState.pinchPressed
+              ? 'w-5 h-5 border-amber-400 bg-amber-400/50 scale-75'
+              : 'w-6 h-6 border-cyan-400 bg-cyan-400/25 scale-100'
+          }`}
+          style={{
+            left: `${Math.max(2, Math.min(98, handTrackingState.cursor.x * 100))}%`,
+            top: `${Math.max(2, Math.min(98, handTrackingState.cursor.y * 100))}%`,
+          }}
+        />
+      )}
+
+      {Object.values(widgets).some((w) => w.open && w.minimized) && (
+        <div className="fixed bottom-4 left-4 z-40 flex flex-wrap items-center gap-2 max-w-[calc(100vw-2rem)]">
+          {Object.values(widgets)
+            .filter((w) => w.open && w.minimized)
+            .map((win) => (
+              <button
+                key={win.id}
+                type="button"
+                onClick={() => restoreWidget(win.id)}
+                className="h-9 px-3.5 rounded-full bg-white/95 dark:bg-[#0c1424]/95 border border-sky-500/40 dark:border-cyan-400/40 shadow-lg text-xs font-medium text-sky-700 dark:text-cyan-200 inline-flex items-center gap-2 hover:bg-sky-50 dark:hover:bg-cyan-500/15 transition-colors"
+              >
+                {win.id === 'email_workspace' ? (
+                  <Mail className="w-3.5 h-3.5" />
+                ) : (
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                )}
+                <span>{win.title}</span>
+              </button>
+            ))}
+        </div>
+      )}
+      {/* Ctrl+K / Cmd+K Quick Command Palette */}
+      {showCommandPalette && (
+        <div
+          onClick={() => setShowCommandPalette(false)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="J.A.R.V.I.S. Command Palette"
+            className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-white/15 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200 dark:border-white/10">
+              <Command className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={commandPaletteQuery}
+                onChange={(e) => setCommandPaletteQuery(e.target.value)}
+                placeholder="Search 18 HUD widgets, Intelligence Modes, Personality Styles, or JEE tools..."
+                className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCommandPalette(false)}
+                aria-label="Close command palette"
+                className="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-white/[0.08] text-slate-500 dark:text-slate-300"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto p-2 space-y-1">
+              {[
+                {
+                  id: 'widget:email_workspace',
+                  group: 'HUD Widget',
+                  label: 'Email Workspace',
+                  hint: 'Compose & inspect Gmail',
+                  run: () => {
+                    setEmailWorkspaceTab(emailPreview ? 'compose' : gmailState.connected ? 'inbox' : 'compose');
+                    openWidget('email_workspace');
+                  },
+                },
+                ...JARVIS_WIDGET_CATALOG.map((w) => ({
+                  id: `widget:${w.id}`,
+                  group: 'HUD Widget',
+                  label: w.label,
+                  hint: w.description,
+                  run: () => openWidget(w.id),
+                })),
+                ...Object.values(INTELLIGENCE_MODES).map((m) => ({
+                  id: `mode:${m.id}`,
+                  group: 'Intelligence Mode',
+                  label: m.label,
+                  hint: m.description,
+                  run: () => {
+                    setIntelligenceMode(m.id);
+                    void memoryService.savePreferences({ intelligenceMode: m.id });
+                    setNoticeMessage(`Intelligence Mode: ${m.label}`);
+                  },
+                })),
+                ...Object.values(PERSONALITY_STYLE_CATALOG).map((p) => ({
+                  id: `style:${p.id}`,
+                  group: 'Personality Style',
+                  label: p.label,
+                  hint: p.description,
+                  run: () => {
+                    setPersonalityStyle(p.id);
+                    void memoryService.savePreferences({ personalityStyle: p.id });
+                    setNoticeMessage(`Personality Style: ${p.label}`);
+                  },
+                })),
+                {
+                  id: 'jee:practice',
+                  group: 'JEE Study',
+                  label: 'JEE Adaptive Practice',
+                  hint: 'Launch Physics/Chemistry/Math practice overlay',
+                  run: () => {
+                    setPracticeConfig({});
+                    setActiveOverlay('practice');
+                  },
+                },
+                {
+                  id: 'jee:pyq',
+                  group: 'JEE Study',
+                  label: 'JEE PYQ Explorer',
+                  hint: 'Browse past year questions',
+                  run: () => setActiveOverlay('pyq'),
+                },
+                {
+                  id: 'jee:mock',
+                  group: 'JEE Study',
+                  label: 'JEE Timed Mock Test',
+                  hint: 'Full simulated exam session',
+                  run: () => setActiveOverlay('mock'),
+                },
+                {
+                  id: 'action:settings',
+                  group: 'System',
+                  label: 'Account, Sync & Settings',
+                  hint: 'Sign in, synced devices, voice & API routing',
+                  run: () => setShowHub(true),
+                },
+                {
+                  id: 'action:history',
+                  group: 'System',
+                  label: 'Conversation History',
+                  hint: 'Search & resume past sessions',
+                  run: () => setShowHistory(true),
+                },
+              ]
+                .filter((item) => {
+                  const q = commandPaletteQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return `${item.label} ${item.hint} ${item.group}`.toLowerCase().includes(q);
+                })
+                .map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      item.run();
+                      setShowCommandPalette(false);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-3 hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                        {item.label}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {item.hint}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-cyan-200 shrink-0">
+                      {item.group}
+                    </span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <PWAInstallBanner isOffline={!isOnline || effectiveConnectionState === 'offline'} />
     </div>
   );
 }

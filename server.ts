@@ -30,6 +30,7 @@ import {
   hasValidGrokKey,
   hasValidGroqKey,
   hasValidOpenAIKey,
+  hasValidOpenRouterKey,
   routeAndExecuteChat,
   runProvidersHealthCheck,
   transcribeAudioWithGemini,
@@ -47,7 +48,13 @@ import { PcControlEngine } from './src/pcControl/pcControlEngine';
 import { AutomationEngine, WORKFLOW_CATALOG, parseNaturalReminderRequest } from './src/automation/automationEngine';
 import { classifyVisionTask, runRealOcrExtraction } from './src/vision/ocrEngine';
 import { CREATOR_IDENTITY } from './src/intelligence/creatorIdentity';
-import { FREE_TIER_GEMINI_MODELS, resolveSafeFreeGeminiModel } from './src/config/modelConfig';
+import {
+  FREE_TIER_GEMINI_MODELS,
+  INTELLIGENCE_MODES,
+  PERSONALITY_STYLE_CATALOG,
+  resolveIntelligenceMode,
+  resolveSafeFreeGeminiModel,
+} from './src/config/modelConfig';
 import { computeDraftHash, extractBearerToken, GmailService, isValidEmailRecipientList } from './src/services/gmailService';
 import { EmailCompositionEngine } from './src/services/emailCompositionEngine';
 import { BrowserAutomationService } from './src/services/browserAutomationService';
@@ -55,6 +62,15 @@ import { DiagnosticsService } from './src/services/diagnosticsService';
 import { KnowledgeBaseService } from './src/services/knowledgeBaseService';
 import { scrubSensitiveText, TaskHistoryService } from './src/services/taskHistoryService';
 import { TaskPlannerEngine } from './src/services/taskPlannerEngine';
+import { SPECIALIST_AGENT_LIST } from './src/intelligence/agentOrchestrator';
+import { JaceEngine } from './src/intelligence/jaceEngine';
+import { runExperimentComparison } from './src/intelligence/responseEvaluator';
+import { AutonomousWorkspaceService } from './src/services/autonomousWorkspaceService';
+import { DataScienceService } from './src/services/dataScienceService';
+import { KnowledgeGraphService } from './src/services/knowledgeGraphService';
+import { PluginRegistryService } from './src/services/pluginRegistryService';
+import { SystemIntelligenceService, type SafeSelfHealActionId } from './src/services/systemIntelligenceService';
+import { WorkflowFlowEngine } from './src/services/workflowFlowEngine';
 import {
   buildSetCookieHeader,
   createOAuthAuthorizationRequest,
@@ -62,12 +78,15 @@ import {
   exchangeGoogleAuthorizationCode,
   fetchGoogleAccountProfile,
   getGmailSessionCookieName,
+  GMAIL_COMPOSE_SCOPE,
+  GMAIL_MODIFY_SCOPE,
   GMAIL_SEND_SCOPE,
   isHttpsRequest,
   mapSafeGoogleOAuthError,
   OAUTH_STATE_COOKIE,
   parseCookies,
   randomUrlSafeString,
+  renderOAuthPopupResultHtml,
   resolveGoogleOAuthConfig,
   revokeGoogleOAuthToken,
   sealEncryptedJson,
@@ -78,8 +97,35 @@ import {
 import {
   buildGmailSearchFromNaturalQuery,
   fetchEdgeGmailAttachment,
+  listEdgeGmailDrafts,
 } from './src/services/gmailEdgeClient';
-import type { EmailWritingStyle } from './src/types';
+import { createIsolatedDraftId } from './src/services/emailDraftEngine';
+import { generateImageNode } from './src/services/imageGenerationService';
+import {
+  cancelEdgeCalendarEvent,
+  checkEdgeCalendarAvailability,
+  createEdgeCalendarEvent,
+  getEdgeTodayCalendarSummary,
+  hasCalendarReadScope,
+  hasCalendarWriteScope,
+  listEdgeCalendarEvents,
+  rescheduleEdgeCalendarEvent,
+} from './src/services/calendarEdgeService';
+import {
+  attachSyncWebSocketServer,
+  broadcastSyncEvent,
+  registerSseSyncClient,
+} from './src/services/wsSyncHub';
+import type { EmailAttachmentInput, EmailWritingStyle, SyncEntityType } from './src/types';
+
+function hasExpressGmailSendPermission(scopes?: string[]): boolean {
+  if (!Array.isArray(scopes)) return false;
+  return (
+    scopes.includes(GMAIL_SEND_SCOPE) ||
+    scopes.includes(GMAIL_COMPOSE_SCOPE) ||
+    scopes.includes(GMAIL_MODIFY_SCOPE)
+  );
+}
 
 dotenv.config();
 
@@ -184,7 +230,7 @@ function getFishTtsUsage() {
   return fishTtsDailyUsage;
 }
 
-function detectLanguage(text: string): 'en' | 'ta' | 'tanglish' {
+function detectLanguage(text: string): 'en' | 'ta' | 'tanglish' | 'hi' {
   return ResearchManager.detectLanguage(text);
 }
 
@@ -224,10 +270,88 @@ function sanitizeSessionId(raw: unknown): string {
   return cleaned || 'default';
 }
 
+function getAccountCookieName(isHttps: boolean): string {
+  return isHttps ? '__Host-jeejarvis_acct' : 'jeejarvis_acct';
+}
+
+function extractAccountTokenFromHeaders(
+  headers: Record<string, string | string[] | undefined>,
+  queryToken?: string
+): { token: string; authMethod: 'cookie' | 'bearer' } | null {
+  const authHeader = headers['authorization'];
+  const authStr = Array.isArray(authHeader) ? authHeader[0] : authHeader;
+  if (typeof authStr === 'string') {
+    const m = authStr.match(/^Bearer\s+(jvs_[A-Za-z0-9_-]+)$/i);
+    if (m?.[1]) {
+      return { token: m[1], authMethod: 'bearer' };
+    }
+  }
+  const acctHdr = headers['x-jarvis-account-token'];
+  const acctStr = Array.isArray(acctHdr) ? acctHdr[0] : acctHdr;
+  if (typeof acctStr === 'string' && acctStr.startsWith('jvs_')) {
+    return { token: acctStr.trim(), authMethod: 'bearer' };
+  }
+  const cookieHeader = Array.isArray(headers['cookie']) ? headers['cookie'].join('; ') : headers['cookie'];
+  const cookies = parseCookies(cookieHeader);
+  const cookieTok = cookies['__Host-jeejarvis_acct'] || cookies['jeejarvis_acct'];
+  if (cookieTok && cookieTok.startsWith('jvs_')) {
+    return { token: cookieTok, authMethod: 'cookie' };
+  }
+  if (queryToken && queryToken.startsWith('jvs_')) {
+    return { token: queryToken, authMethod: 'bearer' };
+  }
+  return null;
+}
+
+function resolveAuthenticatedAccount(
+  req: express.Request
+): {
+  accountId: string;
+  email: string;
+  displayName: string;
+  deviceId: string | null;
+  expiresAt: string;
+  rawToken: string;
+  authMethod: 'cookie' | 'bearer';
+} | null {
+  const extracted = extractAccountTokenFromHeaders(req.headers);
+  if (!extracted) return null;
+  const session = getJarvisDatabase().getAuthSessionByToken(extracted.token);
+  if (!session) return null;
+  return {
+    ...session,
+    rawToken: extracted.token,
+    authMethod: extracted.authMethod,
+  };
+}
+
+function verifyCookieMutationOrigin(req: express.Request, authMethod: 'cookie' | 'bearer'): boolean {
+  if (authMethod === 'bearer') return true;
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (!origin) return true;
+  const host = typeof req.headers['x-forwarded-host'] === 'string'
+    ? req.headers['x-forwarded-host'].split(',')[0]?.trim()
+    : req.headers.host;
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 function extractRequestUserId(req: express.Request): string {
+  const acct = resolveAuthenticatedAccount(req);
+  if (acct) return acct.accountId;
   const hdr = req.headers['x-jarvis-user-id'] ?? req.headers['x-jarvis-user-email'];
   const raw = Array.isArray(hdr) ? hdr[0] : hdr;
   return normalizeMemoryUserId(typeof raw === 'string' ? raw : undefined);
+}
+
+function extractDeviceIdHeader(req: express.Request): string | null {
+  const raw = req.headers['x-jarvis-device-id'];
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  return typeof val === 'string' && val.trim() ? val.trim().slice(0, 80) : null;
 }
 
 function clampText(raw: unknown, maxLen: number): string {
@@ -394,6 +518,7 @@ async function startServer() {
     const geminiOk = hasValidGeminiKey();
     const groqOk = hasValidGroqKey();
     const cerebrasOk = hasValidCerebrasKey();
+    const openRouterOk = hasValidOpenRouterKey();
     const openAiOk = hasValidOpenAIKey();
     const claudeOk = hasValidClaudeKey();
     const grokOk = hasValidGrokKey();
@@ -403,15 +528,17 @@ async function startServer() {
 
     res.json({
       status: 'online',
-      ai: geminiOk || groqOk || cerebrasOk || openAiOk || claudeOk || grokOk,
+      ai: geminiOk || groqOk || cerebrasOk || openRouterOk || openAiOk || claudeOk || grokOk,
       voice: hasFishAudioKey,
-      system: 'JARVIS ORB Core',
+      system: 'J.A.R.V.I.S. Core',
+      subtitle: CREATOR_IDENTITY.projectSubtitle,
       creator: `${CREATOR_IDENTITY.creatorName} (${CREATOR_IDENTITY.creatorClass})`,
       credits: CREATOR_IDENTITY.footerCredit,
       mode: isProduction ? 'production' : 'development',
       hasGeminiKey: geminiOk,
       hasGroqKey: groqOk,
       hasCerebrasKey: cerebrasOk,
+      hasOpenRouterKey: openRouterOk,
       hasOpenAIKey: openAiOk,
       hasClaudeKey: claudeOk,
       hasGrokKey: grokOk,
@@ -420,10 +547,12 @@ async function startServer() {
         process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()
       ),
       modelRouter: IntelligenceRouter.getModelConfig(),
+      intelligenceModes: INTELLIGENCE_MODES,
       providers: {
         gemini: geminiOk ? 'online' : 'unavailable',
         groq: groqOk ? 'online' : 'unavailable',
         cerebras: cerebrasOk ? 'online' : 'unavailable',
+        openrouter: openRouterOk ? 'online' : 'unavailable',
         openai: openAiOk ? 'online' : 'unavailable',
         claude: claudeOk ? 'online' : 'unavailable',
         grok: grokOk ? 'online' : 'unavailable',
@@ -433,9 +562,10 @@ async function startServer() {
         system_time: 'online',
         pc_control: 'online',
         research: 'online',
-        vision: geminiOk ? 'online' : 'ocr_only_or_unconfigured',
+        vision: geminiOk || groqOk || openRouterOk ? 'online' : 'ocr_only_or_unconfigured',
         document: 'online',
         automation: 'online',
+        productivity: 'online',
         fishAudio: hasFishAudioKey ? 'online' : 'unavailable',
       },
       database: {
@@ -470,6 +600,7 @@ async function startServer() {
           '/api/questions',
           '/api/jee/questions',
           '/api/providers',
+          '/api/providers/health-check',
           '/api/stt/transcribe',
           '/api/tts',
           '/api/weather',
@@ -485,11 +616,22 @@ async function startServer() {
           '/api/research',
           '/api/vision/analyze',
           '/api/document/analyze',
+          '/api/productivity/tasks',
+          '/api/productivity/notes',
           '/api/automation/reminders',
           '/api/automation/workflows',
           '/api/automation/logs',
           '/api/automation/notifications',
           '/api/confirmations/:token/resolve',
+          '/api/account/register',
+          '/api/account/login',
+          '/api/account/logout',
+          '/api/account/me',
+          '/api/devices',
+          '/api/notifications/preferences',
+          '/api/sync/events',
+          '/api/sync/push',
+          '/api/sync/stream',
         ],
       },
       timestamp: new Date().toISOString(),
@@ -507,15 +649,18 @@ async function startServer() {
     });
   });
 
-  // Persistent User & Model Preferences (Phase 4 & 5)
-  app.get('/api/preferences', readRateLimiter, (_req, res) => {
+  // Persistent User & Model Preferences (Phase 4 & 5, Scoped Per Account)
+  app.get('/api/preferences', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
     res.json({
       ok: true,
-      preferences: MemoryManager.getPreferences(),
+      userId,
+      preferences: MemoryManager.getPreferences(userId),
     });
   });
 
   app.patch('/api/preferences', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
     const body = req.body || {};
     const patch: Record<string, any> = {};
 
@@ -535,6 +680,15 @@ async function startServer() {
     }
     if (typeof body.voiceMode === 'string' && ['study', 'jee', 'rapid_fire', 'doubt', 'mock', 'revision'].includes(body.voiceMode)) {
       patch.voiceMode = body.voiceMode;
+    }
+    if (typeof body.intelligenceMode === 'string' && body.intelligenceMode.trim()) {
+      patch.intelligenceMode = resolveIntelligenceMode(body.intelligenceMode);
+    }
+    if (typeof body.personalityStyle === 'string' && body.personalityStyle in PERSONALITY_STYLE_CATALOG) {
+      patch.personalityStyle = body.personalityStyle;
+    }
+    if (Array.isArray(body.disabledProactiveCategories)) {
+      patch.disabledProactiveCategories = body.disabledProactiveCategories.map((c: unknown) => String(c)).slice(0, 12);
     }
     if (typeof body.responseLength === 'string' && ['short', 'normal', 'detailed'].includes(body.responseLength)) {
       patch.responseLength = body.responseLength;
@@ -566,11 +720,36 @@ async function startServer() {
     if (typeof body.taskRetentionDays === 'number' && Number.isFinite(body.taskRetentionDays)) {
       patch.taskRetentionDays = Math.max(1, Math.min(365, Math.round(body.taskRetentionDays)));
     }
+    if (typeof body.apiRoutingMode === 'string' && (body.apiRoutingMode === 'auto' || body.apiRoutingMode === 'manual')) {
+      patch.apiRoutingMode = body.apiRoutingMode;
+    }
+    if (body.selectedApiProvider === null || (typeof body.selectedApiProvider === 'string' && body.selectedApiProvider.trim())) {
+      patch.selectedApiProvider = body.selectedApiProvider ? body.selectedApiProvider.trim().slice(0, 40) : null;
+    }
+    if (typeof body.educationBoard === 'string' && ['NCERT', 'Tamil Nadu State Board', 'CBSE', 'JEE/NEET'].includes(body.educationBoard)) {
+      patch.educationBoard = body.educationBoard;
+    }
+    if (typeof body.offlineOllamaEnabled === 'boolean') {
+      patch.offlineOllamaEnabled = body.offlineOllamaEnabled;
+    }
+    if (typeof body.ollamaModel === 'string' && body.ollamaModel.trim()) {
+      patch.ollamaModel = body.ollamaModel.trim().slice(0, 80);
+    }
 
-    const updated = MemoryManager.updatePreferences(patch);
+    const updated = MemoryManager.updatePreferences(patch, userId);
     IntelligenceRouter.updateModelConfig(updated);
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'preferences',
+      entityId: 'global',
+      action: 'upsert',
+      payload: updated,
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
     return res.json({
       ok: true,
+      userId,
       preferences: updated,
       config: IntelligenceRouter.getModelConfig(),
     });
@@ -634,6 +813,15 @@ async function startServer() {
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err?.message || 'Health check failed', providers: getProvidersStatus() });
     }
+  });
+
+  app.get('/api/intelligence/modes', (_req, res) => {
+    res.json({
+      ok: true,
+      modes: Object.values(INTELLIGENCE_MODES),
+      agents: SPECIALIST_AGENT_LIST,
+      personalityStyles: Object.values(PERSONALITY_STYLE_CATALOG),
+    });
   });
 
   // Fish Audio TTS Status & Synthesis
@@ -775,12 +963,30 @@ async function startServer() {
       (typeof body.factKey === 'string' && body.factKey.trim()) ||
       `fact_${Date.now()}`;
     const saved = MemoryManager.saveMemory(key, rawValue, category, tags, userId);
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'memory',
+      entityId: String(saved.id),
+      action: 'upsert',
+      payload: saved,
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
     return res.json({ ok: true, memory: saved });
   });
 
   app.post('/api/memory/clear', readRateLimiter, (req, res) => {
     const userId = extractRequestUserId(req);
     const deleted = MemoryManager.clearAllMemories(userId);
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'memory',
+      entityId: '*',
+      action: 'delete',
+      payload: { cleared: deleted },
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
     return res.json({ ok: true, deleted, userId });
   });
 
@@ -802,6 +1008,15 @@ async function startServer() {
       userId
     );
     if (!updated) return res.status(404).json({ ok: false, error: 'Memory entry not found' });
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'memory',
+      entityId: String(updated.id),
+      action: 'upsert',
+      payload: updated,
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
     return res.json({ ok: true, memory: updated });
   });
 
@@ -810,6 +1025,16 @@ async function startServer() {
     if (!target) return res.status(400).json({ ok: false, error: 'target query param is required' });
     const userId = extractRequestUserId(req);
     const removed = MemoryManager.deleteMemory(target, userId);
+    if (removed) {
+      const { event } = db.appendSyncEvent({
+        userId,
+        entityType: 'memory',
+        entityId: target,
+        action: 'delete',
+        originDeviceId: extractDeviceIdHeader(req),
+      });
+      broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    }
     return res.json({ ok: removed });
   });
 
@@ -818,15 +1043,27 @@ async function startServer() {
     if (!target) return res.status(400).json({ ok: false, error: 'target param is required' });
     const userId = extractRequestUserId(req);
     const removed = MemoryManager.deleteMemory(target, userId);
+    if (removed) {
+      const { event } = db.appendSyncEvent({
+        userId,
+        entityType: 'memory',
+        entityId: target,
+        action: 'delete',
+        originDeviceId: extractDeviceIdHeader(req),
+      });
+      broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    }
     return res.json({ ok: removed });
   });
 
-  // Persistent Conversation History, Search & Summaries (SQLite)
+  // Persistent Conversation History, Search & Summaries (SQLite, Scoped Per Account)
   app.get('/api/history', readRateLimiter, (req, res) => {
     const sessionId = sanitizeSessionId(req.query.sessionId);
+    const userId = extractRequestUserId(req);
     res.json({
       ok: true,
-      messages: db.getConversationMessages(sessionId, 50),
+      userId,
+      messages: db.getConversationMessages(sessionId, 50, userId),
       summary: MemoryManager.getConversationSummary(sessionId),
     });
   });
@@ -834,17 +1071,28 @@ async function startServer() {
   app.get('/api/history/search', readRateLimiter, (req, res) => {
     const q = clampText(req.query.q, 200);
     if (!q) return res.json({ ok: true, results: [] });
-    return res.json({ ok: true, results: MemoryManager.searchHistory(q, 25) });
+    const userId = extractRequestUserId(req);
+    return res.json({ ok: true, results: MemoryManager.searchHistory(q, 25, userId) });
   });
 
   app.delete('/api/history', readRateLimiter, (req, res) => {
     const sessionId = sanitizeSessionId(req.query.sessionId);
-    const deleted = db.clearConversation(sessionId);
+    const userId = extractRequestUserId(req);
+    const deleted = db.clearConversation(sessionId, userId);
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'conversation',
+      entityId: sessionId,
+      action: 'delete',
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
     res.json({ ok: true, deleted });
   });
 
-  app.get('/api/conversations', readRateLimiter, (_req, res) => {
-    res.json({ ok: true, conversations: MemoryManager.listConversations(25) });
+  app.get('/api/conversations', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    res.json({ ok: true, conversations: MemoryManager.listConversations(25, userId) });
   });
 
   app.get('/api/conversations/:sessionId/summary', readRateLimiter, (req, res) => {
@@ -865,10 +1113,16 @@ async function startServer() {
     try {
       const body = req.body || {};
       const rawMessage = clampText(body.message, 4000);
-      if (!rawMessage && !body.imageAttachment && !body.documentAttachment) {
+      const hasImages = Array.isArray(body.images) && body.images.length > 0;
+      if (!rawMessage && !body.imageAttachment && !hasImages && !body.documentAttachment) {
         return res.status(400).json({ error: 'Message content, image attachment, or document attachment is required.' });
       }
-      if (body.imageAttachment) {
+      if (hasImages) {
+        const multiCheck = VisionManager.validateMultipleAttachments(body.images);
+        if (!multiCheck.ok) {
+          return res.status(400).json({ error: multiCheck.error });
+        }
+      } else if (body.imageAttachment) {
         const check = VisionManager.validateAndPrepareAttachment(body.imageAttachment);
         if (!check.ok) {
           return res.status(400).json({ error: check.error });
@@ -881,8 +1135,13 @@ async function startServer() {
         }
       }
 
+      const acctSess = resolveAuthenticatedAccount(req);
       const gmailSess = await resolveExpressGmailSession(req, res);
-      const userId = gmailSess.email ? normalizeMemoryUserId(gmailSess.email) : extractRequestUserId(req);
+      const userId = acctSess
+        ? acctSess.accountId
+        : gmailSess.email
+        ? normalizeMemoryUserId(gmailSess.email)
+        : extractRequestUserId(req);
       const gmailAccessToken = gmailSess.accessToken;
       const gmailUserEmail = gmailSess.email;
 
@@ -893,6 +1152,17 @@ async function startServer() {
         gmailUserEmail,
         isDevAuthorized: isDevAuthorized(req),
       });
+
+      const sid = sanitizeSessionId(body.sessionId);
+      const { event } = db.appendSyncEvent({
+        userId,
+        entityType: 'message',
+        entityId: `${sid}:${Date.now()}`,
+        action: 'upsert',
+        payload: { conversationId: sid, turnCount: turnResult.summary?.turnCount || null },
+        originDeviceId: extractDeviceIdHeader(req),
+      });
+      broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
 
       return res.json({
         reply: turnResult.reply,
@@ -909,6 +1179,8 @@ async function startServer() {
         researchReport: turnResult.researchReport || null,
         visionAnalysis: turnResult.visionAnalysis || null,
         documentAnalysis: turnResult.documentAnalysis || null,
+        codeArtifacts: turnResult.codeArtifacts || [],
+        suggestedWidgets: turnResult.suggestedWidgets || [],
         toolTraces: turnResult.toolTraces || [],
         latencyMs: turnResult.latencyMs,
       });
@@ -939,12 +1211,20 @@ async function startServer() {
     try {
       const body = req.body || {};
       const rawMessage = clampText(body.message, 4000);
-      if (!rawMessage && !body.imageAttachment && !body.documentAttachment) {
+      const hasImages = Array.isArray(body.images) && body.images.length > 0;
+      if (!rawMessage && !body.imageAttachment && !hasImages && !body.documentAttachment) {
         res.write(`data: ${JSON.stringify({ chunk: 'Please provide a question or attachment.' })}\n\n`);
         res.write(`data: ${JSON.stringify({ done: true, fullText: 'Please provide a question or attachment.', sources: [], latencyMs: 0 })}\n\n`);
         return res.end();
       }
-      if (body.imageAttachment) {
+      if (hasImages) {
+        const multiCheck = VisionManager.validateMultipleAttachments(body.images);
+        if (!multiCheck.ok) {
+          res.write(`data: ${JSON.stringify({ chunk: multiCheck.error })}\n\n`);
+          res.write(`data: ${JSON.stringify({ done: true, fullText: multiCheck.error, sources: [], latencyMs: Date.now() - reqStart })}\n\n`);
+          return res.end();
+        }
+      } else if (body.imageAttachment) {
         const check = VisionManager.validateAndPrepareAttachment(body.imageAttachment);
         if (!check.ok) {
           res.write(`data: ${JSON.stringify({ chunk: check.error })}\n\n`);
@@ -962,8 +1242,13 @@ async function startServer() {
         }
       }
 
+      const acctSess = resolveAuthenticatedAccount(req);
       const gmailSess = await resolveExpressGmailSession(req, res);
-      const userId = gmailSess.email ? normalizeMemoryUserId(gmailSess.email) : extractRequestUserId(req);
+      const userId = acctSess
+        ? acctSess.accountId
+        : gmailSess.email
+        ? normalizeMemoryUserId(gmailSess.email)
+        : extractRequestUserId(req);
       const gmailAccessToken = gmailSess.accessToken;
       const gmailUserEmail = gmailSess.email;
 
@@ -987,6 +1272,17 @@ async function startServer() {
         return;
       }
 
+      const sid = sanitizeSessionId(body.sessionId);
+      const { event } = db.appendSyncEvent({
+        userId,
+        entityType: 'message',
+        entityId: `${sid}:${Date.now()}`,
+        action: 'upsert',
+        payload: { conversationId: sid, turnCount: turnResult.summary?.turnCount || null },
+        originDeviceId: extractDeviceIdHeader(req),
+      });
+      broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+
       res.write(
         `data: ${JSON.stringify({
           done: true,
@@ -1004,6 +1300,8 @@ async function startServer() {
           researchReport: turnResult.researchReport || null,
           visionAnalysis: turnResult.visionAnalysis || null,
           documentAnalysis: turnResult.documentAnalysis || null,
+          codeArtifacts: turnResult.codeArtifacts || [],
+          suggestedWidgets: turnResult.suggestedWidgets || [],
           toolTraces: turnResult.toolTraces || [],
           latencyMs: turnResult.latencyMs,
         })}\n\n`
@@ -1292,6 +1590,16 @@ async function startServer() {
       mistakeAnalysis,
     });
 
+    try {
+      JaceEngine.evaluateProactiveOpportunities({
+        sessionId: sanitizeSessionId(req.body?.sessionId || 'default'),
+        userId: extractRequestUserId(req),
+        eventType: 'jee_attempt',
+      });
+    } catch {
+      // non-fatal proactive trigger
+    }
+
     return res.json({
       ok: true,
       isCorrect,
@@ -1533,25 +1841,59 @@ async function startServer() {
     const fullUrl = getExpressFullUrl(req);
     const isHttps = isHttpsRequest(fullUrl, req.headers);
     const cfg = resolveGoogleOAuthConfig(process.env, fullUrl, req.headers);
+    const isJsonMode = req.query.mode === 'json';
+    const isPopup = req.query.popup === '1' || req.query.popup === 'true';
+
     if (!cfg.configured) {
+      if (isJsonMode) {
+        return res.status(503).json({
+          ok: false,
+          configured: false,
+          redirectUri: cfg.redirectUri || `${new URL(fullUrl).origin}/api/auth/google/callback`,
+          error: cfg.error,
+        });
+      }
       const wantsHtml = (req.headers.accept || '').includes('text/html');
+      if (wantsHtml && isPopup) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.status(503).send(
+          renderOAuthPopupResultHtml({
+            ok: false,
+            error: cfg.error || 'Google authentication is not configured yet.',
+            origin: new URL(fullUrl).origin,
+          })
+        );
+      }
       if (wantsHtml) {
         const back = new URL('/', new URL(fullUrl).origin);
         back.searchParams.set('gmail_auth', 'error');
         back.searchParams.set('message', cfg.error || 'Google authentication is not configured.');
         return res.redirect(302, back.toString());
       }
-      return res.status(503).json({ ok: false, configured: false, error: cfg.error });
+      return res.status(503).json({ ok: false, configured: false, redirectUri: cfg.redirectUri, error: cfg.error });
     }
 
     const includeSend = req.query.includeSend === '1' || req.query.includeSend === 'true';
+    const includeCalendar = req.query.includeCalendar === '1' || req.query.includeCalendar === 'true';
     const { authUrl, stateCookieValue } = await createOAuthAuthorizationRequest({
       config: cfg,
       jarvisUserKey: extractRequestUserId(req),
       includeSend,
+      includeCalendar,
+      isPopup,
     });
 
     res.setHeader('Cache-Control', 'no-store');
+    if (isJsonMode) {
+      return res.json({
+        ok: true,
+        configured: true,
+        authUrl,
+        redirectUri: cfg.redirectUri,
+        isPopup,
+      });
+    }
     res.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, stateCookieValue, { maxAgeSeconds: 600, isHttps }));
     return res.redirect(302, authUrl);
   };
@@ -1564,23 +1906,25 @@ async function startServer() {
     const isHttps = isHttpsRequest(fullUrl, req.headers);
     const cfg = resolveGoogleOAuthConfig(process.env, fullUrl, req.headers);
 
-    const redirectWithStatus = (statusVal: 'connected' | 'error', msg?: string) => {
+    const respondStatus = (statusVal: 'connected' | 'error', msg?: string, isPopup = false, email?: string | null) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, '', { maxAgeSeconds: 0, isHttps }));
+      if (isPopup) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.status(statusVal === 'connected' ? 200 : 400).send(
+          renderOAuthPopupResultHtml({
+            ok: statusVal === 'connected',
+            email: email || null,
+            error: statusVal === 'error' ? msg : null,
+            origin,
+          })
+        );
+      }
       const dest = new URL('/', origin);
       dest.searchParams.set('gmail_auth', statusVal);
       if (msg) dest.searchParams.set('message', msg.slice(0, 180));
-      res.setHeader('Cache-Control', 'no-store');
-      res.append('Set-Cookie', buildSetCookieHeader(OAUTH_STATE_COOKIE, '', { maxAgeSeconds: 0, isHttps }));
       return res.redirect(302, dest.toString());
     };
-
-    const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
-    if (oauthError) {
-      return redirectWithStatus('error', mapSafeGoogleOAuthError(oauthError));
-    }
-
-    if (!cfg.configured) {
-      return redirectWithStatus('error', cfg.error || 'Google authentication is not configured.');
-    }
 
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const returnedState = typeof req.query.state === 'string' ? req.query.state : '';
@@ -1590,8 +1934,19 @@ async function startServer() {
       returnedState,
       encryptionSecret: cfg.encryptionSecret,
     });
+    const isPopup = Boolean(stateCheck.payload?.isPopup);
+
+    const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+    if (oauthError) {
+      return respondStatus('error', mapSafeGoogleOAuthError(oauthError), isPopup);
+    }
+
+    if (!cfg.configured) {
+      return respondStatus('error', cfg.error || 'Google authentication is not configured.', isPopup);
+    }
+
     if (!stateCheck.ok || !stateCheck.payload || !code) {
-      return redirectWithStatus('error', stateCheck.error || 'Missing authorization code from Google.');
+      return respondStatus('error', stateCheck.error || 'Missing authorization code from Google.', isPopup);
     }
 
     const tokenRes = await exchangeGoogleAuthorizationCode({
@@ -1601,7 +1956,7 @@ async function startServer() {
       redirectUri: stateCheck.payload.redirectUri,
     });
     if (!tokenRes.ok || !tokenRes.accessToken) {
-      return redirectWithStatus('error', tokenRes.error);
+      return respondStatus('error', tokenRes.error, isPopup);
     }
 
     const prof = await fetchGoogleAccountProfile(tokenRes.accessToken);
@@ -1636,7 +1991,7 @@ async function startServer() {
         isHttps,
       })
     );
-    return res.redirect(302, new URL('/?gmail_auth=connected', origin).toString());
+    return respondStatus('connected', undefined, isPopup, bundle.email || null);
   });
 
   app.get('/api/gmail/status', readRateLimiter, async (req, res) => {
@@ -1644,16 +1999,27 @@ async function startServer() {
     const cfg = resolveGoogleOAuthConfig(process.env, fullUrl, req.headers);
     const sess = await resolveExpressGmailSession(req, res);
     res.setHeader('Cache-Control', 'no-store');
+    const canSend = sess.session
+      ? sess.scopes.includes(GMAIL_SEND_SCOPE) ||
+        sess.scopes.includes(GMAIL_COMPOSE_SCOPE) ||
+        sess.scopes.includes(GMAIL_MODIFY_SCOPE)
+      : Boolean(sess.accessToken);
+    const canReadCalendar = hasCalendarReadScope(sess.scopes);
+    const canWriteCalendar = hasCalendarWriteScope(sess.scopes);
     return res.json({
       ok: true,
       configured: cfg.configured,
       oauthConfigured: cfg.configured,
+      redirectUri: cfg.redirectUri || `${new URL(fullUrl).origin}/api/auth/google/callback`,
       connected: Boolean(sess.accessToken),
+      calendarConnected: Boolean(sess.accessToken) && canReadCalendar,
       needsReconnect: Boolean(sess.revoked),
       email: sess.email,
       displayName: sess.displayName,
       scopes: sess.scopes,
-      canSend: sess.session ? sess.scopes.includes(GMAIL_SEND_SCOPE) : Boolean(sess.accessToken),
+      canSend,
+      canReadCalendar,
+      canWriteCalendar,
       error: sess.revoked ? sess.error || 'Your Gmail session expired. Please reconnect.' : null,
     });
   });
@@ -1794,11 +2160,23 @@ async function startServer() {
     return res.json({ ok: true, preview });
   });
 
+  app.get('/api/gmail/drafts', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    const maxResults = req.query.maxResults ? Number(req.query.maxResults) : 12;
+    const out = await listEdgeGmailDrafts(sess.accessToken, maxResults);
+    return res.status(out.status || 200).json(out);
+  });
+
   app.post('/api/gmail/drafts', aiRateLimiter, async (req, res) => {
     const sess = await resolveExpressGmailSession(req, res);
     if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
     const body = req.body || {};
+    const attachments: EmailAttachmentInput[] = Array.isArray(body.attachments)
+      ? body.attachments.slice(0, 5)
+      : [];
     const result = await GmailService.saveDraft(sess.accessToken, {
+      draftId: typeof body.draftId === 'string' ? body.draftId : createIsolatedDraftId(),
       mode: body.mode || 'compose',
       to: clampText(body.to, 300),
       cc: clampText(body.cc, 300),
@@ -1807,6 +2185,7 @@ async function startServer() {
       body: clampText(body.body, 15000),
       threadId: body.threadId ? clampText(body.threadId, 128) : undefined,
       inReplyTo: body.inReplyTo ? clampText(body.inReplyTo, 200) : undefined,
+      attachments,
     });
     return res.status(result.status || 200).json(result);
   });
@@ -1814,7 +2193,7 @@ async function startServer() {
   app.post('/api/gmail/send', aiRateLimiter, async (req, res) => {
     const sess = await resolveExpressGmailSession(req, res);
     if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
-    if (sess.fromCookieSession && !sess.scopes.includes(GMAIL_SEND_SCOPE)) {
+    if (sess.fromCookieSession && !hasExpressGmailSendPermission(sess.scopes)) {
       return res.status(403).json({
         ok: false,
         error: 'Gmail send permission was not granted. Enable "Also allow sending emails" in Settings and reconnect Gmail.',
@@ -1823,7 +2202,11 @@ async function startServer() {
     const body = req.body || {};
     const userId = sess.email ? normalizeMemoryUserId(sess.email) : extractRequestUserId(req);
     const sessionId = sanitizeSessionId(body.sessionId);
+    const attachments: EmailAttachmentInput[] = Array.isArray(body.attachments)
+      ? body.attachments.slice(0, 5)
+      : [];
     const draft = {
+      draftId: typeof body.draftId === 'string' ? body.draftId : createIsolatedDraftId(),
       mode: (body.mode === 'reply' || body.mode === 'reply_all' || body.mode === 'forward' ? body.mode : 'compose') as
         | 'compose'
         | 'reply'
@@ -1836,6 +2219,7 @@ async function startServer() {
       body: clampText(body.body, 20000),
       threadId: body.threadId ? clampText(body.threadId, 128) : undefined,
       inReplyTo: body.inReplyTo ? clampText(body.inReplyTo, 240) : undefined,
+      attachments,
     };
 
     const toCheck = isValidEmailRecipientList(draft.to);
@@ -1967,7 +2351,7 @@ async function startServer() {
   app.post('/api/gmail/scheduled/:id/deliver', aiRateLimiter, async (req, res) => {
     const sess = await resolveExpressGmailSession(req, res);
     if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required to deliver scheduled email.' });
-    if (sess.fromCookieSession && !sess.scopes.includes(GMAIL_SEND_SCOPE)) {
+    if (sess.fromCookieSession && !hasExpressGmailSendPermission(sess.scopes)) {
       return res.status(403).json({
         ok: false,
         error: 'Gmail send permission was not granted. Enable "Also allow sending emails" in Settings and reconnect Gmail.',
@@ -2011,32 +2395,58 @@ async function startServer() {
       return res.status(400).json({ ok: false, error: 'Research query parameter is required.' });
     }
     const mode = typeof body.mode === 'string' ? body.mode.trim().toUpperCase() : undefined;
-    const report = await ResearchManager.conductResearch({
+    const { report, savedSession } = await ResearchManager.conductAndPersistResearch({
       query,
       mode: ['QUICK_SEARCH', 'DEEP_RESEARCH', 'FACT_CHECK', 'LATEST_UPDATES', 'COMPARISON'].includes(mode || '')
         ? (mode as any)
         : undefined,
       forceRefresh: Boolean(body.forceRefresh),
       useGeminiGrounding: IntelligenceRouter.hasKeys().gemini,
+      userId: extractRequestUserId(req),
+      sessionId: sanitizeSessionId(body.sessionId),
     });
-    return res.json(report);
+    return res.json({ ...report, savedSessionId: savedSession?.id || null });
+  });
+
+  app.get('/api/research/history', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const limit = req.query.limit ? Math.max(1, Math.min(50, Number(req.query.limit) || 25)) : 25;
+    return res.json({ ok: true, sessions: db.listResearchSessions(userId, limit) });
+  });
+
+  app.delete('/api/research/history/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const id = clampText(req.params.id, 64);
+    const deleted = db.deleteResearchSession(id, userId);
+    return res.json({ ok: deleted });
   });
 
   app.post('/api/vision/analyze', aiRateLimiter, async (req, res) => {
     const body = req.body || {};
     const prompt = clampText(body.prompt, 1000) || 'Inspect this image and extract any visible text.';
-    const validated = VisionManager.validateAndPrepareAttachment(body.imageAttachment);
+    const rawImages =
+      Array.isArray(body.images) && body.images.length > 0
+        ? body.images
+        : body.imageAttachment
+        ? [body.imageAttachment]
+        : [];
+    if (rawImages.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Image attachment data is missing.' });
+    }
+    const validated = VisionManager.validateMultipleAttachments(rawImages, 4);
     if (!validated.ok) {
       return res.status(400).json({ ok: false, error: validated.error });
     }
+    const firstImage = validated.prepared[0];
     const taskMode = classifyVisionTask(prompt);
-    const ocrOut = taskMode === 'ocr' || taskMode === 'both' ? await runRealOcrExtraction(validated.prepared) : null;
+    const ocrOut = taskMode === 'ocr' || taskMode === 'both' ? await runRealOcrExtraction(firstImage) : null;
     const visionModel = VisionManager.selectVisionCapableFreeModel();
 
     return res.json({
       ok: true,
+      imageCount: validated.prepared.length,
       taskMode,
-      captureSource: validated.prepared.captureSource,
+      captureSource: firstImage.captureSource,
       ocrText: ocrOut?.text ?? null,
       ocrEngineUsed: ocrOut?.engine ?? 'none',
       visionModelUsed: visionModel,
@@ -2053,14 +2463,155 @@ async function startServer() {
     return res.json({ ok: true, analysis });
   });
 
+  // J.A.R.V.I.S. Productivity Tasks & Notes Workspace Routes
+  app.get('/api/productivity/tasks', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : undefined;
+    return res.json({ ok: true, tasks: db.listProductivityTasks(userId, status) });
+  });
+
+  app.post('/api/productivity/tasks', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const title = clampText(body.title, 240);
+    if (!title) {
+      return res.status(400).json({ ok: false, error: 'Task title is required.' });
+    }
+    const task = db.upsertProductivityTask({
+      id: typeof body.id === 'string' ? body.id.trim().slice(0, 64) : undefined,
+      userId,
+      title,
+      notes: typeof body.notes === 'string' ? body.notes.slice(0, 2000) : undefined,
+      status: ['todo', 'in_progress', 'done'].includes(body.status) ? body.status : 'todo',
+      priority: ['low', 'medium', 'high'].includes(body.priority) ? body.priority : 'medium',
+      dueAt: typeof body.dueAt === 'string' && body.dueAt.trim() ? body.dueAt.trim().slice(0, 64) : null,
+      tags: Array.isArray(body.tags) ? body.tags : undefined,
+    });
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'task',
+      entityId: task.id,
+      action: 'upsert',
+      payload: task,
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    return res.json({ ok: true, task });
+  });
+
+  app.patch('/api/productivity/tasks/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const id = clampText(req.params.id, 64);
+    const body = req.body || {};
+    const updated = db.updateProductivityTask(
+      id,
+      {
+        title: typeof body.title === 'string' ? body.title : undefined,
+        notes: body.notes === null ? null : typeof body.notes === 'string' ? body.notes : undefined,
+        status: ['todo', 'in_progress', 'done'].includes(body.status) ? body.status : undefined,
+        priority: ['low', 'medium', 'high'].includes(body.priority) ? body.priority : undefined,
+        dueAt: body.dueAt === null ? null : typeof body.dueAt === 'string' ? body.dueAt : undefined,
+        tags: Array.isArray(body.tags) ? body.tags : undefined,
+      },
+      userId
+    );
+    if (!updated) {
+      return res.status(404).json({ ok: false, error: 'Task not found.' });
+    }
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'task',
+      entityId: updated.id,
+      action: 'upsert',
+      payload: updated,
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    return res.json({ ok: true, task: updated });
+  });
+
+  app.delete('/api/productivity/tasks/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const id = clampText(req.params.id, 64);
+    const deleted = db.deleteProductivityTask(id, userId);
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: 'Task not found.' });
+    }
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'task',
+      entityId: id,
+      action: 'delete',
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    return res.json({ ok: true, id });
+  });
+
+  app.get('/api/productivity/notes', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    return res.json({ ok: true, notes: db.listProductivityNotes(userId) });
+  });
+
+  app.post('/api/productivity/notes', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const title = clampText(body.title, 200);
+    const content = typeof body.content === 'string' ? body.content.slice(0, 12000) : '';
+    if (!title && !content.trim()) {
+      return res.status(400).json({ ok: false, error: 'Note title or content is required.' });
+    }
+    const note = db.upsertProductivityNote({
+      id: typeof body.id === 'string' ? body.id.trim().slice(0, 64) : undefined,
+      userId,
+      title: title || 'Quick Note',
+      content,
+      tags: Array.isArray(body.tags) ? body.tags : undefined,
+      pinned: Boolean(body.pinned),
+    });
+    return res.json({ ok: true, note });
+  });
+
+  app.patch('/api/productivity/notes/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const id = clampText(req.params.id, 64);
+    const body = req.body || {};
+    const updated = db.updateProductivityNote(
+      id,
+      {
+        title: typeof body.title === 'string' ? body.title : undefined,
+        content: typeof body.content === 'string' ? body.content : undefined,
+        tags: Array.isArray(body.tags) ? body.tags : undefined,
+        pinned: typeof body.pinned === 'boolean' ? body.pinned : undefined,
+      },
+      userId
+    );
+    if (!updated) {
+      return res.status(404).json({ ok: false, error: 'Note not found.' });
+    }
+    return res.json({ ok: true, note: updated });
+  });
+
+  app.delete('/api/productivity/notes/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const id = clampText(req.params.id, 64);
+    const deleted = db.deleteProductivityNote(id, userId);
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: 'Note not found.' });
+    }
+    return res.json({ ok: true, id });
+  });
+
   app.get('/api/automation/reminders', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
     const status = typeof req.query.status === 'string' ? req.query.status.trim() : 'all';
     const validStatuses = ['all', 'pending', 'triggered', 'completed', 'cancelled', 'missed_recovered'];
     const resolvedStatus = validStatuses.includes(status) ? (status as any) : 'all';
-    return res.json({ ok: true, reminders: AutomationEngine.listReminders(resolvedStatus) });
+    return res.json({ ok: true, reminders: AutomationEngine.listReminders(resolvedStatus, userId) });
   });
 
   app.post('/api/automation/reminders', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
     const body = req.body || {};
     let title = clampText(body.title, 200);
     let dueAt = clampText(body.dueAt, 64);
@@ -2083,19 +2634,30 @@ async function startServer() {
     }
 
     const result = AutomationEngine.createReminder({
+      userId,
       title,
       notes: typeof body.notes === 'string' ? body.notes.slice(0, 500) : null,
       dueAt: new Date(dueAt).toISOString(),
       recurrence: recurrence as any,
       timezone,
     });
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'reminder',
+      entityId: result.reminder.id,
+      action: 'upsert',
+      payload: result.reminder,
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
     return res.json({ ok: true, ...result });
   });
 
   app.patch('/api/automation/reminders/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
     const id = clampText(req.params.id, 64);
     const body = req.body || {};
-    const existing = db.getReminderById(id);
+    const existing = db.getReminderById(id, userId);
     if (!existing) {
       return res.status(404).json({ ok: false, error: 'Reminder not found.' });
     }
@@ -2112,13 +2674,35 @@ async function startServer() {
       patch.status = 'pending';
       patch.snoozeCount = (existing.snoozeCount || 0) + 1;
     }
-    const updated = db.updateReminder(id, patch);
+    const updated = db.updateReminder(id, patch, userId);
+    if (updated) {
+      const { event } = db.appendSyncEvent({
+        userId,
+        entityType: 'reminder',
+        entityId: updated.id,
+        action: 'upsert',
+        payload: updated,
+        originDeviceId: extractDeviceIdHeader(req),
+      });
+      broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    }
     return res.json({ ok: true, reminder: updated });
   });
 
   app.delete('/api/automation/reminders/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
     const id = clampText(req.params.id, 64);
-    const deleted = db.deleteReminder(id);
+    const deleted = db.deleteReminder(id, userId);
+    if (deleted) {
+      const { event } = db.appendSyncEvent({
+        userId,
+        entityType: 'reminder',
+        entityId: id,
+        action: 'delete',
+        originDeviceId: extractDeviceIdHeader(req),
+      });
+      broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    }
     return res.json({ ok: deleted });
   });
 
@@ -2213,15 +2797,28 @@ async function startServer() {
     return res.json({ ok: true, documents: KnowledgeBaseService.listDocuments(userId) });
   });
 
-  app.post('/api/kb/documents', aiRateLimiter, (req, res) => {
+  app.post('/api/kb/documents', aiRateLimiter, async (req, res) => {
     const userId = extractRequestUserId(req);
     const body = req.body || {};
     if (body.documentAttachment) {
-      const resKb = KnowledgeBaseService.ingestDocumentAttachment({
+      const resKb = await KnowledgeBaseService.ingestDocumentAttachmentAsync({
         userId,
         attachment: body.documentAttachment,
         title: clampText(body.title, 160) || undefined,
       });
+      if (resKb.ok) {
+        try {
+          JaceEngine.evaluateProactiveOpportunities({
+            sessionId: sanitizeSessionId(body.sessionId || 'default'),
+            userId,
+            eventType: 'document_uploaded',
+            payload: { title: resKb.doc?.title || body.title || body.documentAttachment?.name },
+          });
+          KnowledgeGraphService.rebuildGraphFromSystem(userId);
+        } catch {
+          // non-fatal background sync
+        }
+      }
       return res.status(resKb.ok ? 200 : 400).json(resKb);
     }
     if (typeof body.filePath === 'string' && body.filePath.trim()) {
@@ -2242,16 +2839,332 @@ async function startServer() {
     return res.json({ ok: removed });
   });
 
-  app.post('/api/kb/query', aiRateLimiter, async (req, res) => {
+  const handleKbSemanticQuery = async (req: express.Request, res: express.Response) => {
     const userId = extractRequestUserId(req);
     const query = clampText(req.body?.query, 600);
     if (!query) return res.status(400).json({ ok: false, error: 'query is required.' });
-    const matches = KnowledgeBaseService.searchPassages(query, {
+    const { matches, embeddingModel } = await KnowledgeBaseService.semanticSearchPassages(query, {
       userId,
       docFilter: clampText(req.body?.fileName, 160) || undefined,
       limit: 6,
     });
-    return res.json({ ok: true, query, matches });
+    return res.json({ ok: true, query, embeddingModel, matches });
+  };
+  app.post('/api/kb/query', aiRateLimiter, handleKbSemanticQuery);
+  app.post('/api/kb/search', aiRateLimiter, handleKbSemanticQuery);
+
+  app.post('/api/kb/study-notes', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const docIdOrName = clampText(req.body?.idOrName || req.body?.fileName, 160);
+    if (!docIdOrName) {
+      return res.status(400).json({ ok: false, error: 'Document ID or file name is required.' });
+    }
+    const ctx = KnowledgeBaseService.buildStudyNotesAndQuizContext(docIdOrName, userId);
+    if (!ctx.ok || !ctx.studyPrompt) {
+      return res.status(404).json({ ok: false, error: ctx.error || 'Document not found.' });
+    }
+    const synth = await IntelligenceRouter.summarizeWithFreeModel(ctx.studyPrompt);
+    return res.json({
+      ok: true,
+      doc: ctx.doc,
+      notesAndQuiz: synth.ok && synth.summary ? synth.summary : ctx.studyPrompt,
+      synthesized: Boolean(synth.ok && synth.summary),
+    });
+  });
+
+  app.post('/api/kb/compare', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const docA = clampText(req.body?.docA, 160);
+    const docB = clampText(req.body?.docB, 160);
+    if (!docA || !docB) {
+      return res.status(400).json({ ok: false, error: 'Both docA and docB are required.' });
+    }
+    const cmp = KnowledgeBaseService.compareDocuments(docA, docB, userId);
+    if (!cmp.ok || !cmp.comparisonPrompt) {
+      return res.status(404).json({ ok: false, error: cmp.error || 'Documents not found.' });
+    }
+    const synth = await IntelligenceRouter.summarizeWithFreeModel(cmp.comparisonPrompt);
+    return res.json({
+      ok: true,
+      docA: cmp.docA,
+      docB: cmp.docB,
+      comparison: synth.ok && synth.summary ? synth.summary : cmp.comparisonPrompt,
+      synthesized: Boolean(synth.ok && synth.summary),
+    });
+  });
+
+  // ============================================================
+  // REAL IMAGE GENERATION & AGENT RUN TELEMETRY ROUTES
+  // ============================================================
+  app.post('/api/image-generation', aiRateLimiter, async (req, res) => {
+    const body = req.body || {};
+    const prompt = clampText(body.prompt, 1200);
+    if (!prompt) {
+      return res.status(400).json({ ok: false, error: 'Image prompt is required.' });
+    }
+    const userId = extractRequestUserId(req);
+    const sessionId = sanitizeSessionId(body.sessionId);
+    const aspectRatio = typeof body.aspectRatio === 'string' ? body.aspectRatio.trim() : '1:1';
+    const quality = body.quality === '4k' || body.quality === 'high' ? body.quality : 'standard';
+
+    const outcome = await generateImageNode({
+      prompt,
+      aspectRatio: aspectRatio as any,
+      quality,
+      model: typeof body.model === 'string' ? body.model.trim() : undefined,
+    });
+
+    if (!outcome.ok || !outcome.imageDataUrl) {
+      return res.status(outcome.requiresPaidKey ? 402 : 502).json({
+        ok: false,
+        modelId: outcome.modelId,
+        requiresPaidKey: Boolean(outcome.requiresPaidKey),
+        error: outcome.error || 'Image generation failed.',
+      });
+    }
+
+    const record = db.saveGeneratedImage({
+      userId,
+      sessionId,
+      prompt,
+      revisedPrompt: outcome.revisedPrompt ?? null,
+      modelId: outcome.modelId,
+      aspectRatio,
+      quality,
+      mimeType: outcome.mimeType,
+      imageDataUrl: outcome.imageDataUrl,
+      status: 'completed',
+    });
+
+    return res.json({
+      ok: true,
+      modelId: outcome.modelId,
+      mimeType: outcome.mimeType,
+      imageDataUrl: outcome.imageDataUrl,
+      revisedPrompt: outcome.revisedPrompt ?? null,
+      record,
+    });
+  });
+
+  app.get('/api/image-generation/history', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const limit = req.query.limit ? Math.max(1, Math.min(48, Number(req.query.limit) || 24)) : 24;
+    return res.json({ ok: true, images: db.listGeneratedImages(userId, limit) });
+  });
+
+  app.delete('/api/image-generation/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const id = clampText(req.params.id, 64);
+    return res.json({ ok: db.deleteGeneratedImage(id, userId) });
+  });
+
+  app.get('/api/agents/runs', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const sessionId = typeof req.query.sessionId === 'string' && req.query.sessionId.trim()
+      ? sanitizeSessionId(req.query.sessionId)
+      : undefined;
+    const limit = req.query.limit ? Math.max(1, Math.min(60, Number(req.query.limit) || 30)) : 30;
+    return res.json({ ok: true, runs: db.listAgentRuns({ sessionId, userId, limit }) });
+  });
+
+  // ============================================================
+  // OFFICIAL GOOGLE CALENDAR v3 REST ROUTES (OAuth 2.0 + Confirmation Gate)
+  // ============================================================
+  app.get('/api/calendar/events', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) {
+      return res.status(401).json({ ok: false, error: sess.error || 'Google account connection required.' });
+    }
+    if (!hasCalendarReadScope(sess.scopes)) {
+      return res.status(403).json({
+        ok: false,
+        needsCalendarScope: true,
+        error: 'Google Calendar permission has not been granted yet. Enable "Also allow Google Calendar" and reconnect Google.',
+      });
+    }
+    const out = await listEdgeCalendarEvents(sess.accessToken, {
+      timeMin: typeof req.query.timeMin === 'string' ? req.query.timeMin : undefined,
+      timeMax: typeof req.query.timeMax === 'string' ? req.query.timeMax : undefined,
+      maxResults: req.query.maxResults ? Number(req.query.maxResults) : 15,
+      q: typeof req.query.q === 'string' ? req.query.q : undefined,
+    });
+    return res.status(out.status || 200).json(out);
+  });
+
+  app.get('/api/calendar/today', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) {
+      return res.status(401).json({ ok: false, error: sess.error || 'Google account connection required.' });
+    }
+    if (!hasCalendarReadScope(sess.scopes)) {
+      return res.status(403).json({
+        ok: false,
+        needsCalendarScope: true,
+        error: 'Google Calendar permission has not been granted yet. Enable "Also allow Google Calendar" and reconnect Google.',
+      });
+    }
+    const tzOffset = req.query.tzOffset ? Number(req.query.tzOffset) : 330;
+    const out = await getEdgeTodayCalendarSummary(sess.accessToken, Number.isFinite(tzOffset) ? tzOffset : 330);
+    return res.status(out.status || 200).json(out);
+  });
+
+  app.post('/api/calendar/availability', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) {
+      return res.status(401).json({ ok: false, error: sess.error || 'Google account connection required.' });
+    }
+    if (!hasCalendarReadScope(sess.scopes)) {
+      return res.status(403).json({
+        ok: false,
+        needsCalendarScope: true,
+        error: 'Google Calendar permission has not been granted yet.',
+      });
+    }
+    const timeMin = clampText(req.body?.timeMin, 64);
+    const timeMax = clampText(req.body?.timeMax, 64);
+    if (!timeMin || !timeMax || Number.isNaN(Date.parse(timeMin)) || Number.isNaN(Date.parse(timeMax))) {
+      return res.status(400).json({ ok: false, error: 'Valid ISO timeMin and timeMax timestamps are required.' });
+    }
+    const out = await checkEdgeCalendarAvailability(sess.accessToken, {
+      timeMin: new Date(timeMin).toISOString(),
+      timeMax: new Date(timeMax).toISOString(),
+    });
+    return res.status(out.status || 200).json(out);
+  });
+
+  app.post('/api/calendar/events', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) {
+      return res.status(401).json({ ok: false, error: sess.error || 'Google account connection required.' });
+    }
+    if (!hasCalendarWriteScope(sess.scopes)) {
+      return res.status(403).json({
+        ok: false,
+        needsCalendarScope: true,
+        error: 'Calendar write permission was not granted. Enable "Also allow Google Calendar" and reconnect Google.',
+      });
+    }
+    const body = req.body || {};
+    const summary = clampText(body.summary, 240);
+    const startIso = clampText(body.startIso, 64);
+    const endIso = clampText(body.endIso, 64);
+    if (!summary || !startIso || !endIso || Number.isNaN(Date.parse(startIso)) || Number.isNaN(Date.parse(endIso))) {
+      return res.status(400).json({ ok: false, error: 'Event summary, valid startIso, and endIso are required.' });
+    }
+    const eventInput = {
+      summary,
+      description: typeof body.description === 'string' ? body.description.slice(0, 2000) : undefined,
+      location: typeof body.location === 'string' ? body.location.slice(0, 300) : undefined,
+      startIso: new Date(startIso).toISOString(),
+      endIso: new Date(endIso).toISOString(),
+      timeZone: typeof body.timeZone === 'string' ? body.timeZone.slice(0, 64) : undefined,
+      attendees: Array.isArray(body.attendees) ? body.attendees.map(String) : undefined,
+    };
+
+    if (body.explicitConfirmed !== true) {
+      const pendingConfirmation = db.createPendingConfirmation({
+        module: 'calendar',
+        action: 'create_calendar_event',
+        title: `Create Calendar Event: ${eventInput.summary}`,
+        description: `${new Date(eventInput.startIso).toLocaleString()} – ${new Date(eventInput.endIso).toLocaleTimeString()}`,
+        params: { eventInput },
+        sessionId: sanitizeSessionId(body.sessionId),
+        ttlSeconds: 300,
+      });
+      return res.json({
+        ok: true,
+        status: 'awaiting_confirmation',
+        pendingConfirmation,
+        message: 'Confirmation required before adding this event to Google Calendar.',
+      });
+    }
+
+    const created = await createEdgeCalendarEvent(sess.accessToken, eventInput);
+    return res.status(created.status || 200).json(created);
+  });
+
+  app.patch('/api/calendar/events/:eventId', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) {
+      return res.status(401).json({ ok: false, error: sess.error || 'Google account connection required.' });
+    }
+    if (!hasCalendarWriteScope(sess.scopes)) {
+      return res.status(403).json({
+        ok: false,
+        needsCalendarScope: true,
+        error: 'Calendar write permission required.',
+      });
+    }
+    const eventId = clampText(req.params.eventId, 160);
+    const body = req.body || {};
+    const startIso = clampText(body.startIso, 64);
+    const endIso = clampText(body.endIso, 64);
+    if (!eventId || !startIso || !endIso || Number.isNaN(Date.parse(startIso)) || Number.isNaN(Date.parse(endIso))) {
+      return res.status(400).json({ ok: false, error: 'Event ID, valid startIso, and endIso are required.' });
+    }
+    const patchInput = {
+      eventId,
+      summary: typeof body.summary === 'string' ? body.summary.slice(0, 240) : undefined,
+      startIso: new Date(startIso).toISOString(),
+      endIso: new Date(endIso).toISOString(),
+      timeZone: typeof body.timeZone === 'string' ? body.timeZone.slice(0, 64) : undefined,
+    };
+
+    if (body.explicitConfirmed !== true) {
+      const pendingConfirmation = db.createPendingConfirmation({
+        module: 'calendar',
+        action: 'reschedule_calendar_event',
+        title: `Reschedule Calendar Event`,
+        description: `Move to ${new Date(patchInput.startIso).toLocaleString()} – ${new Date(patchInput.endIso).toLocaleTimeString()}`,
+        params: patchInput,
+        sessionId: sanitizeSessionId(body.sessionId),
+        ttlSeconds: 300,
+      });
+      return res.json({
+        ok: true,
+        status: 'awaiting_confirmation',
+        pendingConfirmation,
+        message: 'Confirmation required before rescheduling this Google Calendar event.',
+      });
+    }
+
+    const updated = await rescheduleEdgeCalendarEvent(sess.accessToken, eventId, patchInput);
+    return res.status(updated.status || 200).json(updated);
+  });
+
+  app.delete('/api/calendar/events/:eventId', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) {
+      return res.status(401).json({ ok: false, error: sess.error || 'Google account connection required.' });
+    }
+    if (!hasCalendarWriteScope(sess.scopes)) {
+      return res.status(403).json({
+        ok: false,
+        needsCalendarScope: true,
+        error: 'Calendar write permission required.',
+      });
+    }
+    const eventId = clampText(req.params.eventId, 160);
+    const explicitConfirmed = req.body?.explicitConfirmed === true || req.query.confirmed === 'true';
+    if (!explicitConfirmed) {
+      const pendingConfirmation = db.createPendingConfirmation({
+        module: 'calendar',
+        action: 'cancel_calendar_event',
+        title: `Cancel Calendar Event`,
+        description: `Delete event ID ${eventId} from primary Google Calendar`,
+        params: { eventId },
+        sessionId: sanitizeSessionId(req.body?.sessionId || req.query.sessionId),
+        ttlSeconds: 300,
+      });
+      return res.json({
+        ok: true,
+        status: 'awaiting_confirmation',
+        pendingConfirmation,
+        message: 'Confirmation required before cancelling this Google Calendar event.',
+      });
+    }
+    const deleted = await cancelEdgeCalendarEvent(sess.accessToken, eventId);
+    return res.status(deleted.status || 200).json(deleted);
   });
 
   app.post('/api/clipboard/analyze', aiRateLimiter, async (req, res) => {
@@ -2719,6 +3632,515 @@ async function startServer() {
     });
   });
 
+  // =========================================================================
+  // NEXT EVOLUTION — J.A.C.E., WORKSPACE, FLOWS, GRAPH, SYSTEM, DATA & LAB
+  // =========================================================================
+  app.get('/api/jace/context', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const sessionId = sanitizeSessionId(req.query.sessionId);
+    const openWidgets =
+      typeof req.query.openWidgets === 'string' && req.query.openWidgets.trim()
+        ? req.query.openWidgets.split(',').map((w) => w.trim()).filter(Boolean)
+        : [];
+    const context = JaceEngine.buildCompactContextSnapshot({ sessionId, userId, openWidgets });
+    return res.json({ ok: true, context });
+  });
+
+  app.get('/api/jace/suggestions', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const sessionId = sanitizeSessionId(req.query.sessionId);
+    if (req.query.refresh === '1') {
+      JaceEngine.evaluateProactiveOpportunities({ sessionId, userId, eventType: 'periodic_check' });
+    }
+    const suggestions = JaceEngine.getActiveSuggestions(userId);
+    return res.json({ ok: true, suggestions });
+  });
+
+  app.post('/api/jace/suggestions/:id/respond', readRateLimiter, (req, res) => {
+    const id = clampText(req.params.id, 100);
+    const action = req.body?.action;
+    if (!id || !['accept', 'dismiss', 'snooze', 'disable_category'].includes(action)) {
+      return res.status(400).json({ ok: false, error: 'Valid id and action (accept|dismiss|snooze|disable_category) required.' });
+    }
+    const out = JaceEngine.respondToSuggestion({
+      id,
+      action,
+      snoozeMinutes: Number(req.body?.snoozeMinutes || 60),
+    });
+    return res.status(out.ok ? 200 : 404).json(out);
+  });
+
+  app.get('/api/workspace/tasks', readRateLimiter, (req, res) => {
+    const sessionId = typeof req.query.sessionId === 'string' ? sanitizeSessionId(req.query.sessionId) : undefined;
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const tasks = AutonomousWorkspaceService.listTasks({ sessionId, status, limit: 40 });
+    return res.json({ ok: true, tasks });
+  });
+
+  app.post('/api/workspace/tasks', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const sessionId = sanitizeSessionId(req.body?.sessionId || 'default');
+    const goal = clampText(req.body?.goal, 500);
+    if (!goal) return res.status(400).json({ ok: false, error: 'Task goal is required.' });
+    const autoStart = req.body?.autoStart !== false;
+    const out = await AutonomousWorkspaceService.createAndStartTask({ goal, sessionId, userId, autoStart });
+    return res.status(201).json(out);
+  });
+
+  app.post('/api/workspace/tasks/:id/pause', readRateLimiter, (req, res) => {
+    const task = AutonomousWorkspaceService.pauseTask(clampText(req.params.id, 80));
+    if (!task) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    return res.json({ ok: true, task });
+  });
+
+  app.post('/api/workspace/tasks/:id/resume', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const out = await AutonomousWorkspaceService.resumeTask(clampText(req.params.id, 80), userId);
+    if (!out) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    return res.json({ ok: true, ...out });
+  });
+
+  app.post('/api/workspace/tasks/:id/retry', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const out = await AutonomousWorkspaceService.retryFailedStep(clampText(req.params.id, 80), userId);
+    if (!out) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    return res.json({ ok: true, ...out });
+  });
+
+  app.post('/api/workspace/tasks/:id/cancel', readRateLimiter, (req, res) => {
+    const task = AutonomousWorkspaceService.cancelTask(clampText(req.params.id, 80));
+    if (!task) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    return res.json({ ok: true, task });
+  });
+
+  app.delete('/api/workspace/tasks/:id', readRateLimiter, (req, res) => {
+    const deleted = AutonomousWorkspaceService.deleteTask(clampText(req.params.id, 80));
+    return res.json({ ok: deleted });
+  });
+
+  app.get('/api/workspace/tasks/:id/export', readRateLimiter, (req, res) => {
+    const task = db.getAutonomousTask(clampText(req.params.id, 80));
+    if (!task) return res.status(404).json({ ok: false, error: 'Task not found.' });
+    return res.json({ ok: true, markdown: AutonomousWorkspaceService.exportTaskMarkdown(task) });
+  });
+
+  app.get('/api/workflows', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const workflows = WorkflowFlowEngine.listWorkflows(userId);
+    const executions = db.listWorkflowExecutions(undefined, 20);
+    return res.json({ ok: true, workflows, executions });
+  });
+
+  app.post('/api/workflows/parse', readRateLimiter, (req, res) => {
+    const promptText = clampText(req.body?.prompt, 600);
+    if (!promptText) return res.status(400).json({ ok: false, error: 'Prompt text is required.' });
+    const draft = WorkflowFlowEngine.parseNaturalLanguageToWorkflow(promptText);
+    const validation = WorkflowFlowEngine.validateDag(draft.nodes, draft.edges);
+    return res.json({ ok: validation.ok, draft, validation });
+  });
+
+  app.post('/api/workflows', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const nodes = Array.isArray(body.nodes) ? body.nodes : [];
+    const edges = Array.isArray(body.edges) ? body.edges : [];
+    const dag = WorkflowFlowEngine.validateDag(nodes, edges);
+    if (!dag.ok) return res.status(400).json({ ok: false, error: dag.error || 'Invalid workflow DAG.' });
+    const name = clampText(body.name, 140);
+    if (!name) return res.status(400).json({ ok: false, error: 'Workflow name is required.' });
+    const workflow = db.upsertWorkflow({
+      id: body.id ? clampText(body.id, 80) : undefined,
+      userId,
+      name,
+      description: clampText(body.description, 500),
+      triggerType: ['manual', 'schedule', 'event'].includes(body.triggerType) ? body.triggerType : 'manual',
+      enabled: body.enabled !== false,
+      nodes,
+      edges,
+    });
+    return res.status(201).json({ ok: true, workflow });
+  });
+
+  app.patch('/api/workflows/:id', readRateLimiter, (req, res) => {
+    const wf = db.updateWorkflowMeta(clampText(req.params.id, 80), {
+      enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : undefined,
+      name: typeof req.body?.name === 'string' ? req.body.name : undefined,
+      description: typeof req.body?.description === 'string' ? req.body.description : undefined,
+    });
+    if (!wf) return res.status(404).json({ ok: false, error: 'Workflow not found.' });
+    return res.json({ ok: true, workflow: wf });
+  });
+
+  app.delete('/api/workflows/:id', readRateLimiter, (req, res) => {
+    const deleted = db.deleteWorkflow(clampText(req.params.id, 80));
+    return res.status(deleted ? 200 : 400).json({ ok: deleted });
+  });
+
+  app.post('/api/workflows/:id/run', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const execution = await WorkflowFlowEngine.executeWorkflow(clampText(req.params.id, 80), {
+      userId,
+      dryRun: Boolean(req.body?.dryRun),
+      confirmed: Boolean(req.body?.confirmed),
+    });
+    return res.json({ ok: execution.status === 'completed', execution });
+  });
+
+  app.get('/api/knowledge-graph', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const nodeType = typeof req.query.nodeType === 'string' ? (req.query.nodeType as any) : undefined;
+    const query = typeof req.query.query === 'string' ? req.query.query : undefined;
+    const graph = KnowledgeGraphService.getGraph({ userId, nodeType, query });
+    return res.json({ ok: true, ...graph });
+  });
+
+  app.post('/api/knowledge-graph/rebuild', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const graph = KnowledgeGraphService.rebuildGraphFromSystem(userId);
+    return res.json({ ok: true, ...graph });
+  });
+
+  app.post('/api/data-studio/analyze', readRateLimiter, (req, res) => {
+    const content = typeof req.body?.content === 'string' ? req.body.content : '';
+    const format = req.body?.format === 'csv' || req.body?.format === 'json' ? req.body.format : undefined;
+    const analysis = DataScienceService.analyzeDataset({ content, format });
+    return res.status(analysis.ok ? 200 : 400).json(analysis);
+  });
+
+  app.get('/api/system/incidents', readRateLimiter, (req, res) => {
+    const status =
+      req.query.status === 'open' || req.query.status === 'resolved' || req.query.status === 'healed'
+        ? req.query.status
+        : undefined;
+    const incidents = SystemIntelligenceService.listIncidents(status, 40);
+    return res.json({ ok: true, incidents });
+  });
+
+  app.post('/api/system/incidents/:id/resolve', readRateLimiter, (req, res) => {
+    const inc = SystemIntelligenceService.resolveIncident(
+      clampText(req.params.id, 80),
+      clampText(req.body?.note, 300) || 'Resolved by operator.'
+    );
+    if (!inc) return res.status(404).json({ ok: false, error: 'Incident not found.' });
+    return res.json({ ok: true, incident: inc });
+  });
+
+  app.post('/api/system/self-heal', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const action = clampText(req.body?.action, 60) as SafeSelfHealActionId;
+    if (!action) return res.status(400).json({ ok: false, error: 'Self-heal action is required.' });
+    const result = SystemIntelligenceService.executeSafeSelfHeal(action, userId);
+    return res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.get('/api/system/digital-twin', readRateLimiter, (_req, res) => {
+    const twin = SystemIntelligenceService.buildDigitalTwinSnapshot({ widgetCount: 18, apiRoutesCount: 78 });
+    return res.json({ ok: true, twin });
+  });
+
+  app.get('/api/plugins', readRateLimiter, (_req, res) => {
+    return res.json({ ok: true, plugins: PluginRegistryService.listPlugins() });
+  });
+
+  app.patch('/api/plugins/:id', readRateLimiter, (req, res) => {
+    const plugin = PluginRegistryService.setPluginEnabled(clampText(req.params.id, 80), Boolean(req.body?.enabled));
+    if (!plugin) return res.status(404).json({ ok: false, error: 'Plugin not found.' });
+    return res.json({ ok: true, plugin });
+  });
+
+  app.get('/api/lab/evaluations', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    return res.json({ ok: true, runs: db.listEvalRuns(userId, 15) });
+  });
+
+  app.post('/api/lab/evaluate', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const prompt = clampText(req.body?.prompt, 1200);
+    if (!prompt) return res.status(400).json({ ok: false, error: 'Evaluation prompt is required.' });
+    const requestedProviders: Array<'gemini' | 'groq' | 'cerebras' | 'openrouter'> =
+      Array.isArray(req.body?.providers) && req.body.providers.length > 0
+        ? req.body.providers.filter((p: any) => ['gemini', 'groq', 'cerebras', 'openrouter'].includes(String(p))).slice(0, 3)
+        : ['gemini', 'groq'];
+
+    const evaluation = await runExperimentComparison({
+      prompt,
+      userId,
+      targets: requestedProviders.map((providerId) => ({
+        providerId,
+        modelId: getConfiguredModel(providerId),
+        invoke: async () => {
+          const t0 = Date.now();
+          const out = await routeAndExecuteChat({
+            userText: prompt,
+            effectiveLang: 'en',
+            apiMode: 'manual',
+            selectedApiProvider: providerId,
+            responseLength: 'normal',
+          });
+          return { text: out.reply, latencyMs: Date.now() - t0 };
+        },
+      })),
+    });
+    return res.json({ ok: true, evaluation });
+  });
+
+  // =========================================================================
+  // JEE JARVIS 2.0 — HYBRID ACCOUNTS, DEVICES, NOTIFICATIONS & REAL-TIME SYNC
+  // =========================================================================
+
+  app.post('/api/account/register', readRateLimiter, (req, res) => {
+    const body = req.body || {};
+    const created = db.createAccount({
+      email: typeof body.email === 'string' ? body.email : '',
+      password: typeof body.password === 'string' ? body.password : '',
+      displayName: typeof body.displayName === 'string' ? body.displayName : undefined,
+    });
+    if (!created.ok) {
+      return res.status(created.code === 'EMAIL_EXISTS' ? 409 : 400).json({ ok: false, error: created.error });
+    }
+    const deviceId = extractDeviceIdHeader(req) || (typeof body.deviceId === 'string' ? body.deviceId.slice(0, 80) : null);
+    const sess = db.createAuthSession({
+      accountId: created.account.id,
+      email: created.account.email,
+      displayName: created.account.displayName,
+      deviceId,
+    });
+    const isHttps = isHttpsRequest(req.originalUrl || '/', req.headers as Record<string, string | string[] | undefined>);
+    res.setHeader(
+      'Set-Cookie',
+      buildSetCookieHeader(getAccountCookieName(isHttps), sess.token, {
+        isHttps,
+        maxAgeSeconds: 30 * 24 * 60 * 60,
+      })
+    );
+    return res.status(201).json({
+      ok: true,
+      account: created.account,
+      token: sess.token,
+      expiresAt: sess.expiresAt,
+      notificationPreferences: db.getNotificationPreferences(created.account.id),
+    });
+  });
+
+  app.post('/api/account/login', readRateLimiter, (req, res) => {
+    const body = req.body || {};
+    const email = typeof body.email === 'string' ? body.email : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const account = db.authenticateAccount({ email, password });
+    if (!account) {
+      return res.status(401).json({ ok: false, error: 'Invalid email or password.' });
+    }
+    const deviceId = extractDeviceIdHeader(req) || (typeof body.deviceId === 'string' ? body.deviceId.slice(0, 80) : null);
+    const sess = db.createAuthSession({
+      accountId: account.id,
+      email: account.email,
+      displayName: account.displayName,
+      deviceId,
+    });
+    const isHttps = isHttpsRequest(req.originalUrl || '/', req.headers as Record<string, string | string[] | undefined>);
+    res.setHeader(
+      'Set-Cookie',
+      buildSetCookieHeader(getAccountCookieName(isHttps), sess.token, {
+        isHttps,
+        maxAgeSeconds: 30 * 24 * 60 * 60,
+      })
+    );
+    return res.json({
+      ok: true,
+      account,
+      token: sess.token,
+      expiresAt: sess.expiresAt,
+      notificationPreferences: db.getNotificationPreferences(account.id),
+    });
+  });
+
+  app.post('/api/account/logout', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (acct) {
+      if (!verifyCookieMutationOrigin(req, acct.authMethod)) {
+        return res.status(403).json({ ok: false, error: 'Cross-origin logout rejected.' });
+      }
+      db.revokeAuthSession(acct.rawToken);
+    }
+    const isHttps = isHttpsRequest(req.originalUrl || '/', req.headers as Record<string, string | string[] | undefined>);
+    res.setHeader('Set-Cookie', [
+      buildSetCookieHeader('__Host-jeejarvis_acct', '', { isHttps: true, maxAgeSeconds: 0 }),
+      buildSetCookieHeader('jeejarvis_acct', '', { isHttps, maxAgeSeconds: 0 }),
+    ]);
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/account/me', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) {
+      return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    }
+    const profile = db.getAccountById(acct.accountId);
+    if (!profile) {
+      return res.status(401).json({ ok: false, error: 'Account session is invalid.' });
+    }
+    return res.json({
+      ok: true,
+      account: profile,
+      devices: db.listDevices(profile.id),
+      notificationPreferences: db.getNotificationPreferences(profile.id),
+      latestSyncSeq: db.getLatestSyncSeq(profile.id),
+    });
+  });
+
+  app.get('/api/devices', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    return res.json({ ok: true, devices: db.listDevices(acct.accountId) });
+  });
+
+  app.post('/api/devices', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    if (!verifyCookieMutationOrigin(req, acct.authMethod)) {
+      return res.status(403).json({ ok: false, error: 'Origin validation failed.' });
+    }
+    const body = req.body || {};
+    const device = db.registerDevice({
+      userId: acct.accountId,
+      deviceId: typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim() : extractDeviceIdHeader(req) || undefined,
+      deviceName: typeof body.deviceName === 'string' ? body.deviceName : 'Web Browser',
+      platform: typeof body.platform === 'string' ? (body.platform as any) : 'web',
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+      pushSubscription: body.pushSubscription || null,
+    });
+    return res.json({ ok: true, device, devices: db.listDevices(acct.accountId) });
+  });
+
+  app.delete('/api/devices/:id', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    if (!verifyCookieMutationOrigin(req, acct.authMethod)) {
+      return res.status(403).json({ ok: false, error: 'Origin validation failed.' });
+    }
+    const id = clampText(req.params.id, 80);
+    const removed = db.deleteDevice(id, acct.accountId);
+    if (!removed) return res.status(404).json({ ok: false, error: 'Device not found for this account.' });
+    return res.json({ ok: true, id });
+  });
+
+  app.get('/api/notifications/preferences', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    return res.json({ ok: true, preferences: db.getNotificationPreferences(acct.accountId) });
+  });
+
+  app.put('/api/notifications/preferences', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    if (!verifyCookieMutationOrigin(req, acct.authMethod)) {
+      return res.status(403).json({ ok: false, error: 'Origin validation failed.' });
+    }
+    const body = req.body || {};
+    const updated = db.updateNotificationPreferences(acct.accountId, {
+      enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+      desktopNative: typeof body.desktopNative === 'boolean' ? body.desktopNative : undefined,
+      pushEnabled: typeof body.pushEnabled === 'boolean' ? body.pushEnabled : undefined,
+      remindersEnabled: typeof body.remindersEnabled === 'boolean' ? body.remindersEnabled : undefined,
+      syncAlertsEnabled: typeof body.syncAlertsEnabled === 'boolean' ? body.syncAlertsEnabled : undefined,
+    });
+    return res.json({ ok: true, preferences: updated });
+  });
+
+  app.get('/api/sync/events', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    const sinceSeq = Math.max(0, Number(req.query.sinceSeq ?? 0) || 0);
+    const limit = Math.max(1, Math.min(300, Number(req.query.limit ?? 100) || 100));
+    const events = db.listSyncEventsSince(acct.accountId, sinceSeq, limit);
+    return res.json({
+      ok: true,
+      userId: acct.accountId,
+      sinceSeq,
+      latestSeq: db.getLatestSyncSeq(acct.accountId),
+      events,
+    });
+  });
+
+  app.post('/api/sync/push', readRateLimiter, (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    if (!verifyCookieMutationOrigin(req, acct.authMethod)) {
+      return res.status(403).json({ ok: false, error: 'Origin validation failed.' });
+    }
+    const body = req.body || {};
+    const originDeviceId = (typeof body.originDeviceId === 'string' && body.originDeviceId.trim()) || extractDeviceIdHeader(req);
+    const rawMutations = Array.isArray(body.mutations) ? body.mutations.slice(0, 50) : [body];
+    const validEntities: SyncEntityType[] = ['conversation', 'message', 'memory', 'reminder', 'task', 'preferences'];
+
+    const results = [];
+    for (const m of rawMutations) {
+      if (!m || !validEntities.includes(m.entityType) || !m.entityId) continue;
+      const outcome = db.applySyncMutation({
+        userId: acct.accountId,
+        entityType: m.entityType,
+        entityId: String(m.entityId),
+        action: m.action === 'delete' ? 'delete' : 'upsert',
+        payload: m.payload && typeof m.payload === 'object' ? m.payload : {},
+        clientMutationId: typeof m.clientMutationId === 'string' ? m.clientMutationId : null,
+        originDeviceId,
+        updatedAt: typeof m.updatedAt === 'string' ? m.updatedAt : undefined,
+      });
+      if (!outcome.deduplicated && !outcome.conflict) {
+        broadcastSyncEvent(acct.accountId, outcome.syncEvent, originDeviceId);
+      }
+      results.push(outcome);
+    }
+
+    return res.json({
+      ok: true,
+      results,
+      latestSeq: db.getLatestSyncSeq(acct.accountId),
+    });
+  });
+
+  app.get('/api/sync/stream', (req, res) => {
+    const acct = resolveAuthenticatedAccount(req);
+    if (!acct) {
+      return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    }
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const sinceSeq = Math.max(0, Number(req.query.sinceSeq ?? 0) || 0);
+    const deviceId = typeof req.query.deviceId === 'string' ? req.query.deviceId.slice(0, 80) : extractDeviceIdHeader(req);
+    const backlog = db.listSyncEventsSince(acct.accountId, sinceSeq, 100);
+    res.write(
+      `event: connected\ndata: ${JSON.stringify({
+        type: 'connected',
+        accountId: acct.accountId,
+        latestSeq: db.getLatestSyncSeq(acct.accountId),
+        backlogCount: backlog.length,
+      })}\n\n`
+    );
+    for (const ev of backlog) {
+      res.write(`event: sync_event\ndata: ${JSON.stringify({ type: 'sync_event', event: ev })}\n\n`);
+    }
+
+    const unregister = registerSseSyncClient(acct.accountId, res, deviceId);
+    const ping = setInterval(() => {
+      try {
+        res.write(`event: ping\ndata: ${JSON.stringify({ ts: new Date().toISOString() })}\n\n`);
+      } catch {
+        // ignore
+      }
+    }, 25_000);
+    ping.unref?.();
+
+    req.on('close', () => {
+      clearInterval(ping);
+      unregister();
+    });
+  });
+
   // Vite middleware in dev or static files in production
   let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
   if (!isProduction) {
@@ -2787,6 +4209,21 @@ async function startServer() {
     void warmUpConfiguredModels().catch(() => {});
   });
 
+  const detachWsSync = attachSyncWebSocketServer(server, {
+    resolveSession: (req) => {
+      let queryToken: string | undefined;
+      try {
+        const u = new URL(req.url || '/ws/sync', 'http://localhost');
+        queryToken = u.searchParams.get('token') || undefined;
+      } catch {
+        queryToken = undefined;
+      }
+      const extracted = extractAccountTokenFromHeaders(req.headers, queryToken);
+      if (!extracted) return null;
+      return db.getAuthSessionByToken(extracted.token);
+    },
+  });
+
   let listenRetries = 0;
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE' && listenRetries < 5) {
@@ -2804,6 +4241,7 @@ async function startServer() {
     isShuttingDown = true;
     const forceExitTimer = setTimeout(() => process.exit(0), 1000);
     forceExitTimer.unref?.();
+    detachWsSync();
     AutomationEngine.stopScheduler();
     closeJarvisDatabase();
     Promise.resolve(viteServer?.close())

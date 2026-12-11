@@ -518,12 +518,14 @@ export class AutomationEngine {
   }
 
   static createReminder(input: {
+    id?: string;
     title: string;
     notes?: string | null;
     dueAt: string;
     recurrence?: RecurrencePattern;
     timezone?: string;
     sourceTaskId?: string | null;
+    userId?: string;
   }) {
     const db = getJarvisDatabase();
     const res = db.createReminder(input);
@@ -540,8 +542,8 @@ export class AutomationEngine {
     return res;
   }
 
-  static listReminders(status?: ReminderRecord['status'] | 'all') {
-    return getJarvisDatabase().listReminders(status, 50);
+  static listReminders(status?: ReminderRecord['status'] | 'all', userId?: string) {
+    return getJarvisDatabase().listReminders(status, 50, userId);
   }
 
   static listLogs(limit = 40): AutomationLogRecord[] {

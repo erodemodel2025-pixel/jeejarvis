@@ -25,14 +25,23 @@ import { retrieveCareerKnowledge } from '../knowledge/careerKnowledgeEngine';
 import { searchModularKnowledge } from '../knowledge/modular/modularKnowledgeService';
 import { searchKnowledgeBase } from '../knowledge/knowledgeRepository';
 import { DEFAULT_FREE_PRIMARY_MODEL } from '../config/modelConfig';
-import type { ResearchClaimItem, ResearchMode, ResearchReport, VerifiedSourceRef } from '../types';
+import { getJarvisDatabase } from '../db/jarvisDatabase';
+import type { ResearchClaimItem, ResearchMode, ResearchReport, ResearchSessionRecord, VerifiedSourceRef } from '../types';
 
-export type DetectedLanguageCode = 'en' | 'ta' | 'tanglish';
+export type DetectedLanguageCode = 'en' | 'ta' | 'tanglish' | 'hi';
 
 export class ResearchManager {
   static detectLanguage(text: string): DetectedLanguageCode {
     if (!text) return 'en';
     if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+    if (/[\u0900-\u097F]/.test(text)) return 'hi';
+    if (
+      /\b(namaste|kaise ho|kya hai|samjhao|samjha|batao|bataiye|kyun|kab|kahan|hindi mein|hinglish|chahiye|karna hai|padhai|pariksha)\b/i.test(
+        text
+      )
+    ) {
+      return 'hi';
+    }
     if (
       /\b(vanakkam|sollunga|sollu|eppadi|irukenga|nalla|theriyum|puriyala|puriyila|venum|aama|illa|panna|pannu|pannunga|senja|romba|konjam|ippo|enga|epdi|evlo|enna|yaar|eppo|theriyuma|paathukalam|nandri|padikka|padikkanum|padikanum|kudu|kudunga|kalagam|kazhagam)\b/i.test(
         text
@@ -360,6 +369,29 @@ export class ResearchManager {
       warnings,
       providersUsed,
     };
+  }
+
+  static async conductAndPersistResearch(params: {
+    query: string;
+    mode?: ResearchMode;
+    conversationHistory?: Array<{ role: string; content: string }>;
+    forceRefresh?: boolean;
+    simulateFailure?: boolean;
+    useGeminiGrounding?: boolean;
+    userId?: string;
+    sessionId?: string;
+  }): Promise<{ report: ResearchReport; savedSession?: ResearchSessionRecord | null }> {
+    const report = await this.conductResearch(params);
+    try {
+      const savedSession = getJarvisDatabase().saveResearchSession({
+        userId: params.userId,
+        sessionId: params.sessionId,
+        report,
+      });
+      return { report, savedSession };
+    } catch {
+      return { report, savedSession: null };
+    }
   }
 
   static retrieveCareer(params: {

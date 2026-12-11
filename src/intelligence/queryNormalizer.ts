@@ -21,7 +21,7 @@ export interface NormalizedQueryResult {
   rawQuery: string;
   normalizedQuery: string;
   resolvedQuery: string;
-  detectedLanguage: 'en' | 'ta' | 'tanglish';
+  detectedLanguage: 'en' | 'ta' | 'tanglish' | 'hi';
   difficultyLevel: DifficultyLevel;
   requestedDepthHint: 'simple' | 'step_by_step' | 'detailed' | null;
   isFollowUp: boolean;
@@ -95,9 +95,14 @@ const SHORTHAND_ALIASES: Array<[RegExp, string, string]> = [
 const TANGLISH_MARKERS =
   /\b(vanakkam|sollunga|sollu|eppadi|epdi|irukenga|iruku|nalla|theriyum|theriyuma|puriyala|puriyila|venum|aama|illa|panna|pannu|pannunga|senja|romba|konjam|ippo|enga|evlo|enna|yaar|eppo|kudu|kudunga|padikka|padikkanum|padikanum|paathukalam|nandri|kalagam|kazhagam|preparation-?ku|ku|la|ah|nu)\b/i;
 
-export function detectQueryLanguage(text: string): 'en' | 'ta' | 'tanglish' {
+const HINDI_ROMAN_MARKERS =
+  /\b(namaste|kaise ho|kya hai|samjhao|samjha|batao|bataiye|kyun|kab|kahan|hindi mein|hinglish|chahiye|karna hai|padhai|pariksha)\b/i;
+
+export function detectQueryLanguage(text: string): 'en' | 'ta' | 'tanglish' | 'hi' {
   if (!text) return 'en';
   if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
+  if (HINDI_ROMAN_MARKERS.test(text)) return 'hi';
   if (TANGLISH_MARKERS.test(text)) return 'tanglish';
   return 'en';
 }

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#05070E"/>
+  <defs>
+    <radialGradient id="jarvisGlow" cx="50%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.95"/>
+      <stop offset="42%" stop-color="#0EA5E9" stop-opacity="0.45"/>
+      <stop offset="78%" stop-color="#0284C7" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#05070E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="80" y1="80" x2="432" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="50%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="220" fill="url(#jarvisGlow)"/>
+  <circle cx="256" cy="256" r="176" stroke="url(#ringGrad)" stroke-width="14" stroke-dasharray="140 28 70 28" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="126" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="8" stroke-dasharray="56 18"/>
+  <circle cx="256" cy="256" r="76" fill="#0A192F" stroke="#67E8F9" stroke-width="6"/>
+  <circle cx="256" cy="256" r="32" fill="#67E8F9"/>
+</svg>

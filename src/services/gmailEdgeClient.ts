@@ -9,8 +9,10 @@
  * - Does not download attachment bytes automatically; enforces size limit <= 5 MB when explicitly requested.
  */
 
+import { buildRfc2822RawEmail, isValidEmailAddressListStrict } from './emailDraftEngine';
+import type { EmailAttachmentInput } from '../types';
+
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
-const EMAIL_ADDRESS_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -435,53 +437,33 @@ export async function fetchEdgeGmailAttachment(
 }
 
 export function isValidEmailAddressList(raw?: string): { valid: boolean; list: string[] } {
-  if (!raw || !raw.trim()) return { valid: true, list: [] };
-  const parts = raw
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean);
-  for (const part of parts) {
-    const angle = part.match(/<([^>]+)>/);
-    const addr = (angle ? angle[1] : part).trim();
-    if (!EMAIL_ADDRESS_RE.test(addr)) return { valid: false, list: [] };
-  }
-  return { valid: true, list: parts };
+  const res = isValidEmailAddressListStrict(raw);
+  return { valid: res.valid, list: res.list };
 }
 
 export async function sendEdgeGmailMessage(
   accessToken: string,
-  draft: { to: string; cc?: string; bcc?: string; subject: string; body: string; threadId?: string; inReplyTo?: string }
+  draft: {
+    to: string;
+    cc?: string;
+    bcc?: string;
+    subject: string;
+    body: string;
+    threadId?: string;
+    inReplyTo?: string;
+    references?: string;
+    attachments?: EmailAttachmentInput[];
+  }
 ): Promise<{ ok: boolean; status: number; messageId?: string; threadId?: string; error?: string }> {
-  const toCheck = isValidEmailAddressList(draft.to);
-  if (!draft.to?.trim() || !toCheck.valid || toCheck.list.length === 0) {
-    return { ok: false, status: 400, error: 'A valid recipient email address (To) is required.' };
-  }
-  if (!draft.subject?.trim() && !draft.body?.trim()) {
-    return { ok: false, status: 400, error: 'Email subject or body cannot be empty.' };
+  const mime = buildRfc2822RawEmail(draft);
+  if (!mime.ok || !mime.rawBase64Url) {
+    return { ok: false, status: 400, error: mime.error || 'Invalid email draft payload.' };
   }
 
-  const cleanHeader = (val: string) => val.replace(/[\r\n]+/g, ' ').trim();
-  const lines = [
-    `To: ${cleanHeader(draft.to)}`,
-    ...(draft.cc?.trim() ? [`Cc: ${cleanHeader(draft.cc)}`] : []),
-    ...(draft.bcc?.trim() ? [`Bcc: ${cleanHeader(draft.bcc)}`] : []),
-    `Subject: =?UTF-8?B?${encodeBase64Utf8(cleanHeader(draft.subject))}?=`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: 8bit',
-  ];
-  if (draft.inReplyTo?.trim()) {
-    const ref = cleanHeader(draft.inReplyTo);
-    lines.push(`In-Reply-To: ${ref}`);
-    lines.push(`References: ${ref}`);
-  }
-  lines.push('', draft.body);
-
-  const raw = encodeBase64UrlUtf8(lines.join('\r\n'));
   const res = await fetchGmailJson(accessToken, '/messages/send', {
     method: 'POST',
     body: JSON.stringify({
-      raw,
+      raw: mime.rawBase64Url,
       ...(draft.threadId ? { threadId: draft.threadId } : {}),
     }),
   });
@@ -495,6 +477,104 @@ export async function sendEdgeGmailMessage(
     messageId: String(res.data.id),
     threadId: String(res.data.threadId || ''),
   };
+}
+
+export async function saveEdgeGmailDraft(
+  accessToken: string,
+  draft: {
+    to: string;
+    cc?: string;
+    bcc?: string;
+    subject: string;
+    body: string;
+    threadId?: string;
+    inReplyTo?: string;
+    references?: string;
+    attachments?: EmailAttachmentInput[];
+  }
+): Promise<{ ok: boolean; status: number; draftId?: string; messageId?: string; error?: string }> {
+  // Drafts may omit recipient temporarily while editing
+  const safeTo = draft.to?.trim() || 'undisclosed-recipients@localhost.localdomain';
+  const mime = buildRfc2822RawEmail({ ...draft, to: safeTo });
+  if (!mime.ok || !mime.rawBase64Url) {
+    return { ok: false, status: 400, error: mime.error || 'Unable to encode draft.' };
+  }
+  const res = await fetchGmailJson(accessToken, '/drafts', {
+    method: 'POST',
+    body: JSON.stringify({
+      message: {
+        raw: mime.rawBase64Url,
+        ...(draft.threadId ? { threadId: draft.threadId } : {}),
+      },
+    }),
+  });
+  if (!res.ok || !res.data?.id) {
+    return { ok: false, status: res.status, error: res.error || 'Failed to save draft to Gmail.' };
+  }
+  return {
+    ok: true,
+    status: 200,
+    draftId: String(res.data.id),
+    messageId: String(res.data?.message?.id || ''),
+  };
+}
+
+export async function listEdgeGmailDrafts(
+  accessToken: string,
+  maxResults = 10
+): Promise<{ ok: boolean; status: number; drafts: Array<{ draftId: string; message: EdgeGmailSummary }>; error?: string }> {
+  const listRes = await fetchGmailJson(accessToken, `/drafts?maxResults=${Math.max(1, Math.min(20, maxResults))}`);
+  if (!listRes.ok) {
+    return { ok: false, status: listRes.status, drafts: [], error: listRes.error };
+  }
+  const refs: Array<{ id: string }> = Array.isArray(listRes.data?.drafts) ? listRes.data.drafts : [];
+  const items = await Promise.all(
+    refs.slice(0, maxResults).map(async (d) => {
+      const det = await fetchGmailJson(accessToken, `/drafts/${encodeURIComponent(d.id)}?format=metadata`);
+      if (!det.ok || !det.data?.message) return null;
+      const msg = det.data.message;
+      const headers = msg.payload?.headers;
+      const labels: string[] = Array.isArray(msg.labelIds) ? msg.labelIds : ['DRAFT'];
+      return {
+        draftId: String(det.data.id || d.id),
+        message: {
+          id: String(msg.id || d.id),
+          threadId: String(msg.threadId || ''),
+          from: getHeader(headers, 'From') || '(Draft)',
+          to: getHeader(headers, 'To'),
+          subject: getHeader(headers, 'Subject') || '(No Subject)',
+          date: getHeader(headers, 'Date'),
+          snippet: String(msg.snippet || ''),
+          unread: false,
+          important: false,
+          hasAttachment: false,
+          labelIds: labels,
+        },
+      };
+    })
+  );
+  return {
+    ok: true,
+    status: 200,
+    drafts: items.filter((x): x is { draftId: string; message: EdgeGmailSummary } => x !== null),
+  };
+}
+
+export async function modifyEdgeGmailLabels(
+  accessToken: string,
+  messageId: string,
+  patch: { addLabelIds?: string[]; removeLabelIds?: string[] }
+): Promise<{ ok: boolean; status: number; error?: string }> {
+  const cleanId = messageId.replace(/[^A-Za-z0-9_-]/g, '');
+  if (!cleanId) return { ok: false, status: 400, error: 'Invalid message ID.' };
+  const res = await fetchGmailJson(accessToken, `/messages/${encodeURIComponent(cleanId)}/modify`, {
+    method: 'POST',
+    body: JSON.stringify({
+      addLabelIds: patch.addLabelIds || [],
+      removeLabelIds: patch.removeLabelIds || [],
+    }),
+  });
+  return { ok: res.ok, status: res.status, error: res.error };
 }
 
 export function sanitizeEmailTextForAi(raw: string, maxChars = 900): string {

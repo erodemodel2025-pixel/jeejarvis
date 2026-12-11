@@ -3,42 +3,72 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import type {
+  AgentRunRecord,
   AutomationLogRecord,
   AutomationNotification,
   AutonomousTaskRecord,
   AutonomousTaskStatus,
   AutonomousTaskStep,
+  ClientPlatformType,
   CuriosityCategory,
   CuriositySessionState,
+  DeviceRegistrationRecord,
   DiagnosticCategory,
   DiagnosticEventRecord,
   EmailAuditLogRecord,
   EmailWorkflowStage,
   EmailWorkflowState,
   EmailWritingStyle,
+  ExperimentEvaluationResult,
   FileSearchResultItem,
   FocusSessionRecord,
+  GeneratedImageRecord,
+  IntelligenceMode,
   JeeAnalyticsSummary,
   JeeProfile,
   JeeStudentClass,
   JeeSubject,
   JeeTargetExam,
+  JarvisAccountProfile,
   KnowledgeChunkMatch,
   KnowledgeDocRecord,
+  KnowledgeGraphEdge,
+  KnowledgeGraphNode,
+  KnowledgeNodeType,
   MistakeDnaRecord,
   MistakeType,
   MockExamSessionRecord,
+  NotificationPreferencesRecord,
   PendingConfirmationRecord,
+  PluginDefinitionRecord,
+  ProactiveSuggestionCategory,
+  ProactiveSuggestionRecord,
+  ProactiveSuggestionStatus,
+  ProductivityNoteRecord,
+  ProductivityTaskRecord,
   RecurrencePattern,
   ReminderRecord,
   ReminderStatus,
+  ResearchClaimItem,
+  ResearchMode,
+  ResearchReport,
+  ResearchSessionRecord,
   RevisionQueueItem,
   RevisionStage,
   ScheduledEmailRecord,
   SessionTaskContext,
+  SpecialistAgentId,
+  SyncEntityType,
+  SyncEventRecord,
+  SystemIncidentRecord,
   TaskHistoryRecord,
   UserPreferences,
+  VerifiedSourceRef,
   VoiceMode,
+  WorkflowDefinitionRecord,
+  WorkflowEdgeDef,
+  WorkflowExecutionRecord,
+  WorkflowNodeDef,
 } from '../types';
 import { DEFAULT_USER_PREFERENCES } from '../config/modelConfig';
 
@@ -722,6 +752,311 @@ export class JarvisDatabase {
           CREATE INDEX IF NOT EXISTS idx_gmail_sess_user ON gmail_oauth_sessions(jarvis_user_key, updated_at DESC);
         `,
       },
+      {
+        version: 11,
+        name: 'jarvis_4_productivity_workspace',
+        sql: `
+          CREATE TABLE IF NOT EXISTS productivity_tasks (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            title TEXT NOT NULL,
+            notes TEXT,
+            status TEXT NOT NULL DEFAULT 'todo',
+            priority TEXT NOT NULL DEFAULT 'medium',
+            due_at TEXT,
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_prod_tasks_user ON productivity_tasks(user_id, status, updated_at DESC);
+
+          CREATE TABLE IF NOT EXISTS productivity_notes (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            title TEXT NOT NULL,
+            content TEXT NOT NULL DEFAULT '',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            pinned INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_prod_notes_user ON productivity_notes(user_id, pinned DESC, updated_at DESC);
+        `,
+      },
+      {
+        version: 12,
+        name: 'jarvis_5_embeddings_research_agents_images',
+        sql: `
+          ALTER TABLE kb_chunks ADD COLUMN embedding_json TEXT;
+          ALTER TABLE kb_chunks ADD COLUMN embedding_model TEXT;
+
+          CREATE TABLE IF NOT EXISTS research_sessions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            session_id TEXT NOT NULL DEFAULT 'default',
+            query TEXT NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'DEEP_RESEARCH',
+            verification_status TEXT NOT NULL,
+            freshness TEXT NOT NULL DEFAULT 'fresh',
+            conflict_detected INTEGER NOT NULL DEFAULT 0,
+            conflict_notes TEXT,
+            consensus_summary TEXT NOT NULL,
+            claims_json TEXT NOT NULL DEFAULT '[]',
+            providers_used_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS research_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            research_id TEXT NOT NULL REFERENCES research_sessions(id) ON DELETE CASCADE,
+            source_name TEXT NOT NULL,
+            source_url TEXT NOT NULL,
+            domain TEXT NOT NULL,
+            credibility_tier INTEGER NOT NULL DEFAULT 3,
+            publication_date TEXT,
+            excerpt TEXT,
+            retrieved_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS agent_runs (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            intelligence_mode TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            agent_label TEXT NOT NULL,
+            user_query TEXT NOT NULL,
+            provider_id TEXT,
+            model_id TEXT,
+            status TEXT NOT NULL DEFAULT 'running',
+            latency_ms INTEGER,
+            error_message TEXT,
+            started_at TEXT NOT NULL,
+            completed_at TEXT
+          );
+
+          CREATE TABLE IF NOT EXISTS generated_images (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            session_id TEXT NOT NULL DEFAULT 'default',
+            prompt TEXT NOT NULL,
+            revised_prompt TEXT,
+            model_id TEXT NOT NULL,
+            aspect_ratio TEXT NOT NULL DEFAULT '1:1',
+            quality TEXT NOT NULL DEFAULT 'standard',
+            mime_type TEXT NOT NULL DEFAULT 'image/png',
+            image_data_url TEXT,
+            status TEXT NOT NULL DEFAULT 'completed',
+            error_message TEXT,
+            created_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_res_sess_user ON research_sessions(user_id, created_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_res_src_id ON research_sources(research_id);
+          CREATE INDEX IF NOT EXISTS idx_agent_runs_sess ON agent_runs(session_id, started_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_gen_img_user ON generated_images(user_id, created_at DESC);
+        `,
+      },
+      {
+        version: 13,
+        name: 'jarvis_6_next_evolution',
+        sql: `
+          CREATE TABLE IF NOT EXISTS proactive_suggestions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            session_id TEXT NOT NULL DEFAULT 'default',
+            category TEXT NOT NULL,
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            why_suggested TEXT NOT NULL,
+            action_label TEXT NOT NULL,
+            action_type TEXT NOT NULL,
+            action_payload_json TEXT NOT NULL DEFAULT '{}',
+            priority TEXT NOT NULL DEFAULT 'medium',
+            status TEXT NOT NULL DEFAULT 'active',
+            snoozed_until TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS workflows (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            trigger_type TEXT NOT NULL DEFAULT 'manual',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            nodes_json TEXT NOT NULL DEFAULT '[]',
+            edges_json TEXT NOT NULL DEFAULT '[]',
+            is_builtin INTEGER NOT NULL DEFAULT 0,
+            last_run_at TEXT,
+            last_run_status TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS workflow_executions (
+            id TEXT PRIMARY KEY,
+            workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            dry_run INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL,
+            node_logs_json TEXT NOT NULL DEFAULT '[]',
+            error_message TEXT,
+            started_at TEXT NOT NULL,
+            completed_at TEXT
+          );
+
+          CREATE TABLE IF NOT EXISTS knowledge_nodes (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            node_type TEXT NOT NULL,
+            label TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            weight REAL NOT NULL DEFAULT 1,
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS knowledge_edges (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            from_node_id TEXT NOT NULL REFERENCES knowledge_nodes(id) ON DELETE CASCADE,
+            to_node_id TEXT NOT NULL REFERENCES knowledge_nodes(id) ON DELETE CASCADE,
+            relation TEXT NOT NULL,
+            weight REAL NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS system_incidents (
+            id TEXT PRIMARY KEY,
+            category TEXT NOT NULL,
+            source TEXT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'error',
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            root_cause_hint TEXT,
+            status TEXT NOT NULL DEFAULT 'open',
+            resolution_note TEXT,
+            occurrence_count INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            resolved_at TEXT
+          );
+
+          CREATE TABLE IF NOT EXISTS plugin_registry (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            version TEXT NOT NULL,
+            description TEXT NOT NULL,
+            category TEXT NOT NULL,
+            permissions_json TEXT NOT NULL DEFAULT '[]',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            is_builtin INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'active',
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS eval_runs (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            prompt TEXT NOT NULL,
+            results_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_proactive_user_status ON proactive_suggestions(user_id, status, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_workflow_user ON workflows(user_id, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_wf_exec_wf ON workflow_executions(workflow_id, started_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_knode_user ON knowledge_nodes(user_id, node_type, weight DESC);
+          CREATE INDEX IF NOT EXISTS idx_kedge_user ON knowledge_edges(user_id, from_node_id);
+          CREATE INDEX IF NOT EXISTS idx_incident_status ON system_incidents(status, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_eval_runs_user ON eval_runs(user_id, created_at DESC);
+        `,
+      },
+      {
+        version: 14,
+        name: 'jarvis_7_hybrid_sync',
+        sql: `
+          ALTER TABLE conversations ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default';
+          ALTER TABLE reminders ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default';
+
+          CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_reminders_user ON reminders(user_id, status, due_at ASC);
+
+          CREATE TABLE IF NOT EXISTS jarvis_accounts (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE,
+            display_name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            password_salt TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS jarvis_auth_sessions (
+            token_hash TEXT PRIMARY KEY,
+            account_id TEXT NOT NULL REFERENCES jarvis_accounts(id) ON DELETE CASCADE,
+            email TEXT NOT NULL,
+            display_name TEXT NOT NULL,
+            device_id TEXT,
+            expires_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS user_account_preferences (
+            user_id TEXT NOT NULL,
+            pref_key TEXT NOT NULL,
+            pref_value_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, pref_key)
+          );
+
+          CREATE TABLE IF NOT EXISTS notification_preferences (
+            user_id TEXT PRIMARY KEY,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            desktop_native INTEGER NOT NULL DEFAULT 1,
+            push_enabled INTEGER NOT NULL DEFAULT 0,
+            reminders_enabled INTEGER NOT NULL DEFAULT 1,
+            sync_alerts_enabled INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS device_registrations (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            device_name TEXT NOT NULL,
+            platform TEXT NOT NULL,
+            user_agent TEXT,
+            push_subscription_json TEXT,
+            last_sync_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS sync_events (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL UNIQUE,
+            user_id TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            action TEXT NOT NULL CHECK(action IN ('upsert', 'delete')),
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            client_mutation_id TEXT,
+            origin_device_id TEXT,
+            updated_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_jarvis_auth_sess_acc ON jarvis_auth_sessions(account_id, expires_at);
+          CREATE INDEX IF NOT EXISTS idx_device_reg_user ON device_registrations(user_id, last_sync_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_sync_events_user_seq ON sync_events(user_id, seq ASC);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_events_dedupe ON sync_events(user_id, client_mutation_id) WHERE client_mutation_id IS NOT NULL;
+        `,
+      },
     ];
 
     for (const m of migrations) {
@@ -937,14 +1272,15 @@ export class JarvisDatabase {
   }
 
   // Conversation persistence
-  public ensureConversation(conversationId: string): void {
+  public ensureConversation(conversationId: string, userId: string = 'default'): void {
     const nowIso = new Date().toISOString();
+    const uid = this.normalizeUserId(userId);
     this.db
       .prepare(
-        `INSERT INTO conversations (id, created_at, updated_at) VALUES (?, ?, ?)
+        `INSERT INTO conversations (id, user_id, created_at, updated_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at`
       )
-      .run(conversationId, nowIso, nowIso);
+      .run(conversationId, uid, nowIso, nowIso);
   }
 
   public appendMessage(params: {
@@ -955,8 +1291,10 @@ export class JarvisDatabase {
     providerId?: string | null;
     sources?: any[];
     verificationStatus?: string | null;
+    userId?: string;
   }): number {
-    this.ensureConversation(params.conversationId);
+    const uid = this.normalizeUserId(params.userId);
+    this.ensureConversation(params.conversationId, uid);
     const nowIso = new Date().toISOString();
     const res = this.db
       .prepare(
@@ -977,7 +1315,14 @@ export class JarvisDatabase {
     return Number(res.lastInsertRowid ?? 0);
   }
 
-  public getConversationMessages(conversationId: string, limit: number = 40): PersistedMessage[] {
+  public getConversationMessages(conversationId: string, limit: number = 40, userId?: string): PersistedMessage[] {
+    if (userId) {
+      const uid = this.normalizeUserId(userId);
+      const conv = this.db.prepare('SELECT user_id FROM conversations WHERE id = ?').get(conversationId) as any;
+      if (conv && String(conv.user_id || 'default') !== uid) {
+        return [];
+      }
+    }
     const rows = this.db
       .prepare(
         `SELECT * FROM conversation_messages
@@ -1007,7 +1352,14 @@ export class JarvisDatabase {
     });
   }
 
-  public clearConversation(conversationId: string): number {
+  public clearConversation(conversationId: string, userId?: string): number {
+    if (userId) {
+      const uid = this.normalizeUserId(userId);
+      const conv = this.db.prepare('SELECT user_id FROM conversations WHERE id = ?').get(conversationId) as any;
+      if (conv && String(conv.user_id || 'default') !== uid) {
+        return 0;
+      }
+    }
     this.db.exec('BEGIN IMMEDIATE;');
     try {
       const res = this.db.prepare('DELETE FROM conversation_messages WHERE conversation_id = ?').run(conversationId);
@@ -2001,9 +2353,15 @@ export class JarvisDatabase {
   // =========================================================================
   // PERSISTENT USER PREFERENCES (Phase 4 & Phase 5 Model Config)
   // =========================================================================
-  public getUserPreferences(): UserPreferences {
+  public getUserPreferences(userId: string = 'default'): UserPreferences {
     if (this.closed) return { ...DEFAULT_USER_PREFERENCES };
-    const rows = this.db.prepare('SELECT pref_key, pref_value_json, updated_at FROM user_preferences').all() as any[];
+    const uid = this.normalizeUserId(userId);
+    const rows =
+      uid === 'default'
+        ? (this.db.prepare('SELECT pref_key, pref_value_json, updated_at FROM user_preferences').all() as any[])
+        : (this.db
+            .prepare('SELECT pref_key, pref_value_json, updated_at FROM user_account_preferences WHERE user_id = ?')
+            .all(uid) as any[]);
     const merged: UserPreferences = { ...DEFAULT_USER_PREFERENCES };
     let latestUpdated = '';
     for (const r of rows) {
@@ -2025,24 +2383,41 @@ export class JarvisDatabase {
     return merged;
   }
 
-  public updateUserPreferences(patch: Partial<UserPreferences>): UserPreferences {
+  public updateUserPreferences(patch: Partial<UserPreferences>, userId: string = 'default'): UserPreferences {
     if (this.closed) return { ...DEFAULT_USER_PREFERENCES, ...patch };
+    const uid = this.normalizeUserId(userId);
     const nowIso = new Date().toISOString();
-    const stmt = this.db.prepare(
-      `INSERT INTO user_preferences (pref_key, pref_value_json, updated_at)
-       VALUES (?, ?, ?)
-       ON CONFLICT(pref_key) DO UPDATE SET
-         pref_value_json = excluded.pref_value_json,
-         updated_at = excluded.updated_at`
-    );
-
     const allowedKeys = Object.keys(DEFAULT_USER_PREFERENCES) as Array<keyof UserPreferences>;
+
     this.db.exec('BEGIN IMMEDIATE;');
     try {
-      for (const k of allowedKeys) {
-        if (k === 'updatedAt') continue;
-        if (patch[k] !== undefined) {
-          stmt.run(k, JSON.stringify(patch[k]), nowIso);
+      if (uid === 'default') {
+        const stmt = this.db.prepare(
+          `INSERT INTO user_preferences (pref_key, pref_value_json, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(pref_key) DO UPDATE SET
+             pref_value_json = excluded.pref_value_json,
+             updated_at = excluded.updated_at`
+        );
+        for (const k of allowedKeys) {
+          if (k === 'updatedAt') continue;
+          if (patch[k] !== undefined) {
+            stmt.run(k, JSON.stringify(patch[k]), nowIso);
+          }
+        }
+      } else {
+        const stmt = this.db.prepare(
+          `INSERT INTO user_account_preferences (user_id, pref_key, pref_value_json, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, pref_key) DO UPDATE SET
+             pref_value_json = excluded.pref_value_json,
+             updated_at = excluded.updated_at`
+        );
+        for (const k of allowedKeys) {
+          if (k === 'updatedAt') continue;
+          if (patch[k] !== undefined) {
+            stmt.run(uid, k, JSON.stringify(patch[k]), nowIso);
+          }
         }
       }
       this.db.exec('COMMIT;');
@@ -2050,8 +2425,8 @@ export class JarvisDatabase {
       this.db.exec('ROLLBACK;');
       throw err;
     }
-    this.logAudit('preferences_updated', Object.keys(patch).join(','));
-    return this.getUserPreferences();
+    this.logAudit('preferences_updated', `${uid}:${Object.keys(patch).join(',')}`);
+    return this.getUserPreferences(uid);
   }
 
   // =========================================================================
@@ -2107,27 +2482,49 @@ export class JarvisDatabase {
     };
   }
 
-  public listConversations(limit: number = 25) {
+  public listConversations(limit: number = 25, userId?: string) {
     if (this.closed) return [];
-    const rows = this.db
-      .prepare(
-        `SELECT
-           c.id as id,
-           c.updated_at as updated_at,
-           COUNT(m.id) as message_count,
-           cs.title as summary_title,
-           cs.summary as summary_text,
-           cs.key_topics_json as key_topics_json,
-           sc.active_topic as active_topic
-         FROM conversations c
-         LEFT JOIN conversation_messages m ON m.conversation_id = c.id
-         LEFT JOIN conversation_summaries cs ON cs.session_id = c.id
-         LEFT JOIN session_context sc ON sc.session_id = c.id
-         GROUP BY c.id
-         ORDER BY c.updated_at DESC
-         LIMIT ?`
-      )
-      .all(limit) as any[];
+    const uid = userId ? this.normalizeUserId(userId) : null;
+    const rows = uid
+      ? (this.db
+          .prepare(
+            `SELECT
+               c.id as id,
+               c.updated_at as updated_at,
+               COUNT(m.id) as message_count,
+               cs.title as summary_title,
+               cs.summary as summary_text,
+               cs.key_topics_json as key_topics_json,
+               sc.active_topic as active_topic
+             FROM conversations c
+             LEFT JOIN conversation_messages m ON m.conversation_id = c.id
+             LEFT JOIN conversation_summaries cs ON cs.session_id = c.id
+             LEFT JOIN session_context sc ON sc.session_id = c.id
+             WHERE c.user_id = ?
+             GROUP BY c.id
+             ORDER BY c.updated_at DESC
+             LIMIT ?`
+          )
+          .all(uid, limit) as any[])
+      : (this.db
+          .prepare(
+            `SELECT
+               c.id as id,
+               c.updated_at as updated_at,
+               COUNT(m.id) as message_count,
+               cs.title as summary_title,
+               cs.summary as summary_text,
+               cs.key_topics_json as key_topics_json,
+               sc.active_topic as active_topic
+             FROM conversations c
+             LEFT JOIN conversation_messages m ON m.conversation_id = c.id
+             LEFT JOIN conversation_summaries cs ON cs.session_id = c.id
+             LEFT JOIN session_context sc ON sc.session_id = c.id
+             GROUP BY c.id
+             ORDER BY c.updated_at DESC
+             LIMIT ?`
+          )
+          .all(limit) as any[]);
 
     return rows.map((r) => {
       let keyTopics: string[] = [];
@@ -2149,17 +2546,28 @@ export class JarvisDatabase {
     });
   }
 
-  public searchConversationHistory(query: string, limit: number = 20) {
+  public searchConversationHistory(query: string, limit: number = 20, userId?: string) {
     if (this.closed || !query.trim()) return [];
     const pattern = `%${query.trim().toLowerCase()}%`;
-    const rows = this.db
-      .prepare(
-        `SELECT id, conversation_id, role, content, language, created_at
-         FROM conversation_messages
-         WHERE LOWER(content) LIKE ?
-         ORDER BY id DESC LIMIT ?`
-      )
-      .all(pattern, limit) as any[];
+    const uid = userId ? this.normalizeUserId(userId) : null;
+    const rows = uid
+      ? (this.db
+          .prepare(
+            `SELECT m.id, m.conversation_id, m.role, m.content, m.language, m.created_at
+             FROM conversation_messages m
+             JOIN conversations c ON c.id = m.conversation_id
+             WHERE c.user_id = ? AND LOWER(m.content) LIKE ?
+             ORDER BY m.id DESC LIMIT ?`
+          )
+          .all(uid, pattern, limit) as any[])
+      : (this.db
+          .prepare(
+            `SELECT id, conversation_id, role, content, language, created_at
+             FROM conversation_messages
+             WHERE LOWER(content) LIKE ?
+             ORDER BY id DESC LIMIT ?`
+          )
+          .all(pattern, limit) as any[]);
     return rows.map((r) => ({
       id: Number(r.id),
       conversationId: String(r.conversation_id),
@@ -2251,42 +2659,47 @@ export class JarvisDatabase {
   }
 
   public createReminder(input: {
+    id?: string;
     title: string;
     notes?: string | null;
     dueAt: string;
     recurrence?: RecurrencePattern;
     timezone?: string;
+    userId?: string;
   }): { created: boolean; duplicate: boolean; reminder: ReminderRecord } {
+    const uid = this.normalizeUserId(input.userId);
     const cleanTitle = input.title.trim().slice(0, 200);
     const cleanDue = new Date(input.dueAt).toISOString();
     const recurrence = input.recurrence || 'none';
     const tz = (input.timezone || 'UTC').slice(0, 64);
-    const dedupeBase = `${cleanTitle.toLowerCase()}|${cleanDue.slice(0, 16)}|${recurrence}`;
+    const dedupeBase = `${uid}|${cleanTitle.toLowerCase()}|${cleanDue.slice(0, 16)}|${recurrence}`;
     const dedupeKey = crypto.createHash('sha256').update(dedupeBase).digest('hex').slice(0, 28);
 
     const existing = this.db
-      .prepare("SELECT * FROM reminders WHERE dedupe_key = ? AND status IN ('pending', 'missed_recovered')")
-      .get(dedupeKey) as any;
+      .prepare("SELECT * FROM reminders WHERE dedupe_key = ? AND user_id = ? AND status IN ('pending', 'missed_recovered')")
+      .get(dedupeKey, uid) as any;
     if (existing) {
       return { created: false, duplicate: true, reminder: this.mapReminderRow(existing) };
     }
 
     const nowIso = new Date().toISOString();
-    const id = `rem-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+    const id = (input.id || `rem-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`).slice(0, 64);
     this.db
       .prepare(
         `INSERT INTO reminders
-         (id, title, notes, due_at, recurrence, timezone, status, next_run_at, last_run_at, dedupe_key, snooze_count, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, NULL, ?, 0, ?, ?)
+         (id, user_id, title, notes, due_at, recurrence, timezone, status, next_run_at, last_run_at, dedupe_key, snooze_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, ?, 0, ?, ?)
          ON CONFLICT(dedupe_key) DO UPDATE SET
            status = 'pending',
            due_at = excluded.due_at,
            next_run_at = excluded.next_run_at,
            notes = COALESCE(excluded.notes, reminders.notes),
-           updated_at = excluded.updated_at`
+           updated_at = excluded.updated_at
+         WHERE reminders.user_id = excluded.user_id`
       )
       .run(
         id,
+        uid,
         cleanTitle,
         input.notes ? input.notes.trim().slice(0, 500) : null,
         cleanDue,
@@ -2298,27 +2711,37 @@ export class JarvisDatabase {
         nowIso
       );
 
-    const row = this.db.prepare('SELECT * FROM reminders WHERE dedupe_key = ?').get(dedupeKey) as any;
+    const row = this.db.prepare('SELECT * FROM reminders WHERE dedupe_key = ? AND user_id = ?').get(dedupeKey, uid) as any;
     return { created: true, duplicate: false, reminder: this.mapReminderRow(row) };
   }
 
-  public listReminders(statusFilter?: ReminderStatus | 'all', limit: number = 50): ReminderRecord[] {
+  public listReminders(statusFilter?: ReminderStatus | 'all', limit: number = 50, userId?: string): ReminderRecord[] {
     if (this.closed) return [];
     const safeLimit = Math.max(1, Math.min(200, Math.round(limit)));
-    const rows =
-      statusFilter && statusFilter !== 'all'
+    const uid = userId ? this.normalizeUserId(userId) : null;
+    const rows = uid
+      ? statusFilter && statusFilter !== 'all'
         ? (this.db
-            .prepare('SELECT * FROM reminders WHERE status = ? ORDER BY COALESCE(next_run_at, due_at) ASC LIMIT ?')
-            .all(statusFilter, safeLimit) as any[])
+            .prepare('SELECT * FROM reminders WHERE user_id = ? AND status = ? ORDER BY COALESCE(next_run_at, due_at) ASC LIMIT ?')
+            .all(uid, statusFilter, safeLimit) as any[])
         : (this.db
-            .prepare('SELECT * FROM reminders ORDER BY CASE WHEN status = \'pending\' THEN 0 ELSE 1 END, COALESCE(next_run_at, due_at) ASC LIMIT ?')
-            .all(safeLimit) as any[]);
+            .prepare('SELECT * FROM reminders WHERE user_id = ? ORDER BY CASE WHEN status = \'pending\' THEN 0 ELSE 1 END, COALESCE(next_run_at, due_at) ASC LIMIT ?')
+            .all(uid, safeLimit) as any[])
+      : statusFilter && statusFilter !== 'all'
+      ? (this.db
+          .prepare('SELECT * FROM reminders WHERE status = ? ORDER BY COALESCE(next_run_at, due_at) ASC LIMIT ?')
+          .all(statusFilter, safeLimit) as any[])
+      : (this.db
+          .prepare('SELECT * FROM reminders ORDER BY CASE WHEN status = \'pending\' THEN 0 ELSE 1 END, COALESCE(next_run_at, due_at) ASC LIMIT ?')
+          .all(safeLimit) as any[]);
     return rows.map((r) => this.mapReminderRow(r));
   }
 
-  public getReminderById(id: string): ReminderRecord | null {
+  public getReminderById(id: string, userId?: string): ReminderRecord | null {
     if (this.closed) return null;
-    const row = this.db.prepare('SELECT * FROM reminders WHERE id = ?').get(id) as any;
+    const row = userId
+      ? (this.db.prepare('SELECT * FROM reminders WHERE id = ? AND user_id = ?').get(id, this.normalizeUserId(userId)) as any)
+      : (this.db.prepare('SELECT * FROM reminders WHERE id = ?').get(id) as any);
     return row ? this.mapReminderRow(row) : null;
   }
 
@@ -2333,9 +2756,10 @@ export class JarvisDatabase {
       recurrence: RecurrencePattern;
       status: ReminderStatus;
       snoozeCount: number;
-    }>
+    }>,
+    userId?: string
   ): ReminderRecord | null {
-    const existing = this.getReminderById(id);
+    const existing = this.getReminderById(id, userId);
     if (!existing) return null;
     const nowIso = new Date().toISOString();
     const nextTitle = patch.title !== undefined ? patch.title.trim().slice(0, 200) : existing.title;
@@ -2354,27 +2778,47 @@ export class JarvisDatabase {
     const nextStatus = patch.status !== undefined ? patch.status : existing.status;
     const nextSnooze = patch.snoozeCount !== undefined ? patch.snoozeCount : existing.snoozeCount;
 
-    this.db
-      .prepare(
-        `UPDATE reminders SET
-           title = ?,
-           notes = ?,
-           due_at = ?,
-           next_run_at = ?,
-           last_run_at = ?,
-           recurrence = ?,
-           status = ?,
-           snooze_count = ?,
-           updated_at = ?
-         WHERE id = ?`
-      )
-      .run(nextTitle, nextNotes, nextDue, nextRun, nextLastRun, nextRec, nextStatus, nextSnooze, nowIso, id);
-    return this.getReminderById(id);
+    if (userId) {
+      this.db
+        .prepare(
+          `UPDATE reminders SET
+             title = ?,
+             notes = ?,
+             due_at = ?,
+             next_run_at = ?,
+             last_run_at = ?,
+             recurrence = ?,
+             status = ?,
+             snooze_count = ?,
+             updated_at = ?
+           WHERE id = ? AND user_id = ?`
+        )
+        .run(nextTitle, nextNotes, nextDue, nextRun, nextLastRun, nextRec, nextStatus, nextSnooze, nowIso, id, this.normalizeUserId(userId));
+    } else {
+      this.db
+        .prepare(
+          `UPDATE reminders SET
+             title = ?,
+             notes = ?,
+             due_at = ?,
+             next_run_at = ?,
+             last_run_at = ?,
+             recurrence = ?,
+             status = ?,
+             snooze_count = ?,
+             updated_at = ?
+           WHERE id = ?`
+        )
+        .run(nextTitle, nextNotes, nextDue, nextRun, nextLastRun, nextRec, nextStatus, nextSnooze, nowIso, id);
+    }
+    return this.getReminderById(id, userId);
   }
 
-  public deleteReminder(id: string): boolean {
+  public deleteReminder(id: string, userId?: string): boolean {
     if (this.closed) return false;
-    const res = this.db.prepare('DELETE FROM reminders WHERE id = ?').run(id);
+    const res = userId
+      ? this.db.prepare('DELETE FROM reminders WHERE id = ? AND user_id = ?').run(id, this.normalizeUserId(userId))
+      : this.db.prepare('DELETE FROM reminders WHERE id = ?').run(id);
     return Number(res.changes ?? 0) > 0;
   }
 
@@ -2932,6 +3376,7 @@ export class JarvisDatabase {
     return {
       sessionId: String(row.session_id),
       userId: String(row.user_id || userId),
+      draftId: parsed.draftId ?? null,
       stage: (row.stage || 'idle') as EmailWorkflowStage,
       mode: (row.mode || 'compose') as EmailWorkflowState['mode'],
       recipientQuery: parsed.recipientQuery ?? null,
@@ -2939,6 +3384,8 @@ export class JarvisDatabase {
       selectedRecipient: parsed.selectedRecipient ?? null,
       cc: parsed.cc ?? null,
       bcc: parsed.bcc ?? null,
+      subject: parsed.subject ?? null,
+      subjectHint: parsed.subjectHint ?? null,
       instruction: parsed.instruction ?? null,
       style: (parsed.style || null) as EmailWritingStyle | null,
       draft: parsed.draft ?? null,
@@ -2946,6 +3393,8 @@ export class JarvisDatabase {
       lastListedMessages: Array.isArray(parsed.lastListedMessages) ? parsed.lastListedMessages : [],
       confirmationToken: parsed.confirmationToken ?? null,
       draftHash: parsed.draftHash ?? null,
+      approvedDraftHash: parsed.approvedDraftHash ?? null,
+      lastSentHash: parsed.lastSentHash ?? null,
       updatedAt: String(row.updated_at),
       expiresAt: String(row.expires_at),
     };
@@ -2960,11 +3409,14 @@ export class JarvisDatabase {
     const updatedAt = new Date(now).toISOString();
     const expiresAt = new Date(now + (state.ttlMinutes || 30) * 60 * 1000).toISOString();
     const statePayload = {
+      draftId: state.draftId ?? null,
       recipientQuery: state.recipientQuery ?? null,
       candidates: (state.candidates || []).slice(0, 8),
       selectedRecipient: state.selectedRecipient ?? null,
       cc: state.cc ?? null,
       bcc: state.bcc ?? null,
+      subject: state.subject ?? null,
+      subjectHint: state.subjectHint ?? null,
       instruction: state.instruction ?? null,
       style: state.style ?? null,
       draft: state.draft ?? null,
@@ -2979,6 +3431,8 @@ export class JarvisDatabase {
       lastListedMessages: (state.lastListedMessages || []).slice(0, 10),
       confirmationToken: state.confirmationToken ?? null,
       draftHash: state.draftHash ?? null,
+      approvedDraftHash: state.approvedDraftHash ?? null,
+      lastSentHash: state.lastSentHash ?? null,
     };
 
     if (!this.closed) {
@@ -3233,7 +3687,13 @@ export class JarvisDatabase {
     sourcePath?: string | null;
     wordCount: number;
     summary?: string | null;
-    chunks: Array<{ pageOrSection: string; content: string; keywords: string[] }>;
+    chunks: Array<{
+      pageOrSection: string;
+      content: string;
+      keywords: string[];
+      embedding?: number[] | null;
+      embeddingModel?: string | null;
+    }>;
   }): KnowledgeDocRecord {
     const uid = this.normalizeUserId(input.userId);
     const nowIso = new Date().toISOString();
@@ -3278,7 +3738,7 @@ export class JarvisDatabase {
 
       this.db.prepare('DELETE FROM kb_chunks WHERE doc_id = ?').run(docId);
       const insertChunk = this.db.prepare(
-        'INSERT INTO kb_chunks (doc_id, chunk_index, page_or_section, content, keywords_json) VALUES (?, ?, ?, ?, ?)'
+        'INSERT INTO kb_chunks (doc_id, chunk_index, page_or_section, content, keywords_json, embedding_json, embedding_model) VALUES (?, ?, ?, ?, ?, ?, ?)'
       );
       input.chunks.forEach((ch, idx) => {
         insertChunk.run(
@@ -3286,7 +3746,9 @@ export class JarvisDatabase {
           idx + 1,
           ch.pageOrSection.slice(0, 100),
           ch.content.slice(0, 4000),
-          JSON.stringify((ch.keywords || []).slice(0, 20))
+          JSON.stringify((ch.keywords || []).slice(0, 20)),
+          Array.isArray(ch.embedding) && ch.embedding.length > 0 ? JSON.stringify(ch.embedding) : null,
+          ch.embeddingModel ? String(ch.embeddingModel).slice(0, 80) : null
         );
       });
       this.db.exec('COMMIT;');
@@ -3335,7 +3797,7 @@ export class JarvisDatabase {
 
   public searchKbChunks(
     query: string,
-    opts?: { userId?: string; docFilter?: string; limit?: number }
+    opts?: { userId?: string; docFilter?: string; limit?: number; queryEmbedding?: number[] | null }
   ): KnowledgeChunkMatch[] {
     if (this.closed) return [];
     const uid = this.normalizeUserId(opts?.userId);
@@ -3356,7 +3818,7 @@ export class JarvisDatabase {
     const placeholders = docIds.map(() => '?').join(',');
     const rows = this.db
       .prepare(
-        `SELECT c.doc_id, c.chunk_index, c.page_or_section, c.content, d.title as doc_title, d.file_name
+        `SELECT c.doc_id, c.chunk_index, c.page_or_section, c.content, c.embedding_json, d.title as doc_title, d.file_name
          FROM kb_chunks c
          JOIN kb_documents d ON d.id = c.doc_id
          WHERE c.doc_id IN (${placeholders})`
@@ -3373,6 +3835,23 @@ export class JarvisDatabase {
       )
     );
     const cleanPhrase = query.toLowerCase().trim();
+    const queryVec = Array.isArray(opts?.queryEmbedding) && opts.queryEmbedding.length > 0 ? opts.queryEmbedding : null;
+
+    const cosineSimilarity = (a: number[], b: number[]): number => {
+      if (a.length === 0 || b.length === 0 || a.length !== b.length) return 0;
+      let dot = 0;
+      let magA = 0;
+      let magB = 0;
+      for (let i = 0; i < a.length; i++) {
+        const av = a[i];
+        const bv = b[i];
+        dot += av * bv;
+        magA += av * av;
+        magB += bv * bv;
+      }
+      if (magA === 0 || magB === 0) return 0;
+      return dot / (Math.sqrt(magA) * Math.sqrt(magB));
+    };
 
     const scored: KnowledgeChunkMatch[] = [];
     for (const r of rows) {
@@ -3384,7 +3863,20 @@ export class JarvisDatabase {
         if (contentLower.includes(tok)) score += 3;
         if (titleLower.includes(tok)) score += 2;
       }
-      if (tokens.length === 0 && Number(r.chunk_index) <= 3) score = 1;
+      if (queryVec && r.embedding_json) {
+        try {
+          const chunkVec = JSON.parse(String(r.embedding_json));
+          if (Array.isArray(chunkVec)) {
+            const sim = cosineSimilarity(queryVec, chunkVec);
+            if (sim > 0.15) {
+              score += sim * 18;
+            }
+          }
+        } catch {
+          // ignore invalid embedding json
+        }
+      }
+      if (tokens.length === 0 && Number(r.chunk_index) <= 3) score = Math.max(score, 1);
       if (score > 0) {
         scored.push({
           docId: String(r.doc_id),
@@ -3393,7 +3885,7 @@ export class JarvisDatabase {
           chunkIndex: Number(r.chunk_index),
           pageOrSection: String(r.page_or_section),
           content: String(r.content),
-          score,
+          score: Number(score.toFixed(3)),
         });
       }
     }
@@ -3583,6 +4075,12 @@ export class JarvisDatabase {
           )
           .run(nowIso, nowIso);
     return Number(res.changes ?? 0);
+  }
+
+  public deleteAutonomousTask(id: string): boolean {
+    if (this.closed || !id) return false;
+    const res = this.db.prepare('DELETE FROM autonomous_tasks WHERE id = ?').run(id);
+    return Number(res.changes ?? 0) > 0;
   }
 
   private mapTaskHistoryRow(r: any): TaskHistoryRecord {
@@ -3812,6 +4310,1907 @@ export class JarvisDatabase {
       .prepare('DELETE FROM gmail_oauth_sessions WHERE session_id = ?')
       .run(sessionId.slice(0, 128));
     return Number(res.changes ?? 0) > 0;
+  }
+
+  // =========================================================================
+  // J.A.R.V.I.S. PRODUCTIVITY TASKS & NOTES WORKSPACE
+  // =========================================================================
+  private mapProductivityTaskRow(r: any): ProductivityTaskRecord {
+    let tags: string[] = [];
+    try {
+      const parsed = JSON.parse(String(r.tags_json || '[]'));
+      if (Array.isArray(parsed)) tags = parsed.map((t) => String(t)).slice(0, 12);
+    } catch {
+      tags = [];
+    }
+    return {
+      id: String(r.id),
+      userId: String(r.user_id || 'default'),
+      title: String(r.title),
+      notes: r.notes ? String(r.notes) : null,
+      status: (['todo', 'in_progress', 'done'].includes(String(r.status)) ? String(r.status) : 'todo') as ProductivityTaskRecord['status'],
+      priority: (['low', 'medium', 'high'].includes(String(r.priority)) ? String(r.priority) : 'medium') as ProductivityTaskRecord['priority'],
+      dueAt: r.due_at ? String(r.due_at) : null,
+      tags,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  public listProductivityTasks(userId: string = 'default', status?: string, limit: number = 100): ProductivityTaskRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const safeLimit = Math.max(1, Math.min(200, limit));
+    const rows =
+      status && ['todo', 'in_progress', 'done'].includes(status)
+        ? (this.db
+            .prepare('SELECT * FROM productivity_tasks WHERE user_id = ? AND status = ? ORDER BY updated_at DESC LIMIT ?')
+            .all(uid, status, safeLimit) as any[])
+        : (this.db
+            .prepare('SELECT * FROM productivity_tasks WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
+            .all(uid, safeLimit) as any[]);
+    return rows.map((r) => this.mapProductivityTaskRow(r));
+  }
+
+  public upsertProductivityTask(input: {
+    id?: string;
+    userId?: string;
+    title: string;
+    notes?: string;
+    status?: 'todo' | 'in_progress' | 'done';
+    priority?: 'low' | 'medium' | 'high';
+    dueAt?: string | null;
+    tags?: string[];
+  }): ProductivityTaskRecord {
+    const uid = this.normalizeUserId(input.userId);
+    const id = (input.id || `pt_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`).slice(0, 64);
+    const nowIso = new Date().toISOString();
+    const title = String(input.title || '').trim().slice(0, 240);
+    const status = input.status && ['todo', 'in_progress', 'done'].includes(input.status) ? input.status : 'todo';
+    const priority = input.priority && ['low', 'medium', 'high'].includes(input.priority) ? input.priority : 'medium';
+    const tags = Array.isArray(input.tags)
+      ? input.tags.map((t) => String(t).trim().slice(0, 32)).filter(Boolean).slice(0, 12)
+      : [];
+
+    this.db
+      .prepare(
+        `INSERT INTO productivity_tasks (
+           id, user_id, title, notes, status, priority, due_at, tags_json, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           notes = excluded.notes,
+           status = excluded.status,
+           priority = excluded.priority,
+           due_at = excluded.due_at,
+           tags_json = excluded.tags_json,
+           updated_at = excluded.updated_at
+         WHERE productivity_tasks.user_id = excluded.user_id`
+      )
+      .run(
+        id,
+        uid,
+        title,
+        input.notes ? String(input.notes).slice(0, 2000) : null,
+        status,
+        priority,
+        input.dueAt ? String(input.dueAt).slice(0, 64) : null,
+        JSON.stringify(tags),
+        nowIso,
+        nowIso
+      );
+
+    const row = this.db.prepare('SELECT * FROM productivity_tasks WHERE id = ?').get(id) as any;
+    return this.mapProductivityTaskRow(row);
+  }
+
+  public updateProductivityTask(
+    id: string,
+    patch: Partial<{
+      title: string;
+      notes: string | null;
+      status: 'todo' | 'in_progress' | 'done';
+      priority: 'low' | 'medium' | 'high';
+      dueAt: string | null;
+      tags: string[];
+    }>,
+    userId: string = 'default'
+  ): ProductivityTaskRecord | null {
+    if (this.closed) return null;
+    const uid = this.normalizeUserId(userId);
+    const existingRow = this.db.prepare('SELECT * FROM productivity_tasks WHERE id = ? AND user_id = ?').get(id, uid) as any;
+    if (!existingRow) return null;
+    const existing = this.mapProductivityTaskRow(existingRow);
+    const nowIso = new Date().toISOString();
+    const nextTitle = patch.title !== undefined && patch.title.trim() ? patch.title.trim().slice(0, 240) : existing.title;
+    const nextNotes = patch.notes !== undefined ? (patch.notes ? patch.notes.slice(0, 2000) : null) : existing.notes || null;
+    const nextStatus = patch.status && ['todo', 'in_progress', 'done'].includes(patch.status) ? patch.status : existing.status;
+    const nextPriority = patch.priority && ['low', 'medium', 'high'].includes(patch.priority) ? patch.priority : existing.priority;
+    const nextDue = patch.dueAt !== undefined ? (patch.dueAt ? patch.dueAt.slice(0, 64) : null) : existing.dueAt || null;
+    const nextTags = patch.tags !== undefined ? patch.tags.map((t) => String(t).trim().slice(0, 32)).filter(Boolean).slice(0, 12) : existing.tags || [];
+
+    this.db
+      .prepare(
+        `UPDATE productivity_tasks
+         SET title = ?, notes = ?, status = ?, priority = ?, due_at = ?, tags_json = ?, updated_at = ?
+         WHERE id = ? AND user_id = ?`
+      )
+      .run(nextTitle, nextNotes, nextStatus, nextPriority, nextDue, JSON.stringify(nextTags), nowIso, id, uid);
+
+    const row = this.db.prepare('SELECT * FROM productivity_tasks WHERE id = ? AND user_id = ?').get(id, uid) as any;
+    return row ? this.mapProductivityTaskRow(row) : null;
+  }
+
+  public deleteProductivityTask(id: string, userId: string = 'default'): boolean {
+    if (this.closed) return false;
+    const uid = this.normalizeUserId(userId);
+    const res = this.db.prepare('DELETE FROM productivity_tasks WHERE id = ? AND user_id = ?').run(id, uid);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  private mapProductivityNoteRow(r: any): ProductivityNoteRecord {
+    let tags: string[] = [];
+    try {
+      const parsed = JSON.parse(String(r.tags_json || '[]'));
+      if (Array.isArray(parsed)) tags = parsed.map((t) => String(t)).slice(0, 12);
+    } catch {
+      tags = [];
+    }
+    return {
+      id: String(r.id),
+      userId: String(r.user_id || 'default'),
+      title: String(r.title),
+      content: String(r.content || ''),
+      category: String(r.category || 'general'),
+      tags,
+      pinned: Boolean(r.pinned),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  public listProductivityNotes(userId: string = 'default', limit: number = 100): ProductivityNoteRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const safeLimit = Math.max(1, Math.min(200, limit));
+    const rows = this.db
+      .prepare('SELECT * FROM productivity_notes WHERE user_id = ? ORDER BY pinned DESC, updated_at DESC LIMIT ?')
+      .all(uid, safeLimit) as any[];
+    return rows.map((r) => this.mapProductivityNoteRow(r));
+  }
+
+  public upsertProductivityNote(input: {
+    id?: string;
+    userId?: string;
+    title: string;
+    content: string;
+    tags?: string[];
+    pinned?: boolean;
+  }): ProductivityNoteRecord {
+    const uid = this.normalizeUserId(input.userId);
+    const id = (input.id || `pn_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`).slice(0, 64);
+    const nowIso = new Date().toISOString();
+    const title = String(input.title || '').trim().slice(0, 200) || 'Untitled Note';
+    const content = String(input.content || '').slice(0, 12000);
+    const tags = Array.isArray(input.tags)
+      ? input.tags.map((t) => String(t).trim().slice(0, 32)).filter(Boolean).slice(0, 12)
+      : [];
+    const pinned = input.pinned ? 1 : 0;
+
+    this.db
+      .prepare(
+        `INSERT INTO productivity_notes (
+           id, user_id, title, content, tags_json, pinned, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           content = excluded.content,
+           tags_json = excluded.tags_json,
+           pinned = excluded.pinned,
+           updated_at = excluded.updated_at`
+      )
+      .run(id, uid, title, content, JSON.stringify(tags), pinned, nowIso, nowIso);
+
+    const row = this.db.prepare('SELECT * FROM productivity_notes WHERE id = ?').get(id) as any;
+    return this.mapProductivityNoteRow(row);
+  }
+
+  public updateProductivityNote(
+    id: string,
+    patch: Partial<{
+      title: string;
+      content: string;
+      tags: string[];
+      pinned: boolean;
+    }>,
+    userId: string = 'default'
+  ): ProductivityNoteRecord | null {
+    if (this.closed) return null;
+    const uid = this.normalizeUserId(userId);
+    const existingRow = this.db.prepare('SELECT * FROM productivity_notes WHERE id = ? AND user_id = ?').get(id, uid) as any;
+    if (!existingRow) return null;
+    const existing = this.mapProductivityNoteRow(existingRow);
+    const nowIso = new Date().toISOString();
+    const nextTitle = patch.title !== undefined && patch.title.trim() ? patch.title.trim().slice(0, 200) : existing.title;
+    const nextContent = patch.content !== undefined ? String(patch.content).slice(0, 12000) : existing.content;
+    const nextTags = patch.tags !== undefined ? patch.tags.map((t) => String(t).trim().slice(0, 32)).filter(Boolean).slice(0, 12) : existing.tags || [];
+    const nextPinned = patch.pinned !== undefined ? (patch.pinned ? 1 : 0) : existing.pinned ? 1 : 0;
+
+    this.db
+      .prepare(
+        `UPDATE productivity_notes
+         SET title = ?, content = ?, tags_json = ?, pinned = ?, updated_at = ?
+         WHERE id = ? AND user_id = ?`
+      )
+      .run(nextTitle, nextContent, JSON.stringify(nextTags), nextPinned, nowIso, id, uid);
+
+    const row = this.db.prepare('SELECT * FROM productivity_notes WHERE id = ? AND user_id = ?').get(id, uid) as any;
+    return row ? this.mapProductivityNoteRow(row) : null;
+  }
+
+  public deleteProductivityNote(id: string, userId: string = 'default'): boolean {
+    if (this.closed) return false;
+    const uid = this.normalizeUserId(userId);
+    const res = this.db.prepare('DELETE FROM productivity_notes WHERE id = ? AND user_id = ?').run(id, uid);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  // =========================================================================
+  // DEEP RESEARCH HISTORY PERSISTENCE
+  // =========================================================================
+  public saveResearchSession(input: {
+    userId?: string;
+    sessionId?: string;
+    report: ResearchReport;
+  }): ResearchSessionRecord {
+    const id = `res_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const uid = this.normalizeUserId(input.userId);
+    const sid = (input.sessionId || 'default').slice(0, 80);
+    const createdAt = input.report.verifiedAt || new Date().toISOString();
+
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO research_sessions (
+             id, user_id, session_id, query, mode, verification_status, freshness,
+             conflict_detected, conflict_notes, consensus_summary, claims_json, providers_used_json, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          id,
+          uid,
+          sid,
+          input.report.query.slice(0, 400),
+          input.report.mode,
+          input.report.verificationStatus,
+          input.report.freshness,
+          input.report.conflictDetected ? 1 : 0,
+          input.report.conflictNotes ? input.report.conflictNotes.slice(0, 800) : null,
+          input.report.consensusSummary.slice(0, 3000),
+          JSON.stringify(input.report.claims || []),
+          JSON.stringify(input.report.providersUsed || []),
+          createdAt
+        );
+
+      const insertSrc = this.db.prepare(
+        `INSERT INTO research_sources (
+           research_id, source_name, source_url, domain, credibility_tier, publication_date, excerpt, retrieved_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const s of input.report.sources || []) {
+        let domain = '';
+        try {
+          if (s.sourceUrl) domain = new URL(s.sourceUrl).hostname;
+        } catch {
+          domain = '';
+        }
+        insertSrc.run(
+          id,
+          String(s.sourceName || 'Source').slice(0, 200),
+          String(s.sourceUrl || '').slice(0, 500),
+          domain,
+          3,
+          s.publicationDate ?? null,
+          null,
+          s.retrievalTimestamp || createdAt
+        );
+      }
+      this.db.exec('COMMIT;');
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
+    }
+
+    return this.getResearchSession(id)!;
+  }
+
+  public getResearchSession(id: string): ResearchSessionRecord | null {
+    if (this.closed) return null;
+    const row = this.db.prepare('SELECT * FROM research_sessions WHERE id = ?').get(id) as any;
+    if (!row) return null;
+    const srcRows = this.db.prepare('SELECT * FROM research_sources WHERE research_id = ? ORDER BY id ASC').all(id) as any[];
+    return this.mapResearchSessionRow(row, srcRows);
+  }
+
+  private mapResearchSessionRow(row: any, srcRows: any[]): ResearchSessionRecord {
+    let claims: ResearchClaimItem[] = [];
+    let providersUsed: string[] = [];
+    try {
+      const c = JSON.parse(String(row.claims_json || '[]'));
+      if (Array.isArray(c)) claims = c;
+    } catch {
+      claims = [];
+    }
+    try {
+      const p = JSON.parse(String(row.providers_used_json || '[]'));
+      if (Array.isArray(p)) providersUsed = p.map(String);
+    } catch {
+      providersUsed = [];
+    }
+    const sources: VerifiedSourceRef[] = srcRows.map((s, idx) => ({
+      id: `SRC-${idx + 1}`,
+      sourceName: String(s.source_name),
+      sourceUrl: s.source_url ? String(s.source_url) : undefined,
+      publicationDate: s.publication_date ? String(s.publication_date) : null,
+      retrievalTimestamp: String(s.retrieved_at),
+      verificationStatus: row.verification_status,
+      freshness: row.freshness,
+    }));
+    return {
+      id: String(row.id),
+      userId: String(row.user_id || 'default'),
+      sessionId: String(row.session_id || 'default'),
+      query: String(row.query),
+      mode: String(row.mode || 'DEEP_RESEARCH') as ResearchMode,
+      verificationStatus: row.verification_status,
+      freshness: row.freshness,
+      conflictDetected: Boolean(row.conflict_detected),
+      conflictNotes: row.conflict_notes ? String(row.conflict_notes) : null,
+      consensusSummary: String(row.consensus_summary),
+      claims,
+      sources,
+      providersUsed,
+      createdAt: String(row.created_at),
+    };
+  }
+
+  public listResearchSessions(userId: string = 'default', limit: number = 25): ResearchSessionRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const rows = this.db
+      .prepare('SELECT * FROM research_sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(uid, Math.max(1, Math.min(100, limit))) as any[];
+    return rows.map((row) => {
+      const srcRows = this.db
+        .prepare('SELECT * FROM research_sources WHERE research_id = ? ORDER BY id ASC')
+        .all(row.id) as any[];
+      return this.mapResearchSessionRow(row, srcRows);
+    });
+  }
+
+  public deleteResearchSession(id: string, userId: string = 'default'): boolean {
+    if (this.closed) return false;
+    const uid = this.normalizeUserId(userId);
+    const res = this.db.prepare('DELETE FROM research_sessions WHERE id = ? AND user_id = ?').run(id, uid);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  // =========================================================================
+  // MULTI-AGENT ORCHESTRATOR RUNS
+  // =========================================================================
+  public logAgentRunStart(input: {
+    sessionId: string;
+    userId?: string;
+    intelligenceMode: IntelligenceMode;
+    agentId: SpecialistAgentId;
+    agentLabel: string;
+    userQuery: string;
+    providerId?: string | null;
+    modelId?: string | null;
+  }): AgentRunRecord {
+    const id = `arun_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const uid = this.normalizeUserId(input.userId);
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO agent_runs (
+           id, session_id, user_id, intelligence_mode, agent_id, agent_label, user_query,
+           provider_id, model_id, status, started_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`
+      )
+      .run(
+        id,
+        (input.sessionId || 'default').slice(0, 80),
+        uid,
+        input.intelligenceMode,
+        input.agentId,
+        input.agentLabel.slice(0, 80),
+        input.userQuery.slice(0, 400),
+        input.providerId ?? null,
+        input.modelId ?? null,
+        nowIso
+      );
+    return {
+      id,
+      sessionId: input.sessionId || 'default',
+      userId: uid,
+      intelligenceMode: input.intelligenceMode,
+      agentId: input.agentId,
+      agentLabel: input.agentLabel,
+      userQuery: input.userQuery.slice(0, 400),
+      providerId: input.providerId ?? null,
+      modelId: input.modelId ?? null,
+      status: 'running',
+      startedAt: nowIso,
+    };
+  }
+
+  public completeAgentRun(
+    id: string,
+    patch: {
+      status: 'completed' | 'failed';
+      providerId?: string | null;
+      modelId?: string | null;
+      latencyMs?: number | null;
+      errorMessage?: string | null;
+    }
+  ): void {
+    if (this.closed || !id) return;
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE agent_runs
+         SET status = ?,
+             provider_id = COALESCE(?, provider_id),
+             model_id = COALESCE(?, model_id),
+             latency_ms = ?,
+             error_message = ?,
+             completed_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        patch.status,
+        patch.providerId ?? null,
+        patch.modelId ?? null,
+        patch.latencyMs ?? null,
+        patch.errorMessage ? patch.errorMessage.slice(0, 500) : null,
+        nowIso,
+        id
+      );
+  }
+
+  public listAgentRuns(opts?: { sessionId?: string; userId?: string; limit?: number }): AgentRunRecord[] {
+    if (this.closed) return [];
+    const safeLimit = Math.max(1, Math.min(100, opts?.limit ?? 30));
+    const rows = opts?.sessionId
+      ? (this.db
+          .prepare('SELECT * FROM agent_runs WHERE session_id = ? ORDER BY started_at DESC LIMIT ?')
+          .all(opts.sessionId.slice(0, 80), safeLimit) as any[])
+      : (this.db
+          .prepare('SELECT * FROM agent_runs WHERE user_id = ? ORDER BY started_at DESC LIMIT ?')
+          .all(this.normalizeUserId(opts?.userId), safeLimit) as any[]);
+    return rows.map((r) => ({
+      id: String(r.id),
+      sessionId: String(r.session_id),
+      userId: String(r.user_id || 'default'),
+      intelligenceMode: String(r.intelligence_mode) as IntelligenceMode,
+      agentId: String(r.agent_id) as SpecialistAgentId,
+      agentLabel: String(r.agent_label),
+      userQuery: String(r.user_query),
+      providerId: r.provider_id ? String(r.provider_id) : null,
+      modelId: r.model_id ? String(r.model_id) : null,
+      status: (r.status === 'failed' ? 'failed' : r.status === 'running' ? 'running' : 'completed') as AgentRunRecord['status'],
+      latencyMs: r.latency_ms !== null && r.latency_ms !== undefined ? Number(r.latency_ms) : null,
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      startedAt: String(r.started_at),
+      completedAt: r.completed_at ? String(r.completed_at) : null,
+    }));
+  }
+
+  // =========================================================================
+  // GENERATED IMAGES HISTORY
+  // =========================================================================
+  public saveGeneratedImage(input: {
+    userId?: string;
+    sessionId?: string;
+    prompt: string;
+    revisedPrompt?: string | null;
+    modelId: string;
+    aspectRatio: string;
+    quality: string;
+    mimeType: string;
+    imageDataUrl?: string | null;
+    status: 'completed' | 'failed';
+    errorMessage?: string | null;
+  }): GeneratedImageRecord {
+    const id = `img_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const uid = this.normalizeUserId(input.userId);
+    const sid = (input.sessionId || 'default').slice(0, 80);
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO generated_images (
+           id, user_id, session_id, prompt, revised_prompt, model_id,
+           aspect_ratio, quality, mime_type, image_data_url, status, error_message, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        uid,
+        sid,
+        input.prompt.slice(0, 1200),
+        input.revisedPrompt ? input.revisedPrompt.slice(0, 1200) : null,
+        input.modelId.slice(0, 100),
+        input.aspectRatio.slice(0, 20),
+        input.quality.slice(0, 30),
+        input.mimeType.slice(0, 60),
+        input.imageDataUrl ?? null,
+        input.status,
+        input.errorMessage ? input.errorMessage.slice(0, 600) : null,
+        nowIso
+      );
+    this.logAudit('image_generated', `${uid}:${input.modelId}:${input.status}`);
+    const row = this.db.prepare('SELECT * FROM generated_images WHERE id = ?').get(id) as any;
+    return this.mapGeneratedImageRow(row);
+  }
+
+  private mapGeneratedImageRow(r: any): GeneratedImageRecord {
+    return {
+      id: String(r.id),
+      userId: String(r.user_id || 'default'),
+      sessionId: String(r.session_id || 'default'),
+      prompt: String(r.prompt),
+      revisedPrompt: r.revised_prompt ? String(r.revised_prompt) : null,
+      modelId: String(r.model_id),
+      aspectRatio: String(r.aspect_ratio || '1:1'),
+      quality: String(r.quality || 'standard'),
+      mimeType: String(r.mime_type || 'image/png'),
+      imageDataUrl: r.image_data_url ? String(r.image_data_url) : null,
+      status: r.status === 'failed' ? 'failed' : 'completed',
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      createdAt: String(r.created_at),
+    };
+  }
+
+  public listGeneratedImages(userId: string = 'default', limit: number = 24): GeneratedImageRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const rows = this.db
+      .prepare('SELECT * FROM generated_images WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(uid, Math.max(1, Math.min(60, limit))) as any[];
+    return rows.map((r) => this.mapGeneratedImageRow(r));
+  }
+
+  public deleteGeneratedImage(id: string, userId: string = 'default'): boolean {
+    if (this.closed) return false;
+    const uid = this.normalizeUserId(userId);
+    const res = this.db.prepare('DELETE FROM generated_images WHERE id = ? AND user_id = ?').run(id, uid);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  // =========================================================================
+  // NEXT EVOLUTION — JACE PROACTIVE SUGGESTIONS
+  // =========================================================================
+  private mapProactiveSuggestionRow(r: any): ProactiveSuggestionRecord {
+    let payload: Record<string, any> = {};
+    try {
+      const parsed = JSON.parse(String(r.action_payload_json || '{}'));
+      if (parsed && typeof parsed === 'object') payload = parsed;
+    } catch {
+      payload = {};
+    }
+    return {
+      id: String(r.id),
+      userId: String(r.user_id || 'default'),
+      sessionId: String(r.session_id || 'default'),
+      category: String(r.category) as ProactiveSuggestionCategory,
+      title: String(r.title),
+      message: String(r.message),
+      whySuggested: String(r.why_suggested),
+      actionLabel: String(r.action_label),
+      actionType: String(r.action_type) as ProactiveSuggestionRecord['actionType'],
+      actionPayload: payload,
+      priority: (['low', 'medium', 'high'].includes(String(r.priority)) ? String(r.priority) : 'medium') as ProactiveSuggestionRecord['priority'],
+      status: (['active', 'accepted', 'dismissed', 'snoozed'].includes(String(r.status)) ? String(r.status) : 'active') as ProactiveSuggestionStatus,
+      snoozedUntil: r.snoozed_until ? String(r.snoozed_until) : null,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  public upsertProactiveSuggestion(input: {
+    id?: string;
+    userId?: string;
+    sessionId?: string;
+    category: ProactiveSuggestionCategory;
+    title: string;
+    message: string;
+    whySuggested: string;
+    actionLabel: string;
+    actionType: ProactiveSuggestionRecord['actionType'];
+    actionPayload?: Record<string, any>;
+    priority?: 'low' | 'medium' | 'high';
+  }): ProactiveSuggestionRecord {
+    const uid = this.normalizeUserId(input.userId);
+    const sid = (input.sessionId || 'default').slice(0, 80);
+    const nowIso = new Date().toISOString();
+    const id =
+      (input.id || '').slice(0, 80) ||
+      `ps_${input.category}_${crypto.createHash('sha1').update(`${uid}:${input.category}:${input.title.toLowerCase()}`).digest('hex').slice(0, 12)}`;
+
+    const existing = this.db.prepare('SELECT * FROM proactive_suggestions WHERE id = ?').get(id) as any;
+    if (existing) {
+      // Respect dismissed or active snooze window
+      if (existing.status === 'dismissed') {
+        return this.mapProactiveSuggestionRow(existing);
+      }
+      if (existing.status === 'snoozed' && existing.snoozed_until && String(existing.snoozed_until) > nowIso) {
+        return this.mapProactiveSuggestionRow(existing);
+      }
+    }
+
+    this.db
+      .prepare(
+        `INSERT INTO proactive_suggestions (
+           id, user_id, session_id, category, title, message, why_suggested,
+           action_label, action_type, action_payload_json, priority, status, snoozed_until, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           session_id = excluded.session_id,
+           title = excluded.title,
+           message = excluded.message,
+           why_suggested = excluded.why_suggested,
+           action_label = excluded.action_label,
+           action_type = excluded.action_type,
+           action_payload_json = excluded.action_payload_json,
+           priority = excluded.priority,
+           status = 'active',
+           snoozed_until = NULL,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        id,
+        uid,
+        sid,
+        input.category,
+        input.title.slice(0, 160),
+        input.message.slice(0, 500),
+        input.whySuggested.slice(0, 320),
+        input.actionLabel.slice(0, 60),
+        input.actionType,
+        JSON.stringify(input.actionPayload || {}),
+        input.priority || 'medium',
+        nowIso,
+        nowIso
+      );
+
+    const row = this.db.prepare('SELECT * FROM proactive_suggestions WHERE id = ?').get(id) as any;
+    return this.mapProactiveSuggestionRow(row);
+  }
+
+  public listProactiveSuggestions(opts?: {
+    userId?: string;
+    includeDismissed?: boolean;
+    disabledCategories?: string[];
+    limit?: number;
+  }): ProactiveSuggestionRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(opts?.userId);
+    const nowIso = new Date().toISOString();
+    const limit = Math.max(1, Math.min(50, opts?.limit ?? 15));
+    const disabled = new Set((opts?.disabledCategories || []).map(String));
+
+    const rows = opts?.includeDismissed
+      ? (this.db
+          .prepare('SELECT * FROM proactive_suggestions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
+          .all(uid, limit) as any[])
+      : (this.db
+          .prepare(
+            `SELECT * FROM proactive_suggestions
+             WHERE user_id = ?
+               AND (status = 'active' OR (status = 'snoozed' AND (snoozed_until IS NULL OR snoozed_until <= ?)))
+             ORDER BY
+               CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END ASC,
+               updated_at DESC
+             LIMIT ?`
+          )
+          .all(uid, nowIso, limit) as any[]);
+
+    return rows
+      .map((r) => this.mapProactiveSuggestionRow(r))
+      .filter((s) => !disabled.has(s.category));
+  }
+
+  public updateProactiveSuggestionStatus(
+    id: string,
+    status: ProactiveSuggestionStatus,
+    snoozedUntil?: string | null
+  ): ProactiveSuggestionRecord | null {
+    if (this.closed || !id) return null;
+    const nowIso = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        `UPDATE proactive_suggestions
+         SET status = ?, snoozed_until = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(status, snoozedUntil ?? null, nowIso, id);
+    if (Number(res.changes ?? 0) === 0) return null;
+    const row = this.db.prepare('SELECT * FROM proactive_suggestions WHERE id = ?').get(id) as any;
+    return row ? this.mapProactiveSuggestionRow(row) : null;
+  }
+
+  // =========================================================================
+  // NEXT EVOLUTION — FLOW AUTOMATION DAG WORKFLOWS
+  // =========================================================================
+  private mapWorkflowRow(r: any): WorkflowDefinitionRecord {
+    let nodes: WorkflowNodeDef[] = [];
+    let edges: WorkflowEdgeDef[] = [];
+    try {
+      const parsedN = JSON.parse(String(r.nodes_json || '[]'));
+      if (Array.isArray(parsedN)) nodes = parsedN;
+    } catch {
+      nodes = [];
+    }
+    try {
+      const parsedE = JSON.parse(String(r.edges_json || '[]'));
+      if (Array.isArray(parsedE)) edges = parsedE;
+    } catch {
+      edges = [];
+    }
+    return {
+      id: String(r.id),
+      userId: String(r.user_id || 'default'),
+      name: String(r.name),
+      description: String(r.description || ''),
+      triggerType: (['manual', 'schedule', 'event'].includes(String(r.trigger_type))
+        ? String(r.trigger_type)
+        : 'manual') as WorkflowDefinitionRecord['triggerType'],
+      enabled: Boolean(r.enabled),
+      nodes,
+      edges,
+      isBuiltin: Boolean(r.is_builtin),
+      lastRunAt: r.last_run_at ? String(r.last_run_at) : null,
+      lastRunStatus: r.last_run_status ? String(r.last_run_status) : null,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  public listWorkflows(userId: string = 'default'): WorkflowDefinitionRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const rows = this.db
+      .prepare('SELECT * FROM workflows WHERE user_id = ? OR is_builtin = 1 ORDER BY is_builtin DESC, updated_at DESC')
+      .all(uid) as any[];
+    return rows.map((r) => this.mapWorkflowRow(r));
+  }
+
+  public getWorkflow(id: string): WorkflowDefinitionRecord | null {
+    if (this.closed || !id) return null;
+    const row = this.db.prepare('SELECT * FROM workflows WHERE id = ?').get(id) as any;
+    return row ? this.mapWorkflowRow(row) : null;
+  }
+
+  public upsertWorkflow(input: {
+    id?: string;
+    userId?: string;
+    name: string;
+    description?: string;
+    triggerType?: 'manual' | 'schedule' | 'event';
+    enabled?: boolean;
+    nodes: WorkflowNodeDef[];
+    edges: WorkflowEdgeDef[];
+    isBuiltin?: boolean;
+  }): WorkflowDefinitionRecord {
+    const uid = this.normalizeUserId(input.userId);
+    const id = (input.id || `wf_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`).slice(0, 80);
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO workflows (
+           id, user_id, name, description, trigger_type, enabled, nodes_json, edges_json, is_builtin, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           description = excluded.description,
+           trigger_type = excluded.trigger_type,
+           enabled = excluded.enabled,
+           nodes_json = excluded.nodes_json,
+           edges_json = excluded.edges_json,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        id,
+        uid,
+        input.name.trim().slice(0, 140),
+        (input.description || '').trim().slice(0, 500),
+        input.triggerType || 'manual',
+        input.enabled === false ? 0 : 1,
+        JSON.stringify(input.nodes || []),
+        JSON.stringify(input.edges || []),
+        input.isBuiltin ? 1 : 0,
+        nowIso,
+        nowIso
+      );
+    return this.getWorkflow(id)!;
+  }
+
+  public updateWorkflowMeta(
+    id: string,
+    patch: Partial<{ enabled: boolean; name: string; description: string; lastRunAt: string; lastRunStatus: string }>
+  ): WorkflowDefinitionRecord | null {
+    const existing = this.getWorkflow(id);
+    if (!existing) return null;
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE workflows
+         SET enabled = ?, name = ?, description = ?, last_run_at = ?, last_run_status = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : existing.enabled ? 1 : 0,
+        patch.name !== undefined ? patch.name.trim().slice(0, 140) : existing.name,
+        patch.description !== undefined ? patch.description.trim().slice(0, 500) : existing.description,
+        patch.lastRunAt !== undefined ? patch.lastRunAt : existing.lastRunAt,
+        patch.lastRunStatus !== undefined ? patch.lastRunStatus : existing.lastRunStatus,
+        nowIso,
+        id
+      );
+    return this.getWorkflow(id);
+  }
+
+  public deleteWorkflow(id: string): boolean {
+    if (this.closed || !id) return false;
+    const existing = this.getWorkflow(id);
+    if (!existing || existing.isBuiltin) return false;
+    const res = this.db.prepare('DELETE FROM workflows WHERE id = ?').run(id);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  public recordWorkflowExecution(input: {
+    workflowId: string;
+    userId?: string;
+    dryRun: boolean;
+    status: WorkflowExecutionRecord['status'];
+    nodeLogs: WorkflowExecutionRecord['nodeLogs'];
+    errorMessage?: string | null;
+    startedAt: string;
+    completedAt?: string | null;
+  }): WorkflowExecutionRecord {
+    const id = `wfx_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const uid = this.normalizeUserId(input.userId);
+    const completedAt = input.completedAt ?? new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO workflow_executions (
+           id, workflow_id, user_id, dry_run, status, node_logs_json, error_message, started_at, completed_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.workflowId,
+        uid,
+        input.dryRun ? 1 : 0,
+        input.status,
+        JSON.stringify(input.nodeLogs || []),
+        input.errorMessage ? input.errorMessage.slice(0, 500) : null,
+        input.startedAt,
+        completedAt
+      );
+    this.updateWorkflowMeta(input.workflowId, {
+      lastRunAt: completedAt,
+      lastRunStatus: `${input.dryRun ? 'dry_run:' : ''}${input.status}`,
+    });
+    return {
+      id,
+      workflowId: input.workflowId,
+      userId: uid,
+      dryRun: input.dryRun,
+      status: input.status,
+      nodeLogs: input.nodeLogs,
+      errorMessage: input.errorMessage ?? null,
+      startedAt: input.startedAt,
+      completedAt,
+    };
+  }
+
+  public listWorkflowExecutions(workflowId?: string, limit: number = 20): WorkflowExecutionRecord[] {
+    if (this.closed) return [];
+    const safeLimit = Math.max(1, Math.min(100, limit));
+    const rows = workflowId
+      ? (this.db
+          .prepare('SELECT * FROM workflow_executions WHERE workflow_id = ? ORDER BY started_at DESC LIMIT ?')
+          .all(workflowId, safeLimit) as any[])
+      : (this.db
+          .prepare('SELECT * FROM workflow_executions ORDER BY started_at DESC LIMIT ?')
+          .all(safeLimit) as any[]);
+    return rows.map((r) => {
+      let nodeLogs: WorkflowExecutionRecord['nodeLogs'] = [];
+      try {
+        const parsed = JSON.parse(String(r.node_logs_json || '[]'));
+        if (Array.isArray(parsed)) nodeLogs = parsed;
+      } catch {
+        nodeLogs = [];
+      }
+      return {
+        id: String(r.id),
+        workflowId: String(r.workflow_id),
+        userId: String(r.user_id || 'default'),
+        dryRun: Boolean(r.dry_run),
+        status: String(r.status) as WorkflowExecutionRecord['status'],
+        nodeLogs,
+        errorMessage: r.error_message ? String(r.error_message) : null,
+        startedAt: String(r.started_at),
+        completedAt: r.completed_at ? String(r.completed_at) : null,
+      };
+    });
+  }
+
+  // =========================================================================
+  // NEXT EVOLUTION — KNOWLEDGE GRAPH
+  // =========================================================================
+  public replaceKnowledgeGraph(
+    userId: string,
+    nodes: Array<Omit<KnowledgeGraphNode, 'userId' | 'updatedAt'>>,
+    edges: Array<Omit<KnowledgeGraphEdge, 'userId' | 'updatedAt'>>
+  ): void {
+    if (this.closed) return;
+    const uid = this.normalizeUserId(userId);
+    const nowIso = new Date().toISOString();
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      this.db.prepare('DELETE FROM knowledge_edges WHERE user_id = ?').run(uid);
+      this.db.prepare('DELETE FROM knowledge_nodes WHERE user_id = ?').run(uid);
+
+      const insNode = this.db.prepare(
+        `INSERT INTO knowledge_nodes (id, user_id, node_type, label, summary, weight, metadata_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const validIds = new Set<string>();
+      for (const n of nodes.slice(0, 120)) {
+        const nid = String(n.id).slice(0, 100);
+        validIds.add(nid);
+        insNode.run(
+          nid,
+          uid,
+          n.nodeType,
+          String(n.label).slice(0, 140),
+          String(n.summary || '').slice(0, 400),
+          Number(n.weight || 1),
+          JSON.stringify(n.metadata || {}),
+          nowIso
+        );
+      }
+
+      const insEdge = this.db.prepare(
+        `INSERT INTO knowledge_edges (id, user_id, from_node_id, to_node_id, relation, weight, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const e of edges.slice(0, 240)) {
+        if (!validIds.has(e.fromNodeId) || !validIds.has(e.toNodeId)) continue;
+        insEdge.run(
+          String(e.id).slice(0, 120),
+          uid,
+          e.fromNodeId,
+          e.toNodeId,
+          String(e.relation || 'related_to').slice(0, 60),
+          Number(e.weight || 1),
+          nowIso
+        );
+      }
+      this.db.exec('COMMIT;');
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
+    }
+  }
+
+  public queryKnowledgeGraph(opts?: {
+    userId?: string;
+    nodeType?: KnowledgeNodeType;
+    query?: string;
+  }): { nodes: KnowledgeGraphNode[]; edges: KnowledgeGraphEdge[] } {
+    if (this.closed) return { nodes: [], edges: [] };
+    const uid = this.normalizeUserId(opts?.userId);
+    const q = (opts?.query || '').trim().toLowerCase();
+
+    const nodeRows = this.db
+      .prepare('SELECT * FROM knowledge_nodes WHERE user_id = ? ORDER BY weight DESC, updated_at DESC LIMIT 120')
+      .all(uid) as any[];
+
+    const mappedNodes: KnowledgeGraphNode[] = nodeRows
+      .map((r) => {
+        let metadata: Record<string, any> = {};
+        try {
+          metadata = JSON.parse(String(r.metadata_json || '{}'));
+        } catch {
+          metadata = {};
+        }
+        return {
+          id: String(r.id),
+          userId: String(r.user_id || 'default'),
+          nodeType: String(r.node_type) as KnowledgeNodeType,
+          label: String(r.label),
+          summary: String(r.summary || ''),
+          weight: Number(r.weight ?? 1),
+          metadata,
+          updatedAt: String(r.updated_at),
+        };
+      })
+      .filter((n) => (!opts?.nodeType || n.nodeType === opts.nodeType))
+      .filter((n) => !q || n.label.toLowerCase().includes(q) || n.summary.toLowerCase().includes(q));
+
+    const visibleIds = new Set(mappedNodes.map((n) => n.id));
+    const edgeRows = this.db
+      .prepare('SELECT * FROM knowledge_edges WHERE user_id = ? ORDER BY weight DESC LIMIT 240')
+      .all(uid) as any[];
+    const mappedEdges: KnowledgeGraphEdge[] = edgeRows
+      .map((r) => ({
+        id: String(r.id),
+        userId: String(r.user_id || 'default'),
+        fromNodeId: String(r.from_node_id),
+        toNodeId: String(r.to_node_id),
+        relation: String(r.relation),
+        weight: Number(r.weight ?? 1),
+        updatedAt: String(r.updated_at),
+      }))
+      .filter((e) => visibleIds.has(e.fromNodeId) && visibleIds.has(e.toNodeId));
+
+    return { nodes: mappedNodes, edges: mappedEdges };
+  }
+
+  // =========================================================================
+  // NEXT EVOLUTION — SYSTEM INCIDENTS, DIGITAL TWIN COUNTS, PLUGINS & EVAL LAB
+  // =========================================================================
+  private mapIncidentRow(r: any): SystemIncidentRecord {
+    return {
+      id: String(r.id),
+      category: String(r.category),
+      source: String(r.source),
+      severity: String(r.severity) as SystemIncidentRecord['severity'],
+      title: String(r.title),
+      message: String(r.message),
+      rootCauseHint: r.root_cause_hint ? String(r.root_cause_hint) : null,
+      status: String(r.status) as SystemIncidentRecord['status'],
+      resolutionNote: r.resolution_note ? String(r.resolution_note) : null,
+      occurrenceCount: Number(r.occurrence_count ?? 1),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+      resolvedAt: r.resolved_at ? String(r.resolved_at) : null,
+    };
+  }
+
+  public recordSystemIncident(input: {
+    category: string;
+    source: string;
+    severity?: SystemIncidentRecord['severity'];
+    title: string;
+    message: string;
+    rootCauseHint?: string | null;
+  }): SystemIncidentRecord {
+    const nowIso = new Date().toISOString();
+    const id = `inc_${crypto
+      .createHash('sha1')
+      .update(`${input.category}:${input.source}:${input.title.toLowerCase()}`)
+      .digest('hex')
+      .slice(0, 14)}`;
+
+    const existing = this.db.prepare('SELECT * FROM system_incidents WHERE id = ?').get(id) as any;
+    if (existing && existing.status === 'open') {
+      this.db
+        .prepare(
+          `UPDATE system_incidents
+           SET message = ?, root_cause_hint = COALESCE(?, root_cause_hint),
+               occurrence_count = occurrence_count + 1, updated_at = ?
+           WHERE id = ?`
+        )
+        .run(input.message.slice(0, 600), input.rootCauseHint ? input.rootCauseHint.slice(0, 400) : null, nowIso, id);
+    } else {
+      this.db
+        .prepare(
+          `INSERT INTO system_incidents (
+             id, category, source, severity, title, message, root_cause_hint, status, resolution_note, occurrence_count, created_at, updated_at, resolved_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', NULL, 1, ?, ?, NULL)
+           ON CONFLICT(id) DO UPDATE SET
+             severity = excluded.severity,
+             message = excluded.message,
+             root_cause_hint = excluded.root_cause_hint,
+             status = 'open',
+             resolution_note = NULL,
+             occurrence_count = system_incidents.occurrence_count + 1,
+             updated_at = excluded.updated_at,
+             resolved_at = NULL`
+        )
+        .run(
+          id,
+          input.category.slice(0, 60),
+          input.source.slice(0, 80),
+          input.severity || 'error',
+          input.title.slice(0, 160),
+          input.message.slice(0, 600),
+          input.rootCauseHint ? input.rootCauseHint.slice(0, 400) : null,
+          nowIso,
+          nowIso
+        );
+    }
+    const row = this.db.prepare('SELECT * FROM system_incidents WHERE id = ?').get(id) as any;
+    return this.mapIncidentRow(row);
+  }
+
+  public listSystemIncidents(status?: 'open' | 'resolved' | 'healed', limit: number = 30): SystemIncidentRecord[] {
+    if (this.closed) return [];
+    const safeLimit = Math.max(1, Math.min(100, limit));
+    const rows = status
+      ? (this.db
+          .prepare('SELECT * FROM system_incidents WHERE status = ? ORDER BY updated_at DESC LIMIT ?')
+          .all(status, safeLimit) as any[])
+      : (this.db
+          .prepare('SELECT * FROM system_incidents ORDER BY CASE status WHEN \'open\' THEN 0 ELSE 1 END, updated_at DESC LIMIT ?')
+          .all(safeLimit) as any[]);
+    return rows.map((r) => this.mapIncidentRow(r));
+  }
+
+  public resolveSystemIncident(
+    id: string,
+    resolutionNote: string,
+    status: 'resolved' | 'healed' = 'resolved'
+  ): SystemIncidentRecord | null {
+    if (this.closed || !id) return null;
+    const nowIso = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        `UPDATE system_incidents
+         SET status = ?, resolution_note = ?, resolved_at = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(status, resolutionNote.slice(0, 400), nowIso, nowIso, id);
+    if (Number(res.changes ?? 0) === 0) return null;
+    const row = this.db.prepare('SELECT * FROM system_incidents WHERE id = ?').get(id) as any;
+    return row ? this.mapIncidentRow(row) : null;
+  }
+
+  public listPlugins(): PluginDefinitionRecord[] {
+    if (this.closed) return [];
+    const rows = this.db.prepare('SELECT * FROM plugin_registry ORDER BY is_builtin DESC, name ASC').all() as any[];
+    return rows.map((r) => {
+      let permissions: string[] = [];
+      try {
+        const p = JSON.parse(String(r.permissions_json || '[]'));
+        if (Array.isArray(p)) permissions = p.map(String);
+      } catch {
+        permissions = [];
+      }
+      return {
+        id: String(r.id),
+        name: String(r.name),
+        version: String(r.version),
+        description: String(r.description),
+        category: String(r.category) as PluginDefinitionRecord['category'],
+        permissions,
+        enabled: Boolean(r.enabled),
+        isBuiltin: Boolean(r.is_builtin),
+        status: String(r.status) as PluginDefinitionRecord['status'],
+        updatedAt: String(r.updated_at),
+      };
+    });
+  }
+
+  public upsertPlugin(input: Omit<PluginDefinitionRecord, 'updatedAt'>): PluginDefinitionRecord {
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO plugin_registry (
+           id, name, version, description, category, permissions_json, enabled, is_builtin, status, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           version = excluded.version,
+           description = excluded.description,
+           category = excluded.category,
+           permissions_json = excluded.permissions_json,
+           status = excluded.status,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        input.id.slice(0, 80),
+        input.name.slice(0, 120),
+        input.version.slice(0, 24),
+        input.description.slice(0, 400),
+        input.category,
+        JSON.stringify(input.permissions || []),
+        input.enabled ? 1 : 0,
+        input.isBuiltin ? 1 : 0,
+        input.status,
+        nowIso
+      );
+    return this.listPlugins().find((p) => p.id === input.id)!;
+  }
+
+  public setPluginEnabled(id: string, enabled: boolean): PluginDefinitionRecord | null {
+    if (this.closed || !id) return null;
+    const nowIso = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        `UPDATE plugin_registry
+         SET enabled = ?, status = CASE WHEN status = 'requires_config' THEN 'requires_config' WHEN ? = 1 THEN 'active' ELSE 'disabled' END, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(enabled ? 1 : 0, enabled ? 1 : 0, nowIso, id);
+    if (Number(res.changes ?? 0) === 0) return null;
+    return this.listPlugins().find((p) => p.id === id) || null;
+  }
+
+  public saveEvalRun(userId: string, evalResult: ExperimentEvaluationResult): ExperimentEvaluationResult {
+    const uid = this.normalizeUserId(userId);
+    this.db
+      .prepare('INSERT INTO eval_runs (id, user_id, prompt, results_json, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(evalResult.id, uid, evalResult.prompt.slice(0, 1200), JSON.stringify(evalResult.results), evalResult.evaluatedAt);
+    return evalResult;
+  }
+
+  public listEvalRuns(userId: string = 'default', limit: number = 15): ExperimentEvaluationResult[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const rows = this.db
+      .prepare('SELECT * FROM eval_runs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(uid, Math.max(1, Math.min(50, limit))) as any[];
+    return rows.map((r) => {
+      let results: ExperimentEvaluationResult['results'] = [];
+      try {
+        const parsed = JSON.parse(String(r.results_json || '[]'));
+        if (Array.isArray(parsed)) results = parsed;
+      } catch {
+        results = [];
+      }
+      return {
+        id: String(r.id),
+        prompt: String(r.prompt),
+        evaluatedAt: String(r.created_at),
+        results,
+      };
+    });
+  }
+
+  public getTableRowCounts(): Record<string, number> {
+    if (this.closed) return {};
+    const tables = [
+      'conversations',
+      'conversation_messages',
+      'user_memory',
+      'kb_documents',
+      'kb_chunks',
+      'reminders',
+      'autonomous_tasks',
+      'task_history',
+      'research_sessions',
+      'agent_runs',
+      'proactive_suggestions',
+      'workflows',
+      'workflow_executions',
+      'knowledge_nodes',
+      'knowledge_edges',
+      'system_incidents',
+      'plugin_registry',
+      'eval_runs',
+    ];
+    const counts: Record<string, number> = {};
+    for (const t of tables) {
+      try {
+        const row = this.db.prepare(`SELECT COUNT(*) as c FROM ${t}`).get() as any;
+        counts[t] = Number(row?.c ?? 0);
+      } catch {
+        counts[t] = 0;
+      }
+    }
+    return counts;
+  }
+
+  // =========================================================================
+  // JEE JARVIS 2.0 — HYBRID ACCOUNTS, SESSIONS, DEVICES, NOTIFICATIONS & SYNC
+  // =========================================================================
+
+  private hashPasswordPbkdf2(password: string, saltHex: string): string {
+    return crypto.pbkdf2Sync(password, Buffer.from(saltHex, 'hex'), 100_000, 32, 'sha256').toString('hex');
+  }
+
+  private hashSessionToken(rawToken: string): string {
+    return crypto.createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  public createAccount(input: {
+    email: string;
+    password: string;
+    displayName?: string;
+  }): { ok: true; account: JarvisAccountProfile } | { ok: false; code: 'INVALID_INPUT' | 'EMAIL_EXISTS'; error: string } {
+    const cleanEmail = String(input.email || '').trim().toLowerCase();
+    const password = String(input.password || '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, code: 'INVALID_INPUT', error: 'Please provide a valid email address.' };
+    }
+    if (password.length < 8 || password.length > 256) {
+      return { ok: false, code: 'INVALID_INPUT', error: 'Password must be between 8 and 256 characters.' };
+    }
+
+    const existing = this.db.prepare('SELECT id FROM jarvis_accounts WHERE email = ?').get(cleanEmail) as any;
+    if (existing) {
+      return { ok: false, code: 'EMAIL_EXISTS', error: 'An account with this email already exists.' };
+    }
+
+    const id = `acct_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`;
+    const saltHex = crypto.randomBytes(16).toString('hex');
+    const passwordHash = this.hashPasswordPbkdf2(password, saltHex);
+    const displayName =
+      String(input.displayName || '').trim().slice(0, 80) ||
+      cleanEmail.split('@')[0].slice(0, 40) ||
+      'JARVIS User';
+    const nowIso = new Date().toISOString();
+
+    this.db
+      .prepare(
+        `INSERT INTO jarvis_accounts (id, email, display_name, password_hash, password_salt, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, cleanEmail, displayName, passwordHash, saltHex, nowIso, nowIso);
+
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO notification_preferences (user_id, enabled, desktop_native, push_enabled, reminders_enabled, sync_alerts_enabled, updated_at)
+         VALUES (?, 1, 1, 0, 1, 0, ?)`
+      )
+      .run(id, nowIso);
+
+    return {
+      ok: true,
+      account: {
+        id,
+        email: cleanEmail,
+        displayName,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    };
+  }
+
+  public authenticateAccount(input: {
+    email: string;
+    password: string;
+  }): JarvisAccountProfile | null {
+    if (this.closed) return null;
+    const cleanEmail = String(input.email || '').trim().toLowerCase();
+    const password = String(input.password || '');
+    if (!cleanEmail || !password) return null;
+
+    const row = this.db.prepare('SELECT * FROM jarvis_accounts WHERE email = ?').get(cleanEmail) as any;
+    if (!row) return null;
+
+    const computedHex = this.hashPasswordPbkdf2(password, String(row.password_salt));
+    const expectedBuf = Buffer.from(String(row.password_hash), 'hex');
+    const actualBuf = Buffer.from(computedHex, 'hex');
+    if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+      return null;
+    }
+
+    return {
+      id: String(row.id),
+      email: String(row.email),
+      displayName: String(row.display_name),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public getAccountById(accountId: string): JarvisAccountProfile | null {
+    if (this.closed || !accountId) return null;
+    const row = this.db.prepare('SELECT id, email, display_name, created_at, updated_at FROM jarvis_accounts WHERE id = ?').get(accountId) as any;
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      email: String(row.email),
+      displayName: String(row.display_name),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public createAuthSession(input: {
+    accountId: string;
+    email: string;
+    displayName: string;
+    deviceId?: string | null;
+    ttlMs?: number;
+  }): { token: string; expiresAt: string; accountId: string; email: string; displayName: string } {
+    const rawToken = `jvs_${crypto.randomBytes(32).toString('base64url')}`;
+    const tokenHash = this.hashSessionToken(rawToken);
+    const now = Date.now();
+    const ttlMs = typeof input.ttlMs === 'number' && Number.isFinite(input.ttlMs) ? input.ttlMs : 30 * 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(now + ttlMs).toISOString();
+    const nowIso = new Date(now).toISOString();
+
+    this.db
+      .prepare(
+        `INSERT INTO jarvis_auth_sessions (token_hash, account_id, email, display_name, device_id, expires_at, created_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        tokenHash,
+        input.accountId,
+        input.email.toLowerCase(),
+        input.displayName.slice(0, 80),
+        input.deviceId ? String(input.deviceId).slice(0, 80) : null,
+        expiresAt,
+        nowIso,
+        nowIso
+      );
+
+    return {
+      token: rawToken,
+      expiresAt,
+      accountId: input.accountId,
+      email: input.email.toLowerCase(),
+      displayName: input.displayName,
+    };
+  }
+
+  public getAuthSessionByToken(
+    rawToken: string | null | undefined
+  ): { accountId: string; email: string; displayName: string; deviceId: string | null; expiresAt: string } | null {
+    if (this.closed || !rawToken || typeof rawToken !== 'string') return null;
+    const tokenHash = this.hashSessionToken(rawToken.trim());
+    const row = this.db.prepare('SELECT * FROM jarvis_auth_sessions WHERE token_hash = ?').get(tokenHash) as any;
+    if (!row) return null;
+    if (Date.parse(String(row.expires_at)) <= Date.now()) {
+      this.db.prepare('DELETE FROM jarvis_auth_sessions WHERE token_hash = ?').run(tokenHash);
+      return null;
+    }
+    const nowIso = new Date().toISOString();
+    this.db.prepare('UPDATE jarvis_auth_sessions SET last_seen_at = ? WHERE token_hash = ?').run(nowIso, tokenHash);
+    return {
+      accountId: String(row.account_id),
+      email: String(row.email),
+      displayName: String(row.display_name),
+      deviceId: row.device_id ? String(row.device_id) : null,
+      expiresAt: String(row.expires_at),
+    };
+  }
+
+  public revokeAuthSession(rawToken: string | null | undefined): boolean {
+    if (this.closed || !rawToken) return false;
+    const tokenHash = this.hashSessionToken(rawToken.trim());
+    const res = this.db.prepare('DELETE FROM jarvis_auth_sessions WHERE token_hash = ?').run(tokenHash);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  public revokeAllUserSessions(accountId: string): number {
+    if (this.closed || !accountId) return 0;
+    const res = this.db.prepare('DELETE FROM jarvis_auth_sessions WHERE account_id = ?').run(accountId);
+    return Number(res.changes ?? 0);
+  }
+
+  public registerDevice(input: {
+    userId: string;
+    deviceId?: string;
+    deviceName: string;
+    platform: ClientPlatformType;
+    userAgent?: string | null;
+    pushSubscription?: any;
+  }): DeviceRegistrationRecord {
+    const uid = this.normalizeUserId(input.userId);
+    const id = (input.deviceId || `dev_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`).slice(0, 80);
+    const nowIso = new Date().toISOString();
+    const deviceName = String(input.deviceName || 'Device').trim().slice(0, 80) || 'Device';
+    const validPlatforms: ClientPlatformType[] = ['web', 'pwa_android', 'pwa_ios', 'pwa_desktop', 'tauri_windows'];
+    const platform: ClientPlatformType = validPlatforms.includes(input.platform) ? input.platform : 'web';
+    const pushJson = input.pushSubscription ? JSON.stringify(input.pushSubscription).slice(0, 4000) : null;
+
+    const existing = this.db.prepare('SELECT user_id FROM device_registrations WHERE id = ?').get(id) as any;
+    const safeId = existing && String(existing.user_id) !== uid
+      ? `dev_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`
+      : id;
+
+    this.db
+      .prepare(
+        `INSERT INTO device_registrations (id, user_id, device_name, platform, user_agent, push_subscription_json, last_sync_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           device_name = excluded.device_name,
+           platform = excluded.platform,
+           user_agent = COALESCE(excluded.user_agent, device_registrations.user_agent),
+           push_subscription_json = COALESCE(excluded.push_subscription_json, device_registrations.push_subscription_json),
+           last_sync_at = excluded.last_sync_at,
+           updated_at = excluded.updated_at
+         WHERE device_registrations.user_id = excluded.user_id`
+      )
+      .run(
+        safeId,
+        uid,
+        deviceName,
+        platform,
+        input.userAgent ? String(input.userAgent).slice(0, 240) : null,
+        pushJson,
+        nowIso,
+        nowIso,
+        nowIso
+      );
+
+    const row = this.db.prepare('SELECT * FROM device_registrations WHERE id = ? AND user_id = ?').get(safeId, uid) as any;
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      deviceName: String(row.device_name),
+      platform: String(row.platform) as ClientPlatformType,
+      userAgent: row.user_agent ? String(row.user_agent) : null,
+      hasPushSubscription: Boolean(row.push_subscription_json),
+      lastSyncAt: String(row.last_sync_at),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public listDevices(userId: string): DeviceRegistrationRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const rows = this.db
+      .prepare('SELECT * FROM device_registrations WHERE user_id = ? ORDER BY last_sync_at DESC LIMIT 50')
+      .all(uid) as any[];
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      deviceName: String(r.device_name),
+      platform: String(r.platform) as ClientPlatformType,
+      userAgent: r.user_agent ? String(r.user_agent) : null,
+      hasPushSubscription: Boolean(r.push_subscription_json),
+      lastSyncAt: String(r.last_sync_at),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  public deleteDevice(deviceId: string, userId: string): boolean {
+    if (this.closed || !deviceId) return false;
+    const uid = this.normalizeUserId(userId);
+    const res = this.db.prepare('DELETE FROM device_registrations WHERE id = ? AND user_id = ?').run(deviceId, uid);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  public getNotificationPreferences(userId: string): NotificationPreferencesRecord {
+    const uid = this.normalizeUserId(userId);
+    const nowIso = new Date().toISOString();
+    if (this.closed) {
+      return {
+        userId: uid,
+        enabled: true,
+        desktopNative: true,
+        pushEnabled: false,
+        remindersEnabled: true,
+        syncAlertsEnabled: false,
+        updatedAt: nowIso,
+      };
+    }
+    const row = this.db.prepare('SELECT * FROM notification_preferences WHERE user_id = ?').get(uid) as any;
+    if (!row) {
+      return {
+        userId: uid,
+        enabled: true,
+        desktopNative: true,
+        pushEnabled: false,
+        remindersEnabled: true,
+        syncAlertsEnabled: false,
+        updatedAt: nowIso,
+      };
+    }
+    return {
+      userId: String(row.user_id),
+      enabled: Boolean(row.enabled),
+      desktopNative: Boolean(row.desktop_native),
+      pushEnabled: Boolean(row.push_enabled),
+      remindersEnabled: Boolean(row.reminders_enabled),
+      syncAlertsEnabled: Boolean(row.sync_alerts_enabled),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public updateNotificationPreferences(
+    userId: string,
+    patch: Partial<Omit<NotificationPreferencesRecord, 'userId' | 'updatedAt'>>
+  ): NotificationPreferencesRecord {
+    const uid = this.normalizeUserId(userId);
+    const cur = this.getNotificationPreferences(uid);
+    const next: NotificationPreferencesRecord = {
+      userId: uid,
+      enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : cur.enabled,
+      desktopNative: patch.desktopNative !== undefined ? Boolean(patch.desktopNative) : cur.desktopNative,
+      pushEnabled: patch.pushEnabled !== undefined ? Boolean(patch.pushEnabled) : cur.pushEnabled,
+      remindersEnabled: patch.remindersEnabled !== undefined ? Boolean(patch.remindersEnabled) : cur.remindersEnabled,
+      syncAlertsEnabled: patch.syncAlertsEnabled !== undefined ? Boolean(patch.syncAlertsEnabled) : cur.syncAlertsEnabled,
+      updatedAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO notification_preferences (user_id, enabled, desktop_native, push_enabled, reminders_enabled, sync_alerts_enabled, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           enabled = excluded.enabled,
+           desktop_native = excluded.desktop_native,
+           push_enabled = excluded.push_enabled,
+           reminders_enabled = excluded.reminders_enabled,
+           sync_alerts_enabled = excluded.sync_alerts_enabled,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        uid,
+        next.enabled ? 1 : 0,
+        next.desktopNative ? 1 : 0,
+        next.pushEnabled ? 1 : 0,
+        next.remindersEnabled ? 1 : 0,
+        next.syncAlertsEnabled ? 1 : 0,
+        next.updatedAt
+      );
+    return next;
+  }
+
+  private mapSyncEventRow(r: any): SyncEventRecord {
+    let payload: Record<string, any> = {};
+    try {
+      const parsed = JSON.parse(String(r.payload_json || '{}'));
+      if (parsed && typeof parsed === 'object') payload = parsed;
+    } catch {
+      payload = {};
+    }
+    return {
+      seq: Number(r.seq),
+      eventId: String(r.event_id),
+      userId: String(r.user_id),
+      entityType: String(r.entity_type) as SyncEntityType,
+      entityId: String(r.entity_id),
+      action: r.action === 'delete' ? 'delete' : 'upsert',
+      payload,
+      clientMutationId: r.client_mutation_id ? String(r.client_mutation_id) : null,
+      originDeviceId: r.origin_device_id ? String(r.origin_device_id) : null,
+      updatedAt: String(r.updated_at),
+      createdAt: String(r.created_at),
+    };
+  }
+
+  public appendSyncEvent(input: {
+    userId: string;
+    entityType: SyncEntityType;
+    entityId: string;
+    action: 'upsert' | 'delete';
+    payload?: Record<string, any>;
+    clientMutationId?: string | null;
+    originDeviceId?: string | null;
+    updatedAt?: string;
+  }): { event: SyncEventRecord; deduplicated: boolean } {
+    const uid = this.normalizeUserId(input.userId);
+    const clientMutId = input.clientMutationId ? String(input.clientMutationId).trim().slice(0, 96) : null;
+    if (clientMutId) {
+      const existing = this.db
+        .prepare('SELECT * FROM sync_events WHERE user_id = ? AND client_mutation_id = ?')
+        .get(uid, clientMutId) as any;
+      if (existing) {
+        return { event: this.mapSyncEventRow(existing), deduplicated: true };
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedAt = input.updatedAt || nowIso;
+    const eventId = `sev_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    this.db
+      .prepare(
+        `INSERT INTO sync_events (event_id, user_id, entity_type, entity_id, action, payload_json, client_mutation_id, origin_device_id, updated_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        eventId,
+        uid,
+        input.entityType,
+        String(input.entityId).slice(0, 120),
+        input.action,
+        JSON.stringify(input.payload || {}),
+        clientMutId,
+        input.originDeviceId ? String(input.originDeviceId).slice(0, 80) : null,
+        updatedAt,
+        nowIso
+      );
+
+    const row = this.db.prepare('SELECT * FROM sync_events WHERE event_id = ?').get(eventId) as any;
+    return { event: this.mapSyncEventRow(row), deduplicated: false };
+  }
+
+  public listSyncEventsSince(userId: string, sinceSeq: number = 0, limit: number = 100): SyncEventRecord[] {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const safeLimit = Math.max(1, Math.min(300, Math.round(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM sync_events WHERE user_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?')
+      .all(uid, Math.max(0, Math.floor(sinceSeq)), safeLimit) as any[];
+    return rows.map((r) => this.mapSyncEventRow(r));
+  }
+
+  public getLatestSyncSeq(userId: string): number {
+    if (this.closed) return 0;
+    const uid = this.normalizeUserId(userId);
+    const row = this.db.prepare('SELECT MAX(seq) as max_seq FROM sync_events WHERE user_id = ?').get(uid) as any;
+    return Number(row?.max_seq ?? 0);
+  }
+
+  public applySyncMutation(input: {
+    userId: string;
+    entityType: SyncEntityType;
+    entityId: string;
+    action: 'upsert' | 'delete';
+    payload?: Record<string, any>;
+    clientMutationId?: string | null;
+    originDeviceId?: string | null;
+    updatedAt?: string;
+  }): { applied: boolean; deduplicated: boolean; conflict: boolean; syncEvent: SyncEventRecord } {
+    const uid = this.normalizeUserId(input.userId);
+    const clientMutId = input.clientMutationId ? String(input.clientMutationId).trim().slice(0, 96) : null;
+    if (clientMutId) {
+      const existingEv = this.db
+        .prepare('SELECT * FROM sync_events WHERE user_id = ? AND client_mutation_id = ?')
+        .get(uid, clientMutId) as any;
+      if (existingEv) {
+        return {
+          applied: false,
+          deduplicated: true,
+          conflict: false,
+          syncEvent: this.mapSyncEventRow(existingEv),
+        };
+      }
+    }
+
+    const incomingTs = input.updatedAt && !Number.isNaN(Date.parse(input.updatedAt))
+      ? new Date(input.updatedAt).toISOString()
+      : new Date().toISOString();
+    const payload = input.payload && typeof input.payload === 'object' ? input.payload : {};
+
+    let conflict = false;
+    let applied = true;
+
+    if (input.entityType === 'preferences') {
+      const currentPrefs = this.getUserPreferences(uid);
+      if (currentPrefs.updatedAt && Date.parse(incomingTs) < Date.parse(currentPrefs.updatedAt)) {
+        conflict = true;
+        applied = false;
+      } else if (input.action === 'upsert') {
+        this.updateUserPreferences(payload as Partial<UserPreferences>, uid);
+      }
+    } else if (input.entityType === 'memory') {
+      if (input.action === 'delete') {
+        this.deleteUserMemory(input.entityId, uid);
+      } else {
+        const factKey = String(payload.factKey || input.entityId).slice(0, 80);
+        const existingRow = this.db
+          .prepare('SELECT updated_at FROM user_memory WHERE user_id = ? AND fact_key = ?')
+          .get(uid, factKey) as any;
+        if (existingRow && Date.parse(incomingTs) < Date.parse(String(existingRow.updated_at))) {
+          conflict = true;
+          applied = false;
+        } else {
+          this.saveUserMemory(
+            factKey,
+            String(payload.factValue || '').slice(0, 1000),
+            String(payload.category || 'general').slice(0, 40),
+            Array.isArray(payload.tags) ? payload.tags.map(String) : [],
+            uid
+          );
+        }
+      }
+    } else if (input.entityType === 'task') {
+      if (input.action === 'delete') {
+        this.deleteProductivityTask(input.entityId, uid);
+      } else {
+        const existingTask = this.db
+          .prepare('SELECT updated_at FROM productivity_tasks WHERE id = ? AND user_id = ?')
+          .get(input.entityId, uid) as any;
+        if (existingTask && Date.parse(incomingTs) < Date.parse(String(existingTask.updated_at))) {
+          conflict = true;
+          applied = false;
+        } else if (existingTask) {
+          this.updateProductivityTask(
+            input.entityId,
+            {
+              title: payload.title,
+              notes: payload.notes,
+              status: payload.status,
+              priority: payload.priority,
+              dueAt: payload.dueAt,
+              tags: payload.tags,
+            },
+            uid
+          );
+        } else {
+          this.upsertProductivityTask({
+            id: input.entityId,
+            userId: uid,
+            title: String(payload.title || 'Synced Task'),
+            notes: payload.notes,
+            status: payload.status,
+            priority: payload.priority,
+            dueAt: payload.dueAt,
+            tags: payload.tags,
+          });
+        }
+      }
+    } else if (input.entityType === 'reminder') {
+      if (input.action === 'delete') {
+        this.deleteReminder(input.entityId, uid);
+      } else {
+        const existingRem = this.getReminderById(input.entityId, uid);
+        if (existingRem && Date.parse(incomingTs) < Date.parse(existingRem.updatedAt)) {
+          conflict = true;
+          applied = false;
+        } else if (existingRem) {
+          this.updateReminder(input.entityId, payload, uid);
+        } else if (payload.title && payload.dueAt) {
+          this.createReminder({
+            id: input.entityId,
+            userId: uid,
+            title: String(payload.title),
+            notes: payload.notes ?? null,
+            dueAt: String(payload.dueAt),
+            recurrence: payload.recurrence || 'none',
+            timezone: payload.timezone || 'UTC',
+          });
+        }
+      }
+    } else if (input.entityType === 'conversation') {
+      if (input.action === 'delete') {
+        this.clearConversation(input.entityId, uid);
+      } else {
+        this.ensureConversation(input.entityId, uid);
+      }
+    } else if (input.entityType === 'message') {
+      if (input.action === 'upsert' && payload.conversationId && payload.content) {
+        this.appendMessage({
+          userId: uid,
+          conversationId: String(payload.conversationId),
+          role: payload.role === 'assistant' ? 'assistant' : 'user',
+          content: String(payload.content).slice(0, 8000),
+          language: payload.language ?? null,
+          providerId: payload.providerId ?? null,
+        });
+      }
+    }
+
+    if (conflict) {
+      const latest = this.listSyncEventsSince(uid, Math.max(0, this.getLatestSyncSeq(uid) - 10), 10)
+        .find((e) => e.entityType === input.entityType && e.entityId === input.entityId);
+      const fallbackEv = latest || this.appendSyncEvent({
+        userId: uid,
+        entityType: input.entityType,
+        entityId: input.entityId,
+        action: input.action,
+        payload,
+        clientMutationId: clientMutId,
+        originDeviceId: input.originDeviceId,
+        updatedAt: incomingTs,
+      }).event;
+      return { applied: false, deduplicated: false, conflict: true, syncEvent: fallbackEv };
+    }
+
+    const { event, deduplicated } = this.appendSyncEvent({
+      userId: uid,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      action: input.action,
+      payload,
+      clientMutationId: clientMutId,
+      originDeviceId: input.originDeviceId,
+      updatedAt: incomingTs,
+    });
+
+    if (input.originDeviceId) {
+      this.db
+        .prepare('UPDATE device_registrations SET last_sync_at = ?, updated_at = ? WHERE id = ? AND user_id = ?')
+        .run(new Date().toISOString(), new Date().toISOString(), input.originDeviceId, uid);
+    }
+
+    return { applied, deduplicated, conflict: false, syncEvent: event };
   }
 
   public close(): void {

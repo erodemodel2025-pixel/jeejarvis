@@ -49,6 +49,10 @@ export class MemoryManager {
     tags: string[] = [],
     userId: string = 'default'
   ): PersistedMemoryItem {
+    const check = detectSensitiveMemoryContent(`${factKey} ${factValue}`);
+    if (check.isSensitive) {
+      throw new Error(`Memory rejected for security: ${check.reason || 'sensitive credential or PII detected'}`);
+    }
     return getJarvisDatabase().saveUserMemory(factKey, factValue, category, tags, normalizeMemoryUserId(userId));
   }
 
@@ -57,6 +61,10 @@ export class MemoryManager {
     patch: { factKey?: string; factValue?: string; category?: string; tags?: string[] },
     userId: string = 'default'
   ): PersistedMemoryItem | null {
+    const check = detectSensitiveMemoryContent(`${patch.factKey || ''} ${patch.factValue || ''}`);
+    if (check.isSensitive) {
+      throw new Error(`Memory update rejected for security: ${check.reason || 'sensitive credential or PII detected'}`);
+    }
     return getJarvisDatabase().updateUserMemory(id, patch, normalizeMemoryUserId(userId));
   }
 
@@ -68,12 +76,12 @@ export class MemoryManager {
     return getJarvisDatabase().clearAllUserMemory(normalizeMemoryUserId(userId));
   }
 
-  static getPreferences(): UserPreferences {
-    return getJarvisDatabase().getUserPreferences();
+  static getPreferences(userId: string = 'default'): UserPreferences {
+    return getJarvisDatabase().getUserPreferences(normalizeMemoryUserId(userId));
   }
 
-  static updatePreferences(patch: Partial<UserPreferences>): UserPreferences {
-    return getJarvisDatabase().updateUserPreferences(patch);
+  static updatePreferences(patch: Partial<UserPreferences>, userId: string = 'default'): UserPreferences {
+    return getJarvisDatabase().updateUserPreferences(patch, normalizeMemoryUserId(userId));
   }
 
   static getConversationSummary(sessionId: string): PersistedConversationSummary | null {
@@ -84,12 +92,12 @@ export class MemoryManager {
     return getJarvisDatabase().upsertConversationSummary(input);
   }
 
-  static listConversations(limit: number = 25): ConversationThreadMeta[] {
-    return getJarvisDatabase().listConversations(limit);
+  static listConversations(limit: number = 25, userId?: string): ConversationThreadMeta[] {
+    return getJarvisDatabase().listConversations(limit, userId ? normalizeMemoryUserId(userId) : undefined);
   }
 
-  static searchHistory(query: string, limit: number = 20) {
-    return getJarvisDatabase().searchConversationHistory(query, limit);
+  static searchHistory(query: string, limit: number = 20, userId?: string) {
+    return getJarvisDatabase().searchConversationHistory(query, limit, userId ? normalizeMemoryUserId(userId) : undefined);
   }
 
   /**
@@ -103,12 +111,13 @@ export class MemoryManager {
     maxChars?: number;
     userId?: string;
   }): string {
-    const prefs = this.getPreferences();
+    const uid = normalizeMemoryUserId(params.userId);
+    const prefs = this.getPreferences(uid);
     if (prefs.memoryEnabled === false) {
       return '';
     }
     const maxChars = params.maxChars ?? 1200;
-    const dbMemories = getJarvisDatabase().listUserMemory(undefined, normalizeMemoryUserId(params.userId));
+    const dbMemories = getJarvisDatabase().listUserMemory(undefined, uid);
 
     const queryTokens = new Set(
       `${params.query} ${params.activeTopic || ''}`

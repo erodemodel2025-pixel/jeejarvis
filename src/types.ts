@@ -161,13 +161,73 @@ export type NavigationSectionId =
 
 export type ThemeAccent = 'violet' | 'cyan' | 'amber';
 
+export type AssistantState =
+  | 'idle'
+  | 'listening'
+  | 'processing'
+  | 'planning'
+  | 'executing'
+  | 'waiting_for_approval'
+  | 'speaking'
+  | 'completed'
+  | 'interrupted'
+  | 'error'
+  | 'offline';
+
+export interface ImageAttachmentInput {
+  data: string;
+  mimeType: string;
+  name: string;
+  sizeBytes?: number;
+  captureSource?: 'upload' | 'camera' | 'screen_capture' | 'paste';
+}
+
+export type IntelligenceMode =
+  | 'fast'
+  | 'deep_reasoning'
+  | 'research'
+  | 'coding'
+  | 'learning'
+  | 'creative'
+  | 'document'
+  | 'planning';
+
+export type SpecialistAgentId =
+  | 'general'
+  | 'research'
+  | 'coding'
+  | 'math'
+  | 'document'
+  | 'productivity'
+  | 'creative'
+  | 'planning'
+  | 'knowledge'
+  | 'verification'
+  | 'system_monitor'
+  | 'data_science'
+  | 'workflow_automation'
+  | 'proactive_advisor'
+  | 'jee_coach';
+
+export type PersonalityStyle =
+  | 'professional'
+  | 'concise'
+  | 'detailed'
+  | 'technical'
+  | 'tutor'
+  | 'researcher'
+  | 'natural_voice';
+
 export type ApiProviderId =
   | 'gemini'
   | 'groq'
   | 'cerebras'
+  | 'openrouter'
   | 'openai'
   | 'claude'
   | 'grok'
+  | 'workers_ai'
+  | 'ollama'
   | 'live_search'
   | 'weather'
   | 'calculator'
@@ -177,6 +237,7 @@ export type ApiProviderId =
 
 export type ApiRoutingMode = 'auto' | 'manual';
 export type ApiProviderHealthStatus = 'online' | 'degraded' | 'unavailable';
+export type ProviderVerificationStatus = 'ONLINE' | 'DEGRADED' | 'OFFLINE' | 'NOT CONFIGURED';
 export type AnswerDepth = 'simple' | 'basic' | 'step_by_step' | 'detailed';
 export type ApiProviderTier = 'free_keyless' | 'free_tier_key' | 'paid_key';
 
@@ -206,6 +267,9 @@ export interface ApiProviderInfo {
   requiresKey: boolean;
   keyConfigured: boolean;
   status: ApiProviderHealthStatus;
+  healthStatus?: ProviderVerificationStatus;
+  supportedFeatures?: string[];
+  verifiedAt?: string | null;
   capabilities: string[];
   lastLatencyMs: number | null;
   successCount: number;
@@ -235,6 +299,8 @@ export interface ApiRoutingMetadata {
   routingMode: ApiRoutingMode;
   requestedProvider?: ApiProviderId | null;
   intent: string;
+  intelligenceMode?: IntelligenceMode;
+  specialistAgent?: SpecialistAgentId;
   answerDepth: AnswerDepth;
   fallbackUsed: boolean;
   fallbackReason?: string | null;
@@ -337,6 +403,8 @@ export interface SavedCodeSnippet {
 export type VoiceMode = 'study' | 'jee' | 'rapid_fire' | 'doubt' | 'mock' | 'revision';
 
 export type JeeSubject = 'Physics' | 'Chemistry' | 'Mathematics';
+export type EducationSubject = JeeSubject | 'Biology' | 'Computer Science';
+export type EducationBoard = 'NCERT' | 'Tamil Nadu State Board' | 'CBSE' | 'JEE/NEET';
 export type JeeTargetExam = 'JEE Main' | 'JEE Advanced' | 'Both';
 export type JeeStudentClass = '11' | '12' | 'Dropper';
 
@@ -569,8 +637,14 @@ export interface UserPreferences {
   primaryGeminiModel: string;
   fallbackGeminiModel: string;
   allowFreeExternalFallback: boolean;
+  apiRoutingMode?: ApiRoutingMode;
+  selectedApiProvider?: ApiProviderId | null;
   preferredLanguage: LanguageMode;
   voiceMode: VoiceMode;
+  intelligenceMode?: IntelligenceMode;
+  personalityStyle?: PersonalityStyle;
+  disabledProactiveCategories?: string[];
+  educationBoard?: EducationBoard;
   responseLength: ResponseLengthPreference;
   classroomMode: boolean;
   silenceThresholdMs: number;
@@ -583,6 +657,8 @@ export interface UserPreferences {
   taskRetentionDays?: number;
   dailyRequestBudget: number;
   dailyTokenBudget: number;
+  offlineOllamaEnabled?: boolean;
+  ollamaModel?: string;
   updatedAt?: string;
 }
 
@@ -641,7 +717,7 @@ export interface ResearchReport {
 }
 
 export type VisionTaskMode = 'ocr' | 'vision' | 'both';
-export type VisionCaptureSource = 'upload' | 'paste' | 'screen_capture';
+export type VisionCaptureSource = 'upload' | 'paste' | 'screen_capture' | 'camera';
 
 export interface VisionAnalysisResult {
   ok: boolean;
@@ -808,7 +884,7 @@ export interface AutomationNotification {
 
 export interface PendingConfirmationRecord {
   token: string;
-  module: 'pc_control' | 'automation' | 'research' | 'vision' | 'email' | 'memory' | 'task_planner' | 'knowledge_base' | 'browser';
+  module: 'pc_control' | 'automation' | 'research' | 'vision' | 'email' | 'calendar' | 'memory' | 'task_planner' | 'knowledge_base' | 'browser';
   action: string;
   title: string;
   description: string;
@@ -830,6 +906,8 @@ export interface CentralToolTrace {
     | 'document'
     | 'curiosity'
     | 'email'
+    | 'calendar'
+    | 'image_generation'
     | 'memory'
     | 'knowledge_base'
     | 'browser'
@@ -843,7 +921,7 @@ export interface CentralToolTrace {
   data?: any;
 }
 
-export type SupportedDocumentFormat = 'pdf' | 'docx' | 'txt' | 'md' | 'csv' | 'json';
+export type SupportedDocumentFormat = 'pdf' | 'docx' | 'xlsx' | 'txt' | 'md' | 'csv' | 'json' | 'code';
 
 export interface DocumentAttachment {
   name: string;
@@ -943,6 +1021,8 @@ export type EmailWritingStyle =
   | 'friendly'
   | 'formal'
   | 'casual'
+  | 'polite'
+  | 'short'
   | 'academic'
   | 'persuasive'
   | 'appreciative'
@@ -968,9 +1048,19 @@ export type EmailWorkflowStage =
   | 'awaiting_recipient_choice'
   | 'awaiting_recipient_confirm'
   | 'awaiting_recipient_address'
+  | 'awaiting_subject'
+  | 'awaiting_body'
   | 'awaiting_body_instruction'
   | 'draft_ready'
   | 'awaiting_send_confirmation';
+
+export interface EmailAttachmentInput {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataBase64: string;
+}
 
 export interface EmailComposePreview {
   id?: string;
@@ -980,6 +1070,7 @@ export interface EmailComposePreview {
   bcc?: string;
   subject: string;
   body: string;
+  attachments?: EmailAttachmentInput[];
   style?: EmailWritingStyle;
   recipientName?: string;
   threadId?: string | null;
@@ -989,12 +1080,17 @@ export interface EmailComposePreview {
   draftHash?: string | null;
   scheduledFor?: string | null;
   confirmationToken?: string | null;
+  confirmationState?: 'none' | 'draft' | 'awaiting_confirmation' | 'confirmed' | 'sent';
+  approvedDraftHash?: string | null;
+  lastSentHash?: string | null;
+  gmailMessageId?: string | null;
   status?: 'draft_preview' | 'awaiting_final_confirmation' | 'sent' | 'scheduled' | 'cancelled';
 }
 
 export interface EmailWorkflowState {
   sessionId: string;
   userId: string;
+  draftId?: string | null;
   stage: EmailWorkflowStage;
   mode: 'compose' | 'reply' | 'reply_all' | 'forward';
   recipientQuery?: string | null;
@@ -1002,6 +1098,8 @@ export interface EmailWorkflowState {
   selectedRecipient?: { displayName: string; email: string } | null;
   cc?: string | null;
   bcc?: string | null;
+  subject?: string | null;
+  subjectHint?: string | null;
   instruction?: string | null;
   style?: EmailWritingStyle | null;
   draft?: EmailComposePreview | null;
@@ -1009,6 +1107,8 @@ export interface EmailWorkflowState {
   lastListedMessages?: GmailMessageSummary[];
   confirmationToken?: string | null;
   draftHash?: string | null;
+  approvedDraftHash?: string | null;
+  lastSentHash?: string | null;
   updatedAt: string;
   expiresAt: string;
 }
@@ -1191,4 +1291,401 @@ export interface BrowserPageExtraction {
   restrictedReason?: 'captcha_detected' | 'paywall_or_login_required' | 'ssrf_blocked' | 'fetch_failed' | null;
   error?: string;
 }
+
+export interface CodeArtifactPayload {
+  id: string;
+  title: string;
+  language: string;
+  code: string;
+  previewable: boolean;
+}
+
+export interface ProductivityTaskRecord {
+  id: string;
+  userId: string;
+  title: string;
+  notes: string | null;
+  priority: 'low' | 'medium' | 'high';
+  status: 'todo' | 'in_progress' | 'done';
+  dueAt: string | null;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductivityNoteRecord {
+  id: string;
+  userId: string;
+  title: string;
+  content: string;
+  category: string;
+  pinned: boolean;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CalendarEventRecord {
+  id: string;
+  summary: string;
+  description?: string | null;
+  location?: string | null;
+  start: string;
+  end: string;
+  allDay: boolean;
+  isAllDay?: boolean;
+  htmlLink?: string | null;
+  status?: string;
+  attendees?: Array<string | { email: string; displayName?: string; responseStatus?: string }>;
+}
+
+export interface GeneratedImageRecord {
+  id: string;
+  userId: string;
+  sessionId: string;
+  prompt: string;
+  revisedPrompt?: string | null;
+  modelId: string;
+  aspectRatio: string;
+  quality: string;
+  mimeType: string;
+  imageDataUrl?: string | null;
+  status: 'completed' | 'failed';
+  errorMessage?: string | null;
+  createdAt: string;
+}
+
+export interface ResearchSessionRecord {
+  id: string;
+  userId: string;
+  sessionId: string;
+  query: string;
+  mode: ResearchMode;
+  verificationStatus: ResearchReport['verificationStatus'];
+  freshness: ResearchReport['freshness'];
+  conflictDetected: boolean;
+  conflictNotes?: string | null;
+  consensusSummary: string;
+  claims: ResearchClaimItem[];
+  sources: VerifiedSourceRef[];
+  providersUsed: string[];
+  createdAt: string;
+}
+
+export interface AgentRunRecord {
+  id: string;
+  sessionId: string;
+  userId: string;
+  intelligenceMode: IntelligenceMode;
+  agentId: SpecialistAgentId;
+  agentLabel: string;
+  userQuery: string;
+  providerId?: string | null;
+  modelId?: string | null;
+  status: 'running' | 'completed' | 'failed';
+  latencyMs?: number | null;
+  errorMessage?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
+export type WidgetId =
+  | 'clock'
+  | 'calculator'
+  | 'weather'
+  | 'tasks_notes'
+  | 'code_preview'
+  | 'research_viewer'
+  | 'document_viewer'
+  | 'system_status'
+  | 'email_workspace'
+  | 'calendar'
+  | 'image_studio'
+  | 'hand_control'
+  | 'conversation_summary'
+  | 'data_chart'
+  | 'workspace_tasks'
+  | 'flow_automation'
+  | 'knowledge_graph'
+  | 'system_center';
+
+// ============================================================
+// J.A.R.V.I.S. — NEXT EVOLUTION AUTONOMOUS AI OS INTERFACES
+// ============================================================
+
+export interface JaceContextSnapshot {
+  sessionId: string;
+  userId: string;
+  generatedAt: string;
+  isOffline: boolean;
+  activeTopic: string | null;
+  openWidgets: string[];
+  activeAutonomousTasksCount: number;
+  pendingConfirmationsCount: number;
+  indexedDocumentsCount: number;
+  recentDocumentTitles: string[];
+  dueRemindersCount: number;
+  openIncidentsCount: number;
+  weakJeeChapters: Array<{ subject: string; chapter: string; accuracyPct: number; attempts: number }>;
+  compactSummary: string;
+}
+
+export type ProactiveSuggestionCategory =
+  | 'knowledge_doc'
+  | 'jee_coach'
+  | 'research_conflict'
+  | 'system_health'
+  | 'reminder_schedule'
+  | 'workflow_hint';
+
+export type ProactiveSuggestionStatus = 'active' | 'accepted' | 'dismissed' | 'snoozed';
+
+export interface ProactiveSuggestionRecord {
+  id: string;
+  userId: string;
+  sessionId: string;
+  category: ProactiveSuggestionCategory;
+  title: string;
+  message: string;
+  whySuggested: string;
+  actionLabel: string;
+  actionType: 'chat_prompt' | 'open_widget' | 'open_jee' | 'run_self_heal' | 'create_workflow';
+  actionPayload: Record<string, any>;
+  priority: 'low' | 'medium' | 'high';
+  status: ProactiveSuggestionStatus;
+  snoozedUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type WorkflowNodeType =
+  | 'trigger'
+  | 'research'
+  | 'summarize'
+  | 'knowledge_query'
+  | 'data_profile'
+  | 'notify'
+  | 'reminder'
+  | 'send_email'
+  | 'pc_control'
+  | 'condition';
+
+export interface WorkflowNodeDef {
+  id: string;
+  type: WorkflowNodeType;
+  label: string;
+  config: Record<string, any>;
+  requiresApproval?: boolean;
+  x?: number;
+  y?: number;
+}
+
+export interface WorkflowEdgeDef {
+  id: string;
+  from: string;
+  to: string;
+  conditionLabel?: string;
+}
+
+export interface WorkflowDefinitionRecord {
+  id: string;
+  userId: string;
+  name: string;
+  description: string;
+  triggerType: 'manual' | 'schedule' | 'event';
+  enabled: boolean;
+  nodes: WorkflowNodeDef[];
+  edges: WorkflowEdgeDef[];
+  isBuiltin: boolean;
+  lastRunAt: string | null;
+  lastRunStatus: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkflowExecutionRecord {
+  id: string;
+  workflowId: string;
+  userId: string;
+  dryRun: boolean;
+  status: 'completed' | 'failed' | 'awaiting_approval' | 'blocked';
+  nodeLogs: Array<{
+    nodeId: string;
+    label: string;
+    status: 'completed' | 'skipped' | 'failed' | 'awaiting_approval';
+    outputSummary: string;
+    durationMs: number;
+  }>;
+  errorMessage: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export type KnowledgeNodeType = 'document' | 'research' | 'topic' | 'jee_chapter' | 'task' | 'concept';
+
+export interface KnowledgeGraphNode {
+  id: string;
+  userId: string;
+  nodeType: KnowledgeNodeType;
+  label: string;
+  summary: string;
+  weight: number;
+  metadata: Record<string, any>;
+  updatedAt: string;
+}
+
+export interface KnowledgeGraphEdge {
+  id: string;
+  userId: string;
+  fromNodeId: string;
+  toNodeId: string;
+  relation: string;
+  weight: number;
+  updatedAt: string;
+}
+
+export interface SystemIncidentRecord {
+  id: string;
+  category: string;
+  source: string;
+  severity: 'info' | 'warn' | 'error' | 'critical';
+  title: string;
+  message: string;
+  rootCauseHint: string | null;
+  status: 'open' | 'resolved' | 'healed';
+  resolutionNote: string | null;
+  occurrenceCount: number;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+}
+
+export interface DigitalTwinSnapshot {
+  generatedAt: string;
+  runtime: 'node_express' | 'cloudflare_worker';
+  agentCount: number;
+  widgetCount: number;
+  apiRoutesCount: number;
+  builtinPluginsCount: number;
+  providersConfigured: Array<{ id: string; configured: boolean; tier: string }>;
+  databaseCounts: Record<string, number>;
+  recentOpenIncidents: number;
+  activeTasksCount: number;
+  envFlags: Record<string, boolean>;
+}
+
+export interface DatasetColumnProfile {
+  name: string;
+  inferredType: 'number' | 'string' | 'boolean' | 'date' | 'mixed' | 'empty';
+  nonNullCount: number;
+  nullCount: number;
+  uniqueCount: number;
+  min?: number | string | null;
+  max?: number | string | null;
+  mean?: number | null;
+  median?: number | null;
+  stdDev?: number | null;
+  topValues?: Array<{ value: string; count: number }>;
+  anomalyIndices?: number[];
+}
+
+export interface DatasetAnalysisResult {
+  ok: boolean;
+  format: 'csv' | 'json';
+  rowCount: number;
+  columnCount: number;
+  duplicateRowCount: number;
+  columns: DatasetColumnProfile[];
+  anomaliesSummary: string[];
+  cleanedPreviewRows: Array<Record<string, any>>;
+  cleanedCsvPreview?: string;
+  error?: string;
+}
+
+export interface ExperimentEvaluationResult {
+  id: string;
+  prompt: string;
+  evaluatedAt: string;
+  results: Array<{
+    providerId: string;
+    modelId: string;
+    ok: boolean;
+    latencyMs: number;
+    outputText: string;
+    error?: string | null;
+    rubric: {
+      overallScore: number;
+      completenessScore: number;
+      formattingScore: number;
+      honestyScore: number;
+      notes: string[];
+    };
+  }>;
+}
+
+export interface PluginDefinitionRecord {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  category: 'math' | 'web' | 'code' | 'data' | 'desktop' | 'workspace';
+  permissions: string[];
+  enabled: boolean;
+  isBuiltin: boolean;
+  status: 'active' | 'disabled' | 'requires_config';
+  updatedAt: string;
+}
+
+// ============================================================
+// JEE JARVIS 2.0 — HYBRID MULTI-PLATFORM AUTH & CROSS-DEVICE SYNC
+// ============================================================
+
+export type ClientPlatformType = 'web' | 'pwa_android' | 'pwa_ios' | 'pwa_desktop' | 'tauri_windows';
+
+export interface JarvisAccountProfile {
+  id: string;
+  email: string;
+  displayName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeviceRegistrationRecord {
+  id: string;
+  userId: string;
+  deviceName: string;
+  platform: ClientPlatformType;
+  userAgent: string | null;
+  hasPushSubscription: boolean;
+  lastSyncAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotificationPreferencesRecord {
+  userId: string;
+  enabled: boolean;
+  desktopNative: boolean;
+  pushEnabled: boolean;
+  remindersEnabled: boolean;
+  syncAlertsEnabled: boolean;
+  updatedAt: string;
+}
+
+export type SyncEntityType = 'conversation' | 'message' | 'memory' | 'reminder' | 'task' | 'preferences';
+
+export interface SyncEventRecord {
+  seq: number;
+  eventId: string;
+  userId: string;
+  entityType: SyncEntityType;
+  entityId: string;
+  action: 'upsert' | 'delete';
+  payload: Record<string, any>;
+  clientMutationId: string | null;
+  originDeviceId: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+
 

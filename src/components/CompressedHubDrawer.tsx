@@ -29,25 +29,46 @@ import {
   ChevronDown,
   Laptop,
   Mail,
+  Cloud,
+  Smartphone,
+  LogIn,
+  LogOut,
+  Wifi,
+  WifiOff,
+  Sliders,
 } from 'lucide-react';
 import type { DailyMissionPlan } from '../jee/jeeIntelligenceEngine';
+import { INTELLIGENCE_MODES, PERSONALITY_STYLE_CATALOG } from '../config/modelConfig';
+import { JARVIS_WIDGET_CATALOG } from './widgets/JarvisWidgetsHub';
 import { CREATOR_IDENTITY } from '../intelligence/creatorIdentity';
 import { memoryService, type ServerMemoryRecord } from '../services/memoryService';
-import type { CompanionBridgeState } from '../services/companionClientService';
+import { companionClientService, type CompanionBridgeState } from '../services/companionClientService';
+import { hybridSyncClient, type HybridSyncState } from '../services/hybridSyncClient';
+import {
+  getPersistentDeviceId,
+  getPlatformBadgeLabel,
+  requestNotificationPermissionSafely,
+  sendCrossPlatformNotification,
+} from '../services/platformBridge';
 import type { GmailAuthState } from '../services/gmailAuthService';
 import type {
+  ApiProviderId,
   ApiProviderInfo,
+  ApiRoutingMode,
   AutomationLogRecord,
   ConversationSummaryRecord,
+  EducationBoard,
   FileSearchResultItem,
   FishVoiceOption,
   GeminiModelCatalogEntry,
   HudIntensity,
+  IntelligenceMode,
   JeeAnalyticsSummary,
   JeeOverlaySection,
   LanguageMode,
   ModelRouterConfig,
   PendingConfirmationRecord,
+  PersonalityStyle,
   ReminderRecord,
   ResponseLengthPreference,
   SystemMetricsSnapshot,
@@ -55,6 +76,7 @@ import type {
   UserPreferences,
   VoiceInputMode,
   VoiceMode,
+  WidgetId,
 } from '../types';
 
 interface CompressedHubDrawerProps {
@@ -62,6 +84,21 @@ interface CompressedHubDrawerProps {
   onClose: () => void;
   voiceMode: VoiceMode;
   onChangeVoiceMode: (mode: VoiceMode) => void;
+  intelligenceMode?: IntelligenceMode;
+  onChangeIntelligenceMode?: (mode: IntelligenceMode) => void;
+  personalityStyle?: PersonalityStyle;
+  onChangePersonalityStyle?: (style: PersonalityStyle) => void;
+  hybridSyncState?: HybridSyncState;
+  educationBoard?: EducationBoard;
+  onChangeEducationBoard?: (board: EducationBoard) => void;
+  apiRoutingMode?: ApiRoutingMode;
+  selectedApiProvider?: ApiProviderId | null;
+  onChangeApiRouting?: (mode: ApiRoutingMode, provider: ApiProviderId | null) => void;
+  offlineOllamaEnabled?: boolean;
+  ollamaModel?: string;
+  onChangeOllamaSettings?: (enabled: boolean, model: string) => void;
+  widgets?: Record<string, { open: boolean; minimized: boolean }>;
+  onToggleWidget?: (id: WidgetId) => void;
   languageMode: LanguageMode;
   onChangeLanguageMode: (lang: LanguageMode) => void;
   voiceInputMode: VoiceInputMode;
@@ -114,8 +151,9 @@ interface CompressedHubDrawerProps {
   onConnectCompanion?: (url: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   onDisconnectCompanion?: () => void;
   gmailState?: GmailAuthState;
-  onConnectGmail?: (includeSend?: boolean) => void;
+  onConnectGmail?: (includeSend?: boolean, includeCalendar?: boolean) => void;
   onDisconnectGmail?: () => Promise<void> | void;
+  onOpenEmailWorkspace?: () => void;
 }
 
 const VOICE_MODES: Array<{ id: VoiceMode; label: string }> = [
@@ -133,12 +171,27 @@ const EDUCATIONAL_MODES: Array<{ id: 'standard' | 'fast' | 'socratic' | 'mcq'; l
   { id: 'mcq', label: 'MCQ' },
 ];
 
+const EDUCATION_BOARDS: EducationBoard[] = ['NCERT', 'Tamil Nadu State Board', 'CBSE', 'JEE/NEET'];
+
+const ROUTABLE_PROVIDERS: Array<{ id: ApiProviderId; label: string }> = [
+  { id: 'gemini', label: 'Google Gemini' },
+  { id: 'groq', label: 'Groq LPU' },
+  { id: 'cerebras', label: 'Cerebras' },
+  { id: 'openrouter', label: 'OpenRouter' },
+  { id: 'workers_ai', label: 'Cloudflare Workers AI' },
+  { id: 'openai', label: 'OpenAI GPT' },
+  { id: 'claude', label: 'Anthropic Claude' },
+  { id: 'grok', label: 'xAI Grok' },
+  { id: 'ollama', label: 'Local Ollama (Offline)' },
+];
+
 const LANGUAGES: Array<{ id: LanguageMode; label: string }> = [
   { id: 'auto', label: 'Auto' },
   { id: 'en', label: 'English' },
   { id: 'en-IN', label: 'English (IN)' },
   { id: 'tanglish', label: 'Tanglish' },
   { id: 'ta', label: 'Tamil' },
+  { id: 'hi', label: 'Hindi' },
 ];
 
 const INPUT_MODES: Array<{ id: VoiceInputMode; label: string }> = [
@@ -158,6 +211,21 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
   onClose,
   voiceMode,
   onChangeVoiceMode,
+  intelligenceMode = 'fast',
+  onChangeIntelligenceMode,
+  personalityStyle = 'professional',
+  onChangePersonalityStyle,
+  hybridSyncState,
+  educationBoard = 'NCERT',
+  onChangeEducationBoard,
+  apiRoutingMode = 'auto',
+  selectedApiProvider = null,
+  onChangeApiRouting,
+  offlineOllamaEnabled = false,
+  ollamaModel = 'llama3.2',
+  onChangeOllamaSettings,
+  widgets,
+  onToggleWidget,
   languageMode,
   onChangeLanguageMode,
   voiceInputMode,
@@ -207,9 +275,22 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
   gmailState,
   onConnectGmail,
   onDisconnectGmail,
+  onOpenEmailWorkspace,
 }) => {
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
-  const [gmailAllowSendOptIn, setGmailAllowSendOptIn] = useState<boolean>(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authEmail, setAuthEmail] = useState<string>('');
+  const [authPassword, setAuthPassword] = useState<string>('');
+  const [authDisplayName, setAuthDisplayName] = useState<string>('');
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncingNow, setSyncingNow] = useState<boolean>(false);
+  const [gmailAllowSendOptIn, setGmailAllowSendOptIn] = useState<boolean>(true);
+  const [gmailAllowCalendarOptIn, setGmailAllowCalendarOptIn] = useState<boolean>(true);
+  const [ollamaCheckStatus, setOllamaCheckStatus] = useState<{ checking: boolean; running: boolean | null; models: string[]; error?: string }>({
+    checking: false,
+    running: null,
+    models: [],
+  });
   const [disconnectingGmail, setDisconnectingGmail] = useState<boolean>(false);
   const [companionUrlInput, setCompanionUrlInput] = useState<string>(companionState?.url || 'http://127.0.0.1:8765');
   const [companionTokenInput, setCompanionTokenInput] = useState<string>('');
@@ -604,6 +685,127 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
           </div>
         </section>
 
+        {/* Intelligence Core & Floating Widgets */}
+        {(onChangeIntelligenceMode || onToggleWidget) && (
+          <section aria-label="Intelligence Core" className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Intelligence Core & HUD Widgets
+            </h3>
+            <div className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] p-3.5 space-y-3">
+              {onChangeIntelligenceMode && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                    Intelligence Mode
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {Object.values(INTELLIGENCE_MODES).map((modeDef) => (
+                      <button
+                        key={modeDef.id}
+                        type="button"
+                        onClick={() => onChangeIntelligenceMode(modeDef.id)}
+                        title={modeDef.description}
+                        className={`px-2.5 py-1.5 rounded-lg border text-left text-xs font-medium transition-colors ${
+                          intelligenceMode === modeDef.id
+                            ? 'bg-sky-600 dark:bg-cyan-500/20 border-sky-600 dark:border-cyan-400/60 text-white dark:text-cyan-100'
+                            : 'bg-white dark:bg-white/[0.03] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
+                        }`}
+                      >
+                        {modeDef.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {onChangePersonalityStyle && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-sky-500 dark:text-cyan-400" />
+                      Personality Style
+                    </span>
+                    <span className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400">
+                      {PERSONALITY_STYLE_CATALOG[personalityStyle]?.label || personalityStyle}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {Object.values(PERSONALITY_STYLE_CATALOG).map((styleDef) => (
+                      <button
+                        key={styleDef.id}
+                        type="button"
+                        onClick={() => onChangePersonalityStyle(styleDef.id)}
+                        title={styleDef.description}
+                        className={`px-2.5 py-1.5 rounded-lg border text-left text-[11px] font-medium transition-colors truncate ${
+                          personalityStyle === styleDef.id
+                            ? 'bg-sky-600 dark:bg-cyan-500/20 border-sky-600 dark:border-cyan-400/60 text-white dark:text-cyan-100'
+                            : 'bg-white dark:bg-white/[0.03] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
+                        }`}
+                      >
+                        {styleDef.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {onChangeEducationBoard && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                    Education Board / Curriculum
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {EDUCATION_BOARDS.map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => onChangeEducationBoard(b)}
+                        className={`px-2.5 py-1.5 rounded-lg border text-left text-[11px] font-medium transition-colors truncate ${
+                          educationBoard === b
+                            ? 'bg-sky-600 dark:bg-cyan-500/20 border-sky-600 dark:border-cyan-400/60 text-white dark:text-cyan-100'
+                            : 'bg-white dark:bg-white/[0.03] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {b}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {onToggleWidget && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                    Floating HUD Widgets
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {JARVIS_WIDGET_CATALOG.map((w) => {
+                      const isOpenWidget = Boolean(widgets?.[w.id]?.open && !widgets?.[w.id]?.minimized);
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => {
+                            onToggleWidget(w.id);
+                            onClose();
+                          }}
+                          title={w.description}
+                          className={`px-2.5 py-1.5 rounded-lg border text-left text-[11.5px] font-medium transition-colors truncate ${
+                            isOpenWidget
+                              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-800 dark:text-emerald-200'
+                              : 'bg-white dark:bg-white/[0.03] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-sky-400/50'
+                          }`}
+                        >
+                          {w.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
         {/* Section 3: About */}
         <section aria-label="About" className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -615,16 +817,325 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                 {CREATOR_IDENTITY.projectName}
               </span>
               <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                v2.0
+                Core v3.0
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Voice-first personal AI assistant and JEE learning companion.
+              Just A Rather Very Intelligent System — General-purpose personal AI assistant for reasoning, coding, live research, document & vision analysis, productivity, and optional STEM study.
             </p>
             <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>{CREATOR_IDENTITY.developerCredit}</span>
               <span className="font-mono text-sky-700 dark:text-cyan-300">Class {CREATOR_IDENTITY.creatorClass}</span>
             </div>
+          </div>
+        </section>
+
+        {/* Cross-Device Account, Sync, Registered Devices & Notifications */}
+        <section aria-label="Account and Cross-Device Sync" className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Account &amp; Cross-Device Sync
+            </h3>
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-mono px-2 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-slate-600 dark:text-cyan-200">
+              {getPlatformBadgeLabel()}
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-3">
+            {/* Transport & Queue Status */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                {hybridSyncState?.connectedTransport === 'offline' ? (
+                  <WifiOff className="w-3.5 h-3.5 text-amber-500" />
+                ) : (
+                  <Cloud className="w-3.5 h-3.5 text-sky-500 dark:text-cyan-400" />
+                )}
+                <span className="font-medium text-slate-800 dark:text-slate-200">
+                  {hybridSyncState?.account
+                    ? hybridSyncState.connectedTransport === 'websocket'
+                      ? 'Live Sync (WebSocket)'
+                      : hybridSyncState.connectedTransport === 'sse'
+                      ? 'Live Sync (Stream)'
+                      : hybridSyncState.connectedTransport === 'offline'
+                      ? 'Offline Queue Active'
+                      : 'Cloud Sync Connected'
+                    : 'Local Device Mode'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                {(hybridSyncState?.pendingMutationsCount ?? 0) > 0 && (
+                  <span className="text-amber-600 dark:text-amber-300">
+                    {hybridSyncState?.pendingMutationsCount} queued
+                  </span>
+                )}
+                {hybridSyncState?.account && (
+                  <button
+                    type="button"
+                    disabled={syncingNow}
+                    onClick={async () => {
+                      setSyncingNow(true);
+                      setSyncNotice(null);
+                      try {
+                        await hybridSyncClient.flushOfflineQueue();
+                        await hybridSyncClient.pullMissedEvents();
+                        const prefs = await memoryService.loadPreferences();
+                        onPreferencesSynced?.(prefs);
+                        await memoryService.syncFromServer();
+                        setSyncNotice('Memory, preferences, and devices synced.');
+                      } finally {
+                        setSyncingNow(false);
+                      }
+                    }}
+                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-cyan-200 inline-flex items-center gap-1"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${syncingNow ? 'animate-spin' : ''}`} />
+                    Sync Now
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Account Auth Card */}
+            {hybridSyncState?.account ? (
+              <div className="p-3 rounded-lg bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                      {hybridSyncState.account.displayName}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {hybridSyncState.account.email}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await hybridSyncClient.logout();
+                      memoryService.setActiveUserId('default');
+                      setSyncNotice('Signed out of synced cloud account.');
+                    }}
+                    className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/[0.06] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Sign Out
+                  </button>
+                </div>
+
+                {/* Registered Devices */}
+                <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.07] space-y-1.5">
+                  <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5 text-sky-500" />
+                      Synced Devices ({hybridSyncState.devices.length})
+                    </span>
+                  </div>
+                  <div className="space-y-1 max-h-36 overflow-y-auto">
+                    {hybridSyncState.devices.map((dev) => {
+                      const isThisDevice = dev.id === getPersistentDeviceId();
+                      return (
+                        <div
+                          key={dev.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.06] text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                              {dev.deviceName} {isThisDevice ? '· This device' : ''}
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {dev.platform.replace('_', ' ')} · Seen {new Date(dev.lastSyncAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                          {!isThisDevice && (
+                            <button
+                              type="button"
+                              onClick={() => void hybridSyncClient.removeDevice(dev.id)}
+                              aria-label={`Remove ${dev.deviceName}`}
+                              className="p-1.5 rounded text-slate-400 hover:text-rose-500"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Notification Preferences */}
+                <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.07] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-sky-500" />
+                      Notification Preferences
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const perm = await requestNotificationPermissionSafely();
+                          setSyncNotice(
+                            perm === 'granted'
+                              ? 'Native/browser notifications enabled.'
+                              : 'Notification permission not granted yet.'
+                          );
+                        }}
+                        className="px-2 py-1 rounded bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200 dark:hover:bg-white/[0.1] text-[10.5px] font-medium text-slate-700 dark:text-slate-200"
+                      >
+                        Enable Alerts
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const sent = await sendCrossPlatformNotification(
+                            'J.A.R.V.I.S. Sync Active',
+                            'Cross-device reminders and alerts are operational.'
+                          );
+                          setSyncNotice(
+                            sent
+                              ? 'Test notification delivered.'
+                              : 'Grant notification permission first to preview alerts.'
+                          );
+                        }}
+                        className="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-[10.5px] font-medium text-sky-700 dark:text-cyan-200"
+                      >
+                        Test
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    {(
+                      [
+                        ['enabled', 'All Alerts'],
+                        ['desktopNative', 'Desktop / OS'],
+                        ['remindersEnabled', 'Reminders'],
+                        ['syncAlertsEnabled', 'Sync Events'],
+                      ] as const
+                    ).map(([key, label]) => {
+                      const prefsObj = hybridSyncState.notificationPreferences;
+                      const active = prefsObj ? Boolean(prefsObj[key]) : true;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => void hybridSyncClient.updateNotificationPreferences({ [key]: !active })}
+                          className={`min-h-[34px] px-2.5 py-1 rounded-lg border flex items-center justify-between transition-colors ${
+                            active
+                              ? 'bg-sky-600/10 dark:bg-cyan-500/15 border-sky-500/40 text-sky-800 dark:text-cyan-100'
+                              : 'bg-slate-50 dark:bg-white/[0.02] border-slate-200 dark:border-white/10 text-slate-500'
+                          }`}
+                        >
+                          <span>{label}</span>
+                          <span className="font-mono text-[10px]">{active ? 'ON' : 'OFF'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSyncNotice(null);
+                  const res =
+                    authMode === 'register'
+                      ? await hybridSyncClient.register({
+                          email: authEmail.trim(),
+                          password: authPassword,
+                          displayName: authDisplayName.trim() || undefined,
+                        })
+                      : await hybridSyncClient.login({
+                          email: authEmail.trim(),
+                          password: authPassword,
+                        });
+                  if (res.ok) {
+                    setAuthPassword('');
+                    setSyncNotice('Signed in. Syncing memory and workspace...');
+                    const prefs = await memoryService.loadPreferences();
+                    onPreferencesSynced?.(prefs);
+                    await memoryService.syncFromServer();
+                  } else if (res.error) {
+                    setSyncNotice(res.error);
+                  }
+                }}
+                className="space-y-2.5"
+              >
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Sign in once to synchronize memory, conversations, reminders, tasks, and preferences across Browser, PWA, and Windows Desktop.
+                </p>
+                <div className="inline-flex rounded-lg p-0.5 bg-slate-200/70 dark:bg-black/40 border border-slate-200 dark:border-white/10 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode('login')}
+                    className={`px-3 py-1 rounded-md font-medium ${
+                      authMode === 'login'
+                        ? 'bg-white dark:bg-sky-500/25 text-slate-900 dark:text-cyan-100 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode('register')}
+                    className={`px-3 py-1 rounded-md font-medium ${
+                      authMode === 'register'
+                        ? 'bg-white dark:bg-sky-500/25 text-slate-900 dark:text-cyan-100 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Create Account
+                  </button>
+                </div>
+
+                {authMode === 'register' && (
+                  <input
+                    type="text"
+                    value={authDisplayName}
+                    onChange={(e) => setAuthDisplayName(e.target.value)}
+                    placeholder="Display name (e.g., Sharan)"
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/12 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500 dark:focus:border-cyan-400"
+                  />
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="email"
+                    required
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    placeholder="Email address"
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/12 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500 dark:focus:border-cyan-400"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder="Password (min 8 chars)"
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/12 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500 dark:focus:border-cyan-400"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={Boolean(hybridSyncState?.authLoading)}
+                  className="w-full min-h-[40px] px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  {hybridSyncState?.authLoading
+                    ? 'Connecting...'
+                    : authMode === 'register'
+                    ? 'Create Synced Account'
+                    : 'Sign In & Sync Devices'}
+                </button>
+              </form>
+            )}
+
+            {(hybridSyncState?.authError || syncNotice) && (
+              <div className="text-[11px] text-sky-700 dark:text-cyan-200 bg-sky-500/10 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
+                {syncNotice || hybridSyncState?.authError}
+              </div>
+            )}
           </div>
         </section>
 
@@ -657,14 +1168,19 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
               </div>
 
               {gmailState?.error && (
-                <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
-                  {gmailState.error}
-                </p>
+                <div className="text-xs text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-2 space-y-1">
+                  <p>{gmailState.error}</p>
+                  {gmailState.redirectUri && (
+                    <p className="text-[11px] font-mono break-all opacity-90">
+                      Callback URI: {gmailState.redirectUri}
+                    </p>
+                  )}
+                </div>
               )}
 
-              {!gmailState?.connected && gmailState?.configured === false && (
+              {!gmailState?.connected && gmailState?.configured === false && !gmailState?.error && (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Google authentication is not configured yet on this server.
+                  Google OAuth requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server. Click Connect Gmail to view the exact callback URL setup.
                 </p>
               )}
 
@@ -677,46 +1193,92 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                       onChange={(e) => setGmailAllowSendOptIn(e.target.checked)}
                       className="mt-0.5 rounded border-slate-300 dark:border-white/20 text-sky-600 focus:ring-sky-500"
                     />
-                    <span>Also allow sending emails (always requires your explicit confirmation before sending)</span>
+                    <span>Allow sending & drafting emails + contacts lookup (always confirms with you before sending)</span>
+                  </label>
+                  <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={gmailAllowCalendarOptIn}
+                      onChange={(e) => setGmailAllowCalendarOptIn(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 dark:border-white/20 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span>Also allow Google Calendar (agenda, availability & confirmed event scheduling)</span>
                   </label>
                   <button
                     type="button"
-                    disabled={gmailState?.isSigningIn || gmailState?.configured === false}
-                    onClick={() => onConnectGmail(gmailAllowSendOptIn)}
-                    className="w-full min-h-[38px] px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-medium text-xs transition-colors disabled:opacity-50"
+                    onClick={() => onConnectGmail(gmailAllowSendOptIn, gmailAllowCalendarOptIn)}
+                    className="w-full min-h-[38px] px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-medium text-xs transition-colors"
                   >
-                    {gmailState?.isSigningIn ? 'Redirecting to Google...' : 'Connect Gmail'}
+                    {gmailState?.isSigningIn ? 'Connect Google (Retry Sign-In)' : 'Connect Google Account'}
                   </button>
+                  {gmailState?.pendingAuthUrl && (
+                    <a
+                      href={gmailState.pendingAuthUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full text-center min-h-[34px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-cyan-200 text-xs font-medium hover:bg-sky-500/20 transition-colors"
+                    >
+                      Continue Google Sign-In in New Tab
+                    </a>
+                  )}
+                  {onOpenEmailWorkspace && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenEmailWorkspace();
+                        onClose();
+                      }}
+                      className="w-full min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-white/15 hover:bg-slate-100 dark:hover:bg-white/[0.08] text-xs font-medium transition-colors"
+                    >
+                      Open Email Workspace
+                    </button>
+                  )}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  {!gmailState.canSend && (
-                    <button
-                      type="button"
-                      disabled={gmailState.isSigningIn}
-                      onClick={() => onConnectGmail(true)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 dark:bg-cyan-500/15 text-sky-800 dark:text-cyan-200 text-xs font-medium hover:bg-sky-500/20 transition-colors"
-                    >
-                      Enable Send Permission
-                    </button>
-                  )}
-                  {onDisconnectGmail && (
-                    <button
-                      type="button"
-                      disabled={disconnectingGmail}
-                      onClick={async () => {
-                        setDisconnectingGmail(true);
-                        try {
-                          await onDisconnectGmail();
-                        } finally {
-                          setDisconnectingGmail(false);
-                        }
-                      }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-medium hover:bg-rose-500/20 transition-colors disabled:opacity-50"
-                    >
-                      {disconnectingGmail ? 'Disconnecting...' : 'Disconnect Gmail'}
-                    </button>
-                  )}
+                <div className="space-y-2">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Google Calendar: {gmailState.canWriteCalendar ? 'Read & Write enabled' : gmailState.canReadCalendar ? 'Read-only enabled' : 'Not yet authorized'}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onOpenEmailWorkspace && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenEmailWorkspace();
+                          onClose();
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-xs font-medium transition-colors"
+                      >
+                        Open Email Workspace
+                      </button>
+                    )}
+                    {(!gmailState.canSend || !gmailState.canWriteCalendar) && (
+                      <button
+                        type="button"
+                        onClick={() => onConnectGmail(true, true)}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 dark:bg-cyan-500/15 text-sky-800 dark:text-cyan-200 text-xs font-medium hover:bg-sky-500/20 transition-colors"
+                      >
+                        Enable Send & Calendar
+                      </button>
+                    )}
+                    {onDisconnectGmail && (
+                      <button
+                        type="button"
+                        disabled={disconnectingGmail}
+                        onClick={async () => {
+                          setDisconnectingGmail(true);
+                          try {
+                            await onDisconnectGmail();
+                          } finally {
+                            setDisconnectingGmail(false);
+                          }
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-medium hover:bg-rose-500/20 transition-colors disabled:opacity-50"
+                      >
+                        {disconnectingGmail ? 'Disconnecting...' : 'Disconnect Google'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -961,9 +1523,9 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                 </form>
               </div>
 
-              {/* JEE Study Quick Links */}
+              {/* Learning Mode Study Tools */}
               <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 space-y-2">
-                <div className="text-xs font-medium text-slate-800 dark:text-slate-200">JEE Tools</div>
+                <div className="text-xs font-medium text-slate-800 dark:text-slate-200">Learning Mode & Study Tools</div>
                 <div className="flex flex-wrap gap-1.5">
                   {studyTools.map((tool) => (
                     <button
@@ -1470,6 +2032,104 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                   </div>
                 )}
 
+                {onChangeApiRouting && (
+                  <div className="space-y-2 pt-1 border-t border-slate-200/80 dark:border-white/[0.06]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 font-medium">API Routing Mode</span>
+                      <div className="inline-flex rounded-lg p-0.5 bg-slate-200/70 dark:bg-black/40 border border-slate-200 dark:border-white/10">
+                        {(['auto', 'manual'] as const).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => onChangeApiRouting(m, m === 'auto' ? null : (selectedApiProvider || 'gemini'))}
+                            className={`px-2.5 py-0.5 rounded text-[10.5px] font-medium capitalize ${
+                              apiRoutingMode === m
+                                ? 'bg-white dark:bg-sky-500/25 text-slate-900 dark:text-cyan-100 shadow-sm'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {apiRoutingMode === 'manual' && (
+                      <label className="block space-y-1">
+                        <span className="block text-[10.5px] text-slate-500">Preferred Provider</span>
+                        <select
+                          value={selectedApiProvider || 'gemini'}
+                          onChange={(e) => onChangeApiRouting('manual', e.target.value as ApiProviderId)}
+                          className="w-full bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1 text-[11px]"
+                        >
+                          {ROUTABLE_PROVIDERS.map((rp) => (
+                            <option key={rp.id} value={rp.id}>{rp.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                {onChangeOllamaSettings && (
+                  <div className="space-y-2 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-700 dark:text-slate-200 font-medium">
+                        Offline Local AI (Ollama)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onChangeOllamaSettings(!offlineOllamaEnabled, ollamaModel)}
+                        className={`px-2.5 py-0.5 rounded border text-[10.5px] font-medium ${
+                          offlineOllamaEnabled
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-500'
+                        }`}
+                      >
+                        {offlineOllamaEnabled ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <select
+                        value={ollamaModel}
+                        onChange={(e) => onChangeOllamaSettings(offlineOllamaEnabled, e.target.value)}
+                        aria-label="Ollama model"
+                        className="flex-1 bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1 text-[11px]"
+                      >
+                        {Array.from(new Set([ollamaModel, 'llama3.2', 'qwen2.5:7b', 'mistral', ...ollamaCheckStatus.models])).map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={ollamaCheckStatus.checking}
+                        onClick={async () => {
+                          setOllamaCheckStatus((p) => ({ ...p, checking: true }));
+                          const st = await companionClientService.checkOllamaStatus();
+                          setOllamaCheckStatus({
+                            checking: false,
+                            running: st.running,
+                            models: st.models,
+                            error: st.error,
+                          });
+                          if (st.running && st.models.length > 0 && !st.models.includes(ollamaModel)) {
+                            onChangeOllamaSettings(offlineOllamaEnabled, st.models[0]);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-cyan-200 text-[10.5px] font-medium shrink-0"
+                      >
+                        {ollamaCheckStatus.checking ? '...' : 'Check Ollama'}
+                      </button>
+                    </div>
+                    {ollamaCheckStatus.running !== null && (
+                      <div className={`text-[10.5px] ${ollamaCheckStatus.running ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}`}>
+                        {ollamaCheckStatus.running
+                          ? `Ollama running (${ollamaCheckStatus.models.length} local model${ollamaCheckStatus.models.length === 1 ? '' : 's'})`
+                          : ollamaCheckStatus.error || 'Ollama not detected on 127.0.0.1:11434.'}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {budgetUsage && (
                   <div className="text-[10.5px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
                     <span>Daily Usage</span>
@@ -1480,20 +2140,47 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                 )}
 
                 {providerList.length > 0 && (
-                  <div className="space-y-1 pt-1 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="space-y-1.5 pt-1.5 border-t border-slate-200/80 dark:border-white/[0.06]">
                     {providerList
-                      .filter((p) => ['gemini', 'groq', 'cerebras'].includes(p.id))
-                      .map((p) => (
-                        <div key={p.id} className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                            <Cpu className="w-3 h-3 text-slate-400" />
-                            {p.name}
-                          </span>
-                          <span className={p.status === 'online' && p.keyConfigured ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
-                            {!p.keyConfigured ? 'Not configured' : p.status}
-                          </span>
-                        </div>
-                      ))}
+                      .filter((p) => ['gemini', 'groq', 'cerebras', 'openrouter', 'workers_ai', 'ollama', 'openai', 'claude', 'grok'].includes(p.id))
+                      .map((p) => {
+                        const badge =
+                          p.healthStatus ||
+                          (!p.keyConfigured
+                            ? 'NOT CONFIGURED'
+                            : p.status === 'online'
+                            ? 'ONLINE'
+                            : p.status === 'degraded'
+                            ? 'DEGRADED'
+                            : 'OFFLINE');
+                        const badgeTone =
+                          badge === 'ONLINE'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : badge === 'DEGRADED'
+                            ? 'text-amber-600 dark:text-amber-300'
+                            : badge === 'OFFLINE'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-slate-400';
+                        return (
+                          <div key={p.id} className="space-y-0.5 text-[11px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-700 dark:text-slate-200 flex items-center gap-1 truncate">
+                                <Cpu className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span className="truncate">{p.name}</span>
+                              </span>
+                              <span className={`font-mono text-[10px] shrink-0 ${badgeTone}`}>
+                                {badge}
+                                {p.lastLatencyMs !== null && p.lastLatencyMs !== undefined ? ` · ${p.lastLatencyMs}ms` : ''}
+                              </span>
+                            </div>
+                            {p.lastError && badge !== 'ONLINE' && (
+                              <div className="text-[10px] text-rose-500/90 dark:text-rose-300/80 pl-4 truncate">
+                                {p.lastError}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                   </div>
                 )}
               </div>

@@ -33,6 +33,21 @@ export class DiagnosticsService {
       suggestion: safeSuggestion,
     });
 
+    if (input.severity === 'error' || input.severity === 'critical' || input.severity === 'warn') {
+      try {
+        db.recordSystemIncident({
+          category: input.category,
+          source: input.source,
+          severity: input.severity || 'error',
+          title: `${input.category} error in ${input.source}`,
+          message: safeMsg,
+          rootCauseHint: safeSuggestion,
+        });
+      } catch {
+        // non-fatal incident mirror
+      }
+    }
+
     if (input.notifyIfRepeated !== false && (input.severity === 'error' || input.severity === 'critical')) {
       const recent = db.listDiagnosticEvents(12);
       const fifteenMinAgo = Date.now() - 15 * 60_000;

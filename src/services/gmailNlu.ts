@@ -182,8 +182,15 @@ export function parseGmailNluIntent(text: string): ParsedEmailIntent | null {
     };
   }
 
-  // Forward
-  if (/\bforward\b/i.test(lower)) {
+  // Forward (explicit forwarding action ONLY — NEVER match "looking forward to"!)
+  const isLookingForwardPhrase = /\blooking\s+forward\s+to\b/i.test(lower);
+  const isExplicitForwardCommand =
+    !isLookingForwardPhrase &&
+    (/^(?:please\s+)?forward\b/i.test(lower) ||
+      /\bforward\s+(?:this|that|the|last|latest|first|second|third|it|an?\s+e-?mail|e-?mail|mail|message)\b/i.test(
+        lower
+      ));
+  if (isExplicitForwardCommand) {
     const toM = clean.match(/\bto\s+([^\s,;<>]+@[^\s,;<>]+|[A-Za-z0-9 ._-]{2,40}?)(?:\s+(?:saying|with|that)\b|[.?!]*$)/i);
     const instrM = clean.match(/\b(?:saying|with|note)\s+(.+)$/i);
     const rawTarget = toM?.[1]?.trim();
@@ -225,19 +232,22 @@ export function parseGmailNluIntent(text: string): ParsedEmailIntent | null {
   if (/\b(send|compose|write|draft|mail|e-?mail)\b/i.test(lower) || hasImplicitCompose) {
     const ccM = clean.match(/\bcc\s+([^\s,;<>]+@[^\s,;<>]+)/i);
     const bccM = clean.match(/\bbcc\s+([^\s,;<>]+@[^\s,;<>]+)/i);
-    const subjM = clean.match(/\bsubject\s*(?:is|:)?\s*["']?([^"'\n]+?)["']?(?:\s+(?:about|saying|body)\b|$)/i);
+    const subjM = clean.match(/\bsubject\s*(?:is|:|=)?\s*["']?([^"'\n]+?)["']?(?:\s+(?:about|saying|and\s+(?:message|body)|message\s*:?|body\s*:?)\b|$)/i);
 
     let rawTarget: string | undefined;
     let extractedInstruction: string | undefined;
 
     const toPattern = clean.match(
-      /\b(?:send(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|compose(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|write(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|draft(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|e-?mail\s+to|mail\s+to|e-?mail|mail|tell)\s+(?:to\s+)?(the\s+person\s+who\s+(?:contacted|emailed|mailed)\s+me(?:\s+(?:yesterday|today|last\s+week|recently))?|my\s+[A-Za-z ]{2,28}|[^\s,;<>]+@[^\s,;<>]+|[A-Za-z][A-Za-z0-9._ -]{1,36}?)(?=\s+(?:saying|that|about|asking|for|to\s+(?:tell|ask|let)|with|regarding|on\s+subject)\b|[.?!]*$)/i
+      /\b(?:send(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|compose(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|write(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|draft(?:\s+(?:an?|this))?\s+(?:e-?mail|mail)?\s+to|e-?mail\s+to|mail\s+to|e-?mail|mail|tell)\s+(?:to\s+)?(the\s+person\s+who\s+(?:contacted|emailed|mailed)\s+me(?:\s+(?:yesterday|today|last\s+week|recently))?|my\s+[A-Za-z ]{2,28}|[^\s,;<>]+@[^\s,;<>]+|[A-Za-z][A-Za-z0-9._ -]{1,36}?)(?=\s+(?:saying|that|about|asking|for|to\s+(?:tell|ask|let)|with|regarding|on\s+subject|subject)\b|[.?!]*$)/i
     );
 
     if (toPattern?.[1]) {
       rawTarget = toPattern[1].trim().replace(/[.?!,]+$/, '');
       const afterTarget = clean.slice((toPattern.index || 0) + toPattern[0].length).trim();
-      const bodyClean = afterTarget.replace(/^(?:saying|that|about|regarding|with|for)\s+/i, '').trim();
+      const bodyClean = afterTarget
+        .replace(/^(?:with\s+(?:the\s+)?|on\s+(?:the\s+)?|regarding\s+(?:the\s+)?)?subject\s*(?:is|:|=)?\s*["']?[^"'\n]+?["']?(?=\s+(?:and\s+)?(?:saying|about|body|message|that|asking)\b|$)/i, '')
+        .replace(/^(?:and\s+)?(?:saying|that|about|regarding|with|for|body|message)\s*:?\s*/i, '')
+        .trim();
       if (bodyClean.length >= 3) {
         extractedInstruction = bodyClean;
       }
@@ -256,7 +266,7 @@ export function parseGmailNluIntent(text: string): ParsedEmailIntent | null {
 
     const isDirectEmail = Boolean(rawTarget && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawTarget));
     if (rawTarget && !extractedInstruction) {
-      const trailingInstr = clean.match(/\b(?:saying|that|asking)\s+(.+)$/i);
+      const trailingInstr = clean.match(/\b(?:saying|asking|message\s*:|body\s*:)\s+(.+)$/i);
       if (trailingInstr?.[1]) extractedInstruction = trailingInstr[1].trim();
     }
 
@@ -273,5 +283,48 @@ export function parseGmailNluIntent(text: string): ParsedEmailIntent | null {
     };
   }
 
+  return null;
+}
+
+export type EmailWorkspaceWindowAction =
+  | { type: 'open'; tab?: 'compose' | 'inbox' | 'sent' | 'drafts' }
+  | { type: 'close' }
+  | { type: 'minimize' }
+  | { type: 'maximize' }
+  | { type: 'restore' }
+  | { type: 'dock_left' }
+  | { type: 'dock_right' }
+  | { type: 'smaller' }
+  | { type: 'larger' }
+  | { type: 'reset_layout' };
+
+export function parseEmailWorkspaceCommand(text: string): EmailWorkspaceWindowAction | null {
+  const clean = text.trim().replace(/^(?:hey\s+jarvis|jarvis)[,:\s]+/i, '').toLowerCase();
+  if (!/\b(e-?mail|gmail|mail)\b.*\b(window|widget|workspace|panel|composer)\b|\bopen\s+(?:the\s+|my\s+)?(?:e-?mail\s+workspace|e-?mail\s+widget|gmail\s+workspace|email\s+composer)\b/i.test(clean)) {
+    if (/^(?:open|show)\s+(?:the\s+|my\s+)?(?:e-?mails?|gmail|inbox)\s*(?:window|workspace|widget)?[.!]*$/i.test(clean)) {
+      return { type: 'open', tab: /\bsent\b/.test(clean) ? 'sent' : /\bdraft/.test(clean) ? 'drafts' : 'inbox' };
+    }
+    return null;
+  }
+
+  if (/\b(close|hide|dismiss)\b/.test(clean)) return { type: 'close' };
+  if (/\bminimize|collapse|shrink\s+to\s+dock\b/.test(clean)) return { type: 'minimize' };
+  if (/\bmaximize|full\s*screen|expand\b/.test(clean)) return { type: 'maximize' };
+  if (/\brestore|unmaximize\b/.test(clean)) return { type: 'restore' };
+  if (/\breset\b/.test(clean)) return { type: 'reset_layout' };
+  if (/\b(?:move|dock|snap)\b.*\bright\b/.test(clean)) return { type: 'dock_right' };
+  if (/\b(?:move|dock|snap)\b.*\bleft\b/.test(clean)) return { type: 'dock_left' };
+  if (/\b(smaller|narrower|shrink|compact)\b/.test(clean)) return { type: 'smaller' };
+  if (/\b(larger|bigger|wider|increase)\b/.test(clean)) return { type: 'larger' };
+  if (/\b(open|show|bring\s+up)\b/.test(clean)) {
+    const tab = /\bcompose|write\b/.test(clean)
+      ? 'compose'
+      : /\bsent\b/.test(clean)
+      ? 'sent'
+      : /\bdraft/.test(clean)
+      ? 'drafts'
+      : 'inbox';
+    return { type: 'open', tab };
+  }
   return null;
 }

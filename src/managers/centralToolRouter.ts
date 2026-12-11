@@ -51,6 +51,13 @@ import { DiagnosticsService } from '../services/diagnosticsService';
 import { KnowledgeBaseService } from '../services/knowledgeBaseService';
 import { TaskHistoryService } from '../services/taskHistoryService';
 import { TaskPlannerEngine } from '../services/taskPlannerEngine';
+import {
+  cancelEdgeCalendarEvent,
+  createEdgeCalendarEvent,
+  getEdgeTodayCalendarSummary,
+  listEdgeCalendarEvents,
+  rescheduleEdgeCalendarEvent,
+} from '../services/calendarEdgeService';
 
 export interface CentralRouteInput {
   userText: string;
@@ -66,6 +73,7 @@ export interface CentralRouteInput {
   timezone?: string;
   conversationHistory?: Array<{ role: string; content: string }>;
   imageAttachment?: RawImageAttachment | null;
+  images?: RawImageAttachment[] | null;
   documentAttachment?: DocumentAttachment | null;
   researchMode?: ResearchMode | null;
   confirmedActionToken?: string | null;
@@ -538,6 +546,115 @@ export class CentralToolRouter {
       };
     }
 
+    if (record.module === 'calendar') {
+      if (!params.gmailAccessToken) {
+        return {
+          handled: true,
+          pendingConfirmation: record,
+          reply: 'Your Google account needs to be connected with Calendar permission before completing this Calendar action.',
+          sources: [],
+          toolTraces: [{ step: 1, module: 'calendar', action: record.action, status: 'failed', summary: 'Google Calendar authentication required' }],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Google Calendar Security Gate',
+            routingMode: 'auto',
+            intent: 'calendar_auth_required',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'not_applicable',
+          },
+        };
+      }
+
+      db.resolvePendingConfirmation(record.token, 'approved');
+      if (record.action === 'create_calendar_event' && record.params?.eventInput) {
+        const res = await createEdgeCalendarEvent(params.gmailAccessToken, record.params.eventInput);
+        if (!res.ok) {
+          return {
+            handled: true,
+            reply: `Could not create Google Calendar event: ${res.error || 'Calendar API error'}.`,
+            sources: [],
+            toolTraces: [{ step: 1, module: 'calendar', action: record.action, status: 'failed', summary: res.error || 'Create failed' }],
+            routing: {
+              activeProvider: 'knowledge',
+              activeProviderName: 'Google Calendar',
+              routingMode: 'auto',
+              intent: 'calendar_error',
+              answerDepth: 'simple',
+              fallbackUsed: false,
+              verificationStatus: 'not_applicable',
+            },
+          };
+        }
+        const ev = res.event;
+        const msg = `Created Google Calendar event "${ev?.summary || record.params.eventInput.summary}" for ${new Date(record.params.eventInput.startIso).toLocaleString()}.`;
+        return {
+          handled: true,
+          reply: msg,
+          sources: [],
+          toolTraces: [{ step: 1, module: 'calendar', action: record.action, status: 'executed', summary: msg, data: ev }],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Google Calendar API',
+            routingMode: 'auto',
+            intent: 'calendar_event_created',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: 'verified',
+          },
+        };
+      }
+
+      if (record.action === 'reschedule_calendar_event' && record.params?.eventId) {
+        const res = await rescheduleEdgeCalendarEvent(params.gmailAccessToken, String(record.params.eventId), {
+          startIso: String(record.params.startIso),
+          endIso: String(record.params.endIso),
+          timeZone: record.params.timeZone,
+          summary: record.params.summary,
+        });
+        const msg = res.ok
+          ? `Rescheduled calendar event to ${new Date(String(record.params.startIso)).toLocaleString()}.`
+          : `Could not reschedule event: ${res.error || 'Calendar API error'}.`;
+        return {
+          handled: true,
+          reply: msg,
+          sources: [],
+          toolTraces: [{ step: 1, module: 'calendar', action: record.action, status: res.ok ? 'executed' : 'failed', summary: msg, data: res.event }],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Google Calendar API',
+            routingMode: 'auto',
+            intent: res.ok ? 'calendar_event_rescheduled' : 'calendar_error',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: res.ok ? 'verified' : 'not_applicable',
+          },
+        };
+      }
+
+      if (record.action === 'cancel_calendar_event' && record.params?.eventId) {
+        const res = await cancelEdgeCalendarEvent(params.gmailAccessToken, String(record.params.eventId));
+        const msg = res.ok
+          ? `Cancelled the Google Calendar event.`
+          : `Could not cancel event: ${res.error || 'Calendar API error'}.`;
+        return {
+          handled: true,
+          reply: msg,
+          sources: [],
+          toolTraces: [{ step: 1, module: 'calendar', action: record.action, status: res.ok ? 'executed' : 'failed', summary: msg }],
+          routing: {
+            activeProvider: 'knowledge',
+            activeProviderName: 'Google Calendar API',
+            routingMode: 'auto',
+            intent: res.ok ? 'calendar_event_cancelled' : 'calendar_error',
+            answerDepth: 'simple',
+            fallbackUsed: false,
+            verificationStatus: res.ok ? 'verified' : 'not_applicable',
+          },
+        };
+      }
+    }
+
     const exec = await PcControlEngine.executeAction({
       action: record.action as any,
       params: record.params,
@@ -659,8 +776,16 @@ export class CentralToolRouter {
       }
     }
 
+    const rawImages: RawImageAttachment[] =
+      Array.isArray(input.images) && input.images.length > 0
+        ? input.images.filter((im): im is RawImageAttachment => Boolean(im?.data))
+        : input.imageAttachment?.data
+        ? [input.imageAttachment]
+        : [];
+    const hasAttachedImages = rawImages.length > 0;
+
     // 1b. Active multi-turn conversational Email Agent follow-up check
-    if (!input.imageAttachment?.data && !input.documentAttachment?.data && cleanText) {
+    if (!hasAttachedImages && !input.documentAttachment?.data && cleanText) {
       const wfOutcome = await ConversationContextEngine.handleActiveWorkflowFollowUp({
         userText: cleanText,
         sessionId: input.sessionId,
@@ -706,7 +831,7 @@ export class CentralToolRouter {
 
     // 2. Creator Identity Consistency (SHARAN V | 11-A1) across all providers & offline
     const creatorMatch = matchCreatorIdentityQuery(cleanText, input.effectiveLang);
-    if (creatorMatch && !input.imageAttachment?.data && !input.documentAttachment?.data) {
+    if (creatorMatch && !hasAttachedImages && !input.documentAttachment?.data) {
       return {
         handled: true,
         reply: creatorMatch.reply,
@@ -725,7 +850,7 @@ export class CentralToolRouter {
     }
 
     // 2b. Curiosity Engine (Conversational Boredom-Relief & Interactive Puzzles/Adventures)
-    if (!input.imageAttachment?.data && !input.documentAttachment?.data && cleanText) {
+    if (!hasAttachedImages && !input.documentAttachment?.data && cleanText) {
       const curiosity = new CuriosityEngine(db);
       const isTriggerOrExit = curiosity.detectCuriosityTrigger(cleanText) || curiosity.detectCuriosityExit(cleanText);
       const isExplicitToolOrStudyOverride =
@@ -775,7 +900,7 @@ export class CentralToolRouter {
     }
 
     // 3. Computer Vision: Screen authorization check when no frame attached
-    if (VisionManager.requiresScreenCaptureAuthorization(cleanText, Boolean(input.imageAttachment?.data))) {
+    if (VisionManager.requiresScreenCaptureAuthorization(cleanText, hasAttachedImages)) {
       return {
         handled: true,
         needsScreenCaptureAuthorization: true,
@@ -794,9 +919,9 @@ export class CentralToolRouter {
       };
     }
 
-    // 4. Computer Vision + Real OCR pipeline when image/screenshot is attached
-    if (input.imageAttachment?.data) {
-      const validated = VisionManager.validateAndPrepareAttachment(input.imageAttachment);
+    // 4. Computer Vision + Real OCR pipeline when image(s)/screenshot are attached
+    if (hasAttachedImages) {
+      const validated = VisionManager.validateMultipleAttachments(rawImages, 4);
       if (!validated.ok) {
         return {
           handled: true,
@@ -814,8 +939,9 @@ export class CentralToolRouter {
         };
       }
 
+      const primaryPrepared = validated.prepared[0];
       const taskMode = classifyVisionTask(cleanText);
-      const captureSource: VisionCaptureSource = validated.prepared.captureSource;
+      const captureSource: VisionCaptureSource = primaryPrepared.captureSource;
       const visionModel = VisionManager.selectVisionCapableFreeModel();
 
       let ocrText: string | null = null;
@@ -823,7 +949,7 @@ export class CentralToolRouter {
       let ocrError: string | undefined;
 
       if (taskMode === 'ocr' || taskMode === 'both') {
-        const ocrOut = await runRealOcrExtraction(validated.prepared);
+        const ocrOut = await runRealOcrExtraction(primaryPrepared);
         ocrText = ocrOut.text;
         ocrEngineUsed = ocrOut.engine;
         ocrError = ocrOut.error;
@@ -837,12 +963,12 @@ export class CentralToolRouter {
         ocrEngineUsed,
         visionModelUsed: visionModel,
         analysisSummary: ocrText
-          ? `Extracted ${ocrText.length} characters via ${ocrEngineUsed} (${taskMode.toUpperCase()} mode).`
-          : `Routed to free vision model ${visionModel} (${taskMode.toUpperCase()} mode, source: ${captureSource}).`,
+          ? `Extracted ${ocrText.length} characters via ${ocrEngineUsed} (${taskMode.toUpperCase()} mode, ${validated.prepared.length} image${validated.prepared.length > 1 ? 's' : ''}).`
+          : `Routed ${validated.prepared.length} image${validated.prepared.length > 1 ? 's' : ''} to vision model ${visionModel} (${taskMode.toUpperCase()} mode, source: ${captureSource}).`,
         error: ocrError,
       };
 
-      // If user explicitly wants raw OCR only and OCR succeeded with local Tesseract, return immediately or pass to LLM
+      // If user explicitly wants raw OCR only and OCR succeeded with local Tesseract, return immediately
       if (taskMode === 'ocr' && ocrText && (ocrEngineUsed === 'companion_tesseract' || ocrEngineUsed === 'local_tesseract')) {
         return {
           handled: true,
@@ -872,14 +998,13 @@ export class CentralToolRouter {
         };
       }
 
-      // Pass enriched OCR context + vision flag down into IntelligenceRouter (forces Gemini free-tier multimodal)
       const ocrNote = ocrText
         ? `\n[VERIFIED OCR TEXT EXTRACTED VIA ${ocrEngineUsed.toUpperCase()}]:\n${ocrText.slice(0, 1800)}\n`
         : '';
       const sourceNote =
         captureSource === 'screen_capture'
-          ? '[USER-AUTHORIZED SCREEN CAPTURE FRAME ATTACHED]'
-          : '[ATTACHED IMAGE INSPECTED]';
+          ? `[USER-AUTHORIZED SCREEN CAPTURE FRAME ATTACHED (${validated.prepared.length} image${validated.prepared.length > 1 ? 's' : ''})]`
+          : `[ATTACHED IMAGE(S): ${validated.prepared.length} image${validated.prepared.length > 1 ? 's' : ''} INSPECTED]`;
 
       return {
         handled: false,
@@ -972,10 +1097,13 @@ export class CentralToolRouter {
 
       const keys = IntelligenceRouter.hasKeys();
       const freeOnly = IntelligenceRouter.getModelConfig().freeOnlyMode !== false;
+      const openRouterModel = IntelligenceRouter.getConfiguredProviderModel('openrouter').toLowerCase();
+      const openRouterUsable = keys.openrouter && (!freeOnly || openRouterModel.includes(':free'));
       const hasUsableLlmKey =
         keys.gemini ||
         keys.groq ||
         keys.cerebras ||
+        openRouterUsable ||
         (!freeOnly && (keys.openai || keys.claude || keys.grok));
 
       const excerpt = docAnalysis.extractedText.slice(0, 6000);
@@ -984,6 +1112,7 @@ export class CentralToolRouter {
         `Words: ${docAnalysis.wordCount}`,
         `Lines: ${docAnalysis.lineCount}`,
         docAnalysis.metadata?.pageCountEstimate ? `Pages (est.): ${docAnalysis.metadata.pageCountEstimate}` : '',
+        docAnalysis.metadata?.sheetCount ? `Sheets: ${docAnalysis.metadata.sheetCount}` : '',
         docAnalysis.truncated ? 'Note: Large file truncated safely to 24,000 chars' : '',
       ]
         .filter(Boolean)
@@ -1031,9 +1160,10 @@ export class CentralToolRouter {
 
       const promptBody =
         cleanText || `Analyze and summarize the attached ${docAnalysis.format.toUpperCase()} document (${docAnalysis.fileName}).`;
-      const enriched = `[VERIFIED PARSED DOCUMENT: ${docAnalysis.fileName} | ${docMetaLine}]\n${
-        excerpt ? `Document Extracted Text:\n"""\n${excerpt}\n"""\n` : 'Note: No embedded plain-text stream extracted; inspect attached PDF data directly.\n'
-      }User prompt: ${promptBody}`;
+      const wrappedDoc = excerpt
+        ? DocumentManager.wrapUntrustedForAi(docAnalysis, 6000)
+        : 'Note: No embedded plain-text stream extracted; inspect attached PDF data directly.';
+      const enriched = `[VERIFIED PARSED DOCUMENT: ${docAnalysis.fileName} | ${docMetaLine}]\n${wrappedDoc}\nUser prompt: ${promptBody}`;
 
       return {
         handled: false,
@@ -2037,6 +2167,26 @@ export class CentralToolRouter {
 
           if (emailIntent.type === 'reply' || emailIntent.type === 'reply_all' || emailIntent.type === 'forward') {
             const cachedMsgs = ConversationContextEngine.getState(input.sessionId, userId)?.lastListedMessages || [];
+            const hasExplicitTarget = Boolean(
+              emailIntent.recipientQuery ||
+                cachedMsgs.length > 0 ||
+                /\b(#?\d|first|second|third|latest|last|this|that)\b/i.test(clause)
+            );
+            if (!hasExplicitTarget) {
+              replySegments.push(
+                'Which email would you like me to ' +
+                  (emailIntent.type === 'forward' ? 'forward' : 'reply to') +
+                  '? Please mention the sender/subject or ask me to list your recent emails first.'
+              );
+              traces.push({
+                step: idx + 1,
+                module: 'email',
+                action: emailIntent.type,
+                status: 'awaiting_confirmation',
+                summary: 'Requested target email before replying/forwarding',
+              });
+              continue;
+            }
             let targetSummary = cachedMsgs[emailIntent.index || 0];
             if (!targetSummary || emailIntent.recipientQuery) {
               const q = emailIntent.recipientQuery || '';
@@ -2099,10 +2249,12 @@ export class CentralToolRouter {
                 mode: emailIntent.type === 'forward' ? 'forward' : 'compose',
                 recipientQuery: emailIntent.recipientQuery,
                 candidates: resOutcome.candidates,
+                subject: emailIntent.subjectHint || null,
+                subjectHint: emailIntent.subjectHint || null,
                 instruction: emailIntent.instruction || null,
                 cc: emailIntent.cc || null,
                 bcc: emailIntent.bcc || null,
-                sourceEmail,
+                sourceEmail: emailIntent.type === 'forward' ? sourceEmail : null,
               });
               const msg = `I found ${resOutcome.candidates.length} possible contacts matching "${emailIntent.recipientQuery}". Which one should I use?\n${RecipientResolutionEngine.formatCandidateList(resOutcome.candidates)}`;
               replySegments.push(msg);
@@ -2117,10 +2269,12 @@ export class CentralToolRouter {
                 mode: emailIntent.type === 'forward' ? 'forward' : 'compose',
                 recipientQuery: emailIntent.recipientQuery,
                 candidates: [],
+                subject: emailIntent.subjectHint || null,
+                subjectHint: emailIntent.subjectHint || null,
                 instruction: emailIntent.instruction || null,
                 cc: emailIntent.cc || null,
                 bcc: emailIntent.bcc || null,
-                sourceEmail,
+                sourceEmail: emailIntent.type === 'forward' ? sourceEmail : null,
               });
               const msg = `I couldn't find a contact or email conversation matching "${emailIntent.recipientQuery}" in your Gmail or Contacts. Please provide the email address you want me to send to.`;
               replySegments.push(msg);
@@ -2140,8 +2294,11 @@ export class CentralToolRouter {
                   recipientQuery: emailIntent.recipientQuery,
                   candidates: resOutcome.candidates,
                   selectedRecipient: resOutcome.selected,
+                  subject: emailIntent.subjectHint || null,
+                  subjectHint: emailIntent.subjectHint || null,
                   cc: emailIntent.cc || null,
                   bcc: emailIntent.bcc || null,
+                  sourceEmail: null,
                 });
                 const label = resolvedName && !resolvedName.includes('@') ? `${resolvedName} (${resolvedTo})` : resolvedTo;
                 const msg = `I found **${label}**. Is this the correct recipient?`;
@@ -2159,6 +2316,9 @@ export class CentralToolRouter {
               stage: 'awaiting_recipient_address',
               mode: 'compose',
               candidates: [],
+              subject: emailIntent.subjectHint || null,
+              subjectHint: emailIntent.subjectHint || null,
+              sourceEmail: null,
             });
             const msg = 'Who would you like to email? Please tell me their name or email address.';
             replySegments.push(msg);
@@ -2166,21 +2326,36 @@ export class CentralToolRouter {
             continue;
           }
 
-          // If verified recipient exists but user didn't give body instruction yet (e.g. "Send an email to ramesh@gmail.com")
+          // Fresh compose with recipient known: ask explicitly for Subject first, then Body!
           if (resolvedTo && !emailIntent.instruction && emailIntent.type === 'compose') {
+            const hasSubj = Boolean(emailIntent.subjectHint && emailIntent.subjectHint.trim());
             db.upsertEmailWorkflowSession({
               sessionId: input.sessionId,
               userId,
-              stage: 'awaiting_body_instruction',
+              stage: hasSubj ? 'awaiting_body' : 'awaiting_subject',
               mode: 'compose',
               selectedRecipient: { displayName: resolvedName || resolvedTo, email: resolvedTo },
               candidates: [],
+              subject: emailIntent.subjectHint || null,
+              subjectHint: emailIntent.subjectHint || null,
               cc: emailIntent.cc || null,
               bcc: emailIntent.bcc || null,
+              sourceEmail: null,
+              draft: null,
+              confirmationToken: null,
+              approvedDraftHash: null,
             });
-            const msg = `Ready to email ${resolvedName ? `${resolvedName} (${resolvedTo})` : resolvedTo}. What would you like me to write?`;
+            const msg = hasSubj
+              ? `Ready to email ${resolvedName ? `${resolvedName} (${resolvedTo})` : resolvedTo} with subject **"${emailIntent.subjectHint}"**. What message would you like me to write?`
+              : `Ready to email ${resolvedName ? `${resolvedName} (${resolvedTo})` : resolvedTo}. What should the subject of the email be?`;
             replySegments.push(msg);
-            traces.push({ step: idx + 1, module: 'email', action: 'awaiting_instruction', status: 'awaiting_confirmation', summary: msg });
+            traces.push({
+              step: idx + 1,
+              module: 'email',
+              action: hasSubj ? 'awaiting_body' : 'awaiting_subject',
+              status: 'awaiting_confirmation',
+              summary: msg,
+            });
             continue;
           }
 
@@ -2193,6 +2368,9 @@ export class CentralToolRouter {
               ? 'forward'
               : 'compose';
 
+          // Strictly isolate compose mode from prior inbox sourceEmail
+          const isolatedSourceEmail = composeMode === 'compose' ? null : sourceEmail;
+
           const draft = await EmailCompositionEngine.composeDraft({
             instruction: emailIntent.instruction || clause,
             to: resolvedTo,
@@ -2201,8 +2379,8 @@ export class CentralToolRouter {
             bcc: emailIntent.bcc,
             subjectHint: emailIntent.subjectHint,
             mode: composeMode,
-            sourceEmail,
-            threadMessages,
+            sourceEmail: isolatedSourceEmail,
+            threadMessages: composeMode === 'compose' ? [] : threadMessages,
             senderName: input.gmailUserEmail ? input.gmailUserEmail.split('@')[0] : null,
             replyAllRecipients: replyAllRecips,
           });
@@ -2212,11 +2390,13 @@ export class CentralToolRouter {
             db.upsertEmailWorkflowSession({
               sessionId: input.sessionId,
               userId,
+              draftId: draft.draftId || null,
               stage: 'awaiting_recipient_address',
               mode: composeMode,
               instruction: emailIntent.instruction || clause,
+              subject: draft.subject,
               draft,
-              sourceEmail,
+              sourceEmail: isolatedSourceEmail,
               candidates: [],
             });
             const msg = `I drafted the email preview below (Subject: "${draft.subject}"). Please provide a valid recipient email address before sending.`;
@@ -2268,16 +2448,19 @@ export class CentralToolRouter {
           db.upsertEmailWorkflowSession({
             sessionId: input.sessionId,
             userId,
+            draftId: draft.draftId || null,
             stage: 'awaiting_send_confirmation',
             mode: composeMode,
             selectedRecipient: { displayName: resolvedName || draft.to, email: draft.to },
             candidates: [],
+            subject: draft.subject,
             instruction: emailIntent.instruction || clause,
             style: draft.style || 'professional',
             draft,
-            sourceEmail,
+            sourceEmail: isolatedSourceEmail,
             confirmationToken: conf.token,
             draftHash: conf.params?.draftHash || computeDraftHash(draft),
+            approvedDraftHash: null,
           });
 
           const msg = `Here is your ${draft.style || 'professional'} email preview:\n• To: ${draft.to}\n• CC: ${draft.cc || '(none)'}\n• BCC: ${draft.bcc || '(none)'}\n• Subject: ${draft.subject}\n\nYou can revise the tone or wording, save as a draft, or say "Yes, send it." / click Confirm Send Email to deliver.`;
@@ -2285,6 +2468,60 @@ export class CentralToolRouter {
           traces.push({ step: idx + 1, module: 'email', action: 'send_email_preview', status: 'awaiting_confirmation', summary: msg, data: draft });
           continue;
         }
+      }
+
+      // 6a-0. Google Calendar read intents
+      if (
+        /\b(my\s+calendar|google\s+calendar|on\s+my\s+schedule|upcoming\s+events|calendar\s+events|today'?s\s+events)\b/i.test(clause) &&
+        !/\b(study\s+plan|jee|timetable|exam\s+date)\b/i.test(clause)
+      ) {
+        handledAnyTool = true;
+        if (!input.gmailAccessToken) {
+          const msg = 'Your Google account is not connected yet. Open Settings, enable "Also allow Google Calendar", and click Connect Google so I can check your live calendar.';
+          replySegments.push(msg);
+          traces.push({ step: idx + 1, module: 'calendar', action: 'calendar_auth_check', status: 'failed', summary: msg });
+          continue;
+        }
+        const wantsToday = /\btoday\b/i.test(clause);
+        if (wantsToday) {
+          const todayRes = await getEdgeTodayCalendarSummary(input.gmailAccessToken);
+          const msg = todayRes.ok
+            ? todayRes.summaryText
+            : todayRes.status === 403
+            ? 'Google Calendar permission is not enabled on your current Google connection. Open Settings, check "Also allow Google Calendar", and reconnect.'
+            : todayRes.error || 'Could not fetch today’s Google Calendar schedule.';
+          replySegments.push(msg);
+          traces.push({
+            step: idx + 1,
+            module: 'calendar',
+            action: 'calendar_today',
+            status: todayRes.ok ? 'executed' : 'failed',
+            summary: msg,
+            data: todayRes.events,
+          });
+        } else {
+          const listRes = await listEdgeCalendarEvents(input.gmailAccessToken, { maxResults: 8 });
+          const msg = !listRes.ok
+            ? listRes.status === 403
+              ? 'Google Calendar permission is not enabled on your current Google connection. Open Settings, check "Also allow Google Calendar", and reconnect.'
+              : listRes.error || 'Could not read your Google Calendar events.'
+            : listRes.events.length === 0
+            ? 'You have no upcoming events on your Google Calendar.'
+            : `Upcoming Google Calendar events:\n${listRes.events
+                .slice(0, 8)
+                .map((ev, i) => `${i + 1}. ${ev.isAllDay ? 'All Day' : new Date(ev.start).toLocaleString()} — ${ev.summary}`)
+                .join('\n')}`;
+          replySegments.push(msg);
+          traces.push({
+            step: idx + 1,
+            module: 'calendar',
+            action: 'calendar_list',
+            status: listRes.ok ? 'executed' : 'failed',
+            summary: msg,
+            data: listRes.events,
+          });
+        }
+        continue;
       }
 
       // 6a. Reminder natural-language intents

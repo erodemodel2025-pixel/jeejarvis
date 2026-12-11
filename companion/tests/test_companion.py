@@ -144,6 +144,19 @@ class CompanionSecurityAndFunctionalTests(unittest.TestCase):
             self.assertEqual(len(triggered), 1)
             self.assertEqual(triggered[0]["title"], "Complete Chemistry PYQs")
 
+    def test_ollama_offline_routes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sched = CompanionSchedulerService(Path(tmp) / "test.sqlite")
+            code_bad, bad_chat = dispatch_request("POST", "/ollama/chat", {"model": "llama3.2", "messages": []}, sched)
+            self.assertEqual(code_bad, 400)
+            self.assertFalse(bad_chat["ok"])
+
+            # Verify /ollama/status reports cleanly without throwing when offline
+            code_st, st = dispatch_request("GET", "/ollama/status", {}, sched)
+            self.assertEqual(code_st, 200)
+            self.assertTrue(st["ok"])
+            self.assertIn("running", st)
+
 
 if __name__ == "__main__":
     unittest.main()

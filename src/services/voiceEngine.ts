@@ -20,6 +20,8 @@ class JEEJARVISVoiceEngine {
   private activeAbortController: AbortController | null = null;
   private statusMessage: string | null = null;
   private fallbackNotice: string | null = null;
+  private isPausedState: boolean = false;
+  private pauseListeners: Set<(paused: boolean) => void> = new Set();
 
   constructor() {
     this.loadPreferences();
@@ -74,6 +76,9 @@ class JEEJARVISVoiceEngine {
   public setState(state: VoiceState, message?: string) {
     this.currentState = state;
     this.statusMessage = message || null;
+    if (state !== 'speaking' && state !== 'generating_voice' && this.isPausedState) {
+      this.setPausedState(false);
+    }
     this.stateListeners.forEach((fn) => {
       try {
         fn(state, message);
@@ -81,6 +86,57 @@ class JEEJARVISVoiceEngine {
         console.error('[VoiceEngine] Listener error:', err);
       }
     });
+  }
+
+  private setPausedState(paused: boolean) {
+    if (this.isPausedState === paused) return;
+    this.isPausedState = paused;
+    this.pauseListeners.forEach((fn) => {
+      try {
+        fn(paused);
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  public subscribePause(listener: (paused: boolean) => void): () => void {
+    this.pauseListeners.add(listener);
+    listener(this.isPausedState);
+    return () => this.pauseListeners.delete(listener);
+  }
+
+  public getIsPaused(): boolean {
+    return this.isPausedState;
+  }
+
+  public pauseSpeaking(): boolean {
+    const pausedFish = fishAudioService.pausePlayback();
+    const pausedBrowser = speechSynthesisService.pause();
+    if (pausedFish || pausedBrowser || this.currentState === 'speaking') {
+      this.setPausedState(true);
+      return true;
+    }
+    return false;
+  }
+
+  public resumeSpeaking(): boolean {
+    const resumedFish = fishAudioService.resumePlayback();
+    const resumedBrowser = speechSynthesisService.resume();
+    if (resumedFish || resumedBrowser || this.isPausedState) {
+      this.setPausedState(false);
+      return true;
+    }
+    return false;
+  }
+
+  public togglePauseSpeaking(): boolean {
+    if (this.isPausedState) {
+      this.resumeSpeaking();
+      return false;
+    }
+    this.pauseSpeaking();
+    return true;
   }
 
   public getIsMuted(): boolean {
@@ -215,6 +271,7 @@ class JEEJARVISVoiceEngine {
     this.cancelInflightSynthesis();
     fishAudioService.cancelSpeech();
     speechSynthesisService.stop();
+    this.setPausedState(false);
     if (this.currentState === 'speaking' || this.currentState === 'generating_voice') {
       soundEffects.playErrorPulse();
       this.setState('interrupted', 'Speech interrupted');
@@ -226,6 +283,7 @@ class JEEJARVISVoiceEngine {
     this.cancelInflightSynthesis();
     fishAudioService.cancelSpeech();
     speechSynthesisService.stop();
+    this.setPausedState(false);
     if (this.currentState === 'speaking' || this.currentState === 'generating_voice') {
       this.setState('idle');
     }

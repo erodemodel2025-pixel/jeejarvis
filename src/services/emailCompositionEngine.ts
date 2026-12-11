@@ -9,6 +9,11 @@
 
 import { callGeminiLlm } from '../router/apiRouter';
 import type { EmailComposePreview, EmailWritingStyle, GmailMessageDetail } from '../types';
+import {
+  buildNaturalEmailFromInstruction,
+  createIsolatedDraftId,
+  inferRecipientDisplayName,
+} from './emailDraftEngine';
 import { computeDraftHash, extractParticipantsFromHeader, sanitizeUntrustedEmailForAi } from './gmailService';
 
 export const SUPPORTED_EMAIL_STYLES: EmailWritingStyle[] = [
@@ -119,6 +124,7 @@ export class EmailCompositionEngine {
 
   private static buildDeterministicFallbackDraft(params: {
     instruction: string;
+    to?: string;
     recipientName?: string;
     senderName?: string | null;
     style: EmailWritingStyle;
@@ -130,7 +136,23 @@ export class EmailCompositionEngine {
       .replace(/^(?:tell\s+(?:him|her|them)\s+(?:that\s+)?|say\s+(?:that\s+)?|write\s+(?:that\s+)?)/i, '')
       .trim();
 
-    const greeting = this.buildGreeting(params.recipientName, params.style);
+    if (/\bintroduce\b/i.test(cleanInstr) || /\bconnect\b/i.test(cleanInstr) || /^(?:hi|hello|dear|hey)\s+[^,\n]+,/i.test(cleanInstr)) {
+      return buildNaturalEmailFromInstruction({
+        to: params.to || params.recipientName || '',
+        subject:
+          params.subjectHint ||
+          (params.sourceEmail
+            ? `${params.mode === 'forward' ? 'Fwd: ' : 'Re: '}${params.sourceEmail.subject.replace(/^(Re|Fwd):\s*/i, '')}`
+            : 'Quick Hello'),
+        instruction: params.instruction,
+        recipientName: params.recipientName,
+        senderName: params.senderName,
+        style: params.style,
+      });
+    }
+
+    const inferredName = params.recipientName || inferRecipientDisplayName(params.to) || undefined;
+    const greeting = this.buildGreeting(inferredName, params.style);
     const signOff = this.buildSignOff(params.senderName, params.style);
 
     let subject =
@@ -140,7 +162,7 @@ export class EmailCompositionEngine {
         : 'Quick Update');
 
     let coreParagraph = cleanInstr.charAt(0).toUpperCase() + cleanInstr.slice(1);
-    if (!/[.?!]$/.test(coreParagraph)) coreParagraph += '.';
+    if (coreParagraph && !/[.?!]$/.test(coreParagraph)) coreParagraph += '.';
 
     // Smart natural expansion for common academic/work patterns without inventing facts
     if (/\bassignment\b/i.test(cleanInstr) && /\b(one\s+more\s+day|extension|couldn'?t\s+finish)\b/i.test(cleanInstr)) {
@@ -236,7 +258,8 @@ export class EmailCompositionEngine {
 
     const fallback = this.buildDeterministicFallbackDraft({
       instruction: params.instruction,
-      recipientName,
+      to: params.to,
+      recipientName: recipientName || inferRecipientDisplayName(params.to) || undefined,
       senderName: params.senderName,
       style,
       mode,
@@ -251,7 +274,7 @@ export class EmailCompositionEngine {
       try {
         const jsonMatch = llm.reply.match(/\{[\s\S]*\}/);
         const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : null;
-        if (parsed?.subject && String(parsed.subject).trim()) {
+        if (parsed?.subject && String(parsed.subject).trim() && !params.subjectHint) {
           subject = String(parsed.subject).trim();
         }
         if (parsed?.body && String(parsed.body).trim()) {
@@ -260,6 +283,11 @@ export class EmailCompositionEngine {
       } catch {
         // Keep safe deterministic fallback if JSON parse fails
       }
+    }
+
+    // Preserve user-requested explicit subject verbatim
+    if (params.subjectHint && params.subjectHint.trim() && mode === 'compose') {
+      subject = params.subjectHint.trim();
     }
 
     if (mode === 'reply' || mode === 'reply_all') {
@@ -288,6 +316,7 @@ export class EmailCompositionEngine {
       params.cc || (mode === 'reply_all' && params.replyAllRecipients?.cc ? params.replyAllRecipients.cc : undefined);
 
     const draft: EmailComposePreview = {
+      draftId: createIsolatedDraftId(),
       mode,
       to: finalTo,
       cc: finalCc,
@@ -302,6 +331,7 @@ export class EmailCompositionEngine {
         (mode === 'reply' || mode === 'reply_all') && params.sourceEmail
           ? [params.sourceEmail.referencesHeader, params.sourceEmail.messageIdHeader].filter(Boolean).join(' ').trim() || undefined
           : undefined,
+      confirmationState: 'draft',
       status: 'draft_preview',
     };
     draft.draftHash = computeDraftHash(draft);

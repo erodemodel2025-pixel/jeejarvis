@@ -49,7 +49,7 @@ class IntroErrorBoundary extends React.Component<
           className="fixed inset-0 z-[100] w-full h-[100dvh] bg-black flex flex-col items-center justify-center gap-4 p-6 select-none"
           role="dialog"
           aria-modal="true"
-          aria-label="JEE JARVIS Display Intro Recovery"
+          aria-label="J.A.R.V.I.S. Display Intro Recovery"
         >
           <p className="text-xs font-mono text-slate-400 text-center">
             Display Intro encountered a playback error.
@@ -448,7 +448,7 @@ const StartupDisplayIntroInner: React.FC<StartupDisplayIntroProps> = ({
       }`}
       role="dialog"
       aria-modal="true"
-      aria-label="JEE JARVIS Display Intro"
+      aria-label="J.A.R.V.I.S. Display Intro"
     >
       <audio
         ref={audioRef}

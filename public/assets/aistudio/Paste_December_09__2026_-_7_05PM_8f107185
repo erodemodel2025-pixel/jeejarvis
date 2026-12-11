@@ -1,0 +1,1274 @@
+# PROJECT JEE JARVIS – ULTIMATE AI ASSISTANT TRANSFORMATION
+## MASTER IMPLEMENTATION PROMPT FOR GOOGLE AI STUDIO AGENT MODE
+
+You are now acting as a PRINCIPAL AI ARCHITECT, SENIOR FULL-STACK ENGINEER, AI RESEARCH ENGINEER, CLOUD INFRASTRUCTURE ENGINEER, UI/UX DESIGNER, SECURITY ENGINEER, AND AUTONOMOUS CODING AGENT.
+
+Your assignment is to transform my existing project, **JEE JARVIS**, into a highly advanced, multifunctional, intelligent AI assistant inspired by the capabilities of fictional JARVIS and the most advanced real-world open-source AI assistants.
+
+This is NOT a request to create a new chatbot.
+
+This is NOT a request to create a demo.
+
+This is NOT a request to build a static interface with fake buttons.
+
+I want you to upgrade my EXISTING WORKING PROJECT into a complete, functional, intelligent AI assistant.
+
+---
+
+# 1. EXISTING PROJECT INFORMATION
+
+Project name: JEE JARVIS
+
+Current live deployment:
+https://jeejarvis.erodemodel2025.workers.dev
+
+Hosting: Cloudflare Workers.
+
+Current development environment: Google AI Studio.
+
+Current architecture: Web application with Cloudflare-based backend and external AI provider integrations.
+
+Existing AI provider integrations include:
+- Google Gemini
+- Groq
+- OpenAI
+- Cerebras
+- Fish Audio for speech generation
+
+Some integrations may currently be unavailable because of missing or invalid Cloudflare secrets. Verify their actual status.
+
+Existing capabilities include:
+- Multiple AI model integrations.
+- Automatic AI provider fallback.
+- Streaming AI responses.
+- Tamil language support.
+- Tanglish language understanding.
+- English language support.
+- Mathematical problem solving.
+- JEE-oriented educational assistance.
+- Text-to-speech.
+- Response quality improvements.
+- Knowledge retrieval.
+- Cloudflare Worker deployment.
+
+IMPORTANT:
+
+These are existing project capabilities, not permission to recreate them from scratch.
+
+First inspect the entire existing project, understand its current architecture, and preserve its working functionality.
+
+Do not overwrite working code unnecessarily.
+
+Do not remove existing features to make room for new ones.
+
+Do not replace the existing application with a generic AI chatbot template.
+
+---
+
+# 2. PRIMARY OBJECTIVE
+
+Transform JEE JARVIS into an integrated AI assistant with ALL the following capabilities.
+
+The final application must support:
+
+1. Multiple AI models.
+2. Multilingual intelligence.
+3. Advanced voice conversations.
+4. Wake-word activation.
+5. Long-term memory.
+6. Computer control.
+7. Browser automation.
+8. Screen understanding.
+9. Offline AI capabilities.
+10. Deep research with citations.
+11. Document uploading and RAG.
+12. Autonomous AI agents.
+13. Gmail integration.
+14. Google Calendar integration.
+15. Image generation.
+16. Hand tracking.
+17. Advanced education capabilities.
+18. Real-time information retrieval.
+19. Intelligent task planning.
+20. Persistent user preferences.
+
+All features must be integrated into one consistent JEE JARVIS experience.
+
+Do not create 20 disconnected applications.
+
+---
+
+# 3. MANDATORY ARCHITECTURE
+
+Keep Cloudflare as the central backend.
+
+Use the following architectural structure:
+
+USER INTERFACE
+    |
+    v
+JEE JARVIS WEB APPLICATION
+    |
+    +---- Voice Interface
+    |
+    +---- Vision Interface
+    |
+    +---- Hand Tracking Interface
+    |
+    +---- Document Interface
+    |
+    +---- Browser Automation Interface
+    |
+    v
+CLOUDFLARE WORKERS
+    |
+    +---- AI MODEL ROUTER
+    |
+    +---- MEMORY ENGINE
+    |
+    +---- AGENT ORCHESTRATOR
+    |
+    +---- RESEARCH ENGINE
+    |
+    +---- DOCUMENT RAG ENGINE
+    |
+    +---- TASK MANAGER
+    |
+    +---- SECURITY AND PERMISSION ENGINE
+    |
+    +---- INTEGRATION APIs
+    |
+    v
+EXTERNAL SERVICES
+    |
+    +---- Gemini
+    +---- Groq
+    +---- OpenAI
+    +---- Cerebras
+    +---- Fish Audio
+    +---- Search APIs
+    +---- Gmail API
+    +---- Google Calendar API
+    |
+    v
+OPTIONAL LOCAL COMPANION
+    |
+    +---- Local AI Runtime
+    +---- Desktop Automation
+    +---- Local File Access
+    +---- Offline Speech Recognition
+    +---- Local Wake Word
+    +---- Local Computer Vision
+
+ARCHITECTURAL RULES:
+
+- Cloudflare Workers must remain the main backend.
+- Use Cloudflare D1 for structured persistent data.
+- Use Cloudflare R2 for uploaded files and generated assets.
+- Use Cloudflare KV for caching and suitable lightweight state.
+- Use Cloudflare Queues for background processing where appropriate.
+- Use Durable Objects where persistent coordination or real-time sessions require them.
+- Use Cloudflare Workers AI when appropriate and available.
+- Never assume that a particular Cloudflare service is already configured.
+- Verify available bindings and deployment compatibility.
+- Keep the system modular.
+- Use secure API endpoints.
+- Never expose API keys in frontend code.
+- Never expose secrets in public API responses.
+- Never place credentials in GitHub repositories.
+
+Where Cloudflare cannot perform a capability directly, implement a browser-based feature or a separate optional local companion.
+
+Do not pretend that a browser-only website has unrestricted operating-system access.
+
+---
+
+# 4. MULTI-MODEL AI INTELLIGENCE ENGINE
+
+Build an advanced AI model management system.
+
+Supported providers:
+
+- Gemini
+- OpenAI
+- Groq
+- Cerebras
+- Cloudflare Workers AI
+- Additional compatible providers through modular adapters.
+
+Requirements:
+
+1. Automatically detect available providers.
+2. Select the appropriate model for each task.
+3. Support manual model selection.
+4. Implement automatic fallback.
+5. Handle provider rate limits.
+6. Handle temporary provider failures.
+7. Handle timeouts.
+8. Implement retry policies.
+9. Record model performance.
+10. Track latency and token usage where supported.
+11. Support streaming responses.
+12. Support configurable reasoning and response length where supported.
+13. Allow new providers to be added without rewriting the application.
+
+Create intelligent routing:
+
+- Mathematics: select a suitable reasoning model.
+- Programming: select a strong coding model.
+- Research: select a model suited to synthesis and source analysis.
+- General conversation: use an efficient model.
+- Image understanding: use a compatible vision model.
+- Document analysis: use a model with suitable context capabilities.
+
+Never claim a model is active if its API is unavailable.
+
+Create a provider health dashboard showing:
+- Provider name.
+- Connection status.
+- Available models.
+- Last successful request.
+- Latency.
+- Error information.
+- Fallback status.
+
+---
+
+# 5. ADVANCED MULTILINGUAL SYSTEM
+
+JEE JARVIS must understand and communicate naturally in:
+
+- English
+- Tamil
+- Tanglish
+- Hindi
+- Other supported Indian languages.
+
+Requirements:
+
+- Automatically detect the user's language.
+- Understand Tamil written in Tamil script.
+- Understand Tamil written using English characters.
+- Understand mixed Tamil-English sentences.
+- Preserve technical terminology when useful.
+- Support natural language switching.
+- Generate Tamil explanations for scientific topics.
+- Read answers aloud in the appropriate language.
+- Avoid translating technical terms incorrectly.
+
+Example:
+
+User: "JARVIS, enakku electrochemistry explain pannu."
+
+JARVIS should understand the request and explain electrochemistry in clear Tanglish.
+
+User: "Explain in English."
+
+JARVIS must immediately switch to English.
+
+Add language preferences in settings.
+
+---
+
+# 6. ADVANCED VOICE ASSISTANT
+
+Create a sophisticated conversational voice engine.
+
+Required features:
+
+- Microphone activation.
+- Speech-to-text.
+- Text-to-speech.
+- Continuous conversation mode.
+- Interruptible speech.
+- Natural conversational responses.
+- Automatic language detection.
+- Voice selection.
+- Speech speed controls.
+- Noise handling.
+- Conversation history.
+- Low-latency responses.
+
+Implement voice activity detection where appropriate.
+
+Use browser-supported speech APIs where suitable and compatible speech services where needed.
+
+The voice assistant should support:
+
+User: "JARVIS."
+
+JARVIS: "Yes, how can I help you?"
+
+User: "Search for today's JEE updates."
+
+JARVIS performs the requested search and reads the summary aloud.
+
+Important:
+Wake-word activation must work within browser and operating-system permission limitations. If reliable always-listening activation is unavailable in a normal browser tab, implement it through the optional local companion.
+
+Do not record or transmit microphone audio without explicit permission.
+
+---
+
+# 7. LONG-TERM MEMORY ENGINE
+
+Build a genuine persistent memory system.
+
+JEE JARVIS should remember user-approved information between sessions.
+
+Memory categories:
+
+A. User preferences.
+B. Language preferences.
+C. Conversation summaries.
+D. Learning progress.
+E. Previous tasks.
+F. Project information.
+G. Important user instructions.
+H. Frequently used tools.
+I. Active projects.
+J. User-created knowledge.
+
+Required functionality:
+
+- Save approved memories.
+- Retrieve relevant memories.
+- Update existing memories.
+- Remove memories upon request.
+- Search memory.
+- Summarise old conversations.
+- Detect duplicate information.
+- Maintain timestamps.
+- Maintain memory categories.
+- Allow users to inspect and control stored memories.
+
+Use D1 for structured memory storage.
+
+Do not save every conversation indiscriminately.
+
+Implement memory permissions and data deletion.
+
+Example:
+
+User: "JARVIS, continue my previous chemistry lesson."
+
+JARVIS should retrieve the relevant learning context and continue from the correct point.
+
+---
+
+# 8. COMPUTER CONTROL SYSTEM
+
+Create a secure desktop-control architecture.
+
+I want JEE JARVIS to eventually interact with my computer.
+
+Potential capabilities:
+
+- Open applications.
+- Open approved websites.
+- Navigate browser tabs.
+- Search for files.
+- Read selected local documents.
+- Perform approved keyboard actions.
+- Perform approved mouse actions.
+- Manage application windows.
+- Assist with coding workflows.
+- Execute approved scripts.
+- Take screenshots with permission.
+- Report task completion.
+
+IMPORTANT ARCHITECTURAL REQUIREMENT:
+
+A Cloudflare Worker cannot directly control the user's Windows operating system.
+
+Build a separate OPTIONAL LOCAL COMPANION for Windows.
+
+The local companion must:
+
+- Authenticate securely with JEE JARVIS.
+- Communicate with the Cloudflare backend.
+- Receive only authorised commands.
+- Display an approval request for sensitive actions.
+- Have clearly defined permissions.
+- Maintain an action log.
+- Support emergency stop.
+- Never execute arbitrary commands silently.
+- Never access unrelated files without permission.
+
+Use a modular design so the local companion can be installed separately without breaking the web application.
+
+---
+
+# 9. ADVANCED BROWSER AUTOMATION
+
+Create a browser automation system.
+
+Capabilities:
+
+- Search the internet.
+- Open approved websites.
+- Read webpage contents.
+- Extract useful information.
+- Summarise websites.
+- Compare webpages.
+- Navigate multi-step workflows.
+- Fill approved forms.
+- Download user-requested documents.
+- Generate research reports.
+- Organise browsing tasks.
+
+The browser automation system should use appropriate browser automation APIs or an authorised local companion.
+
+For browser actions involving payments, account changes, submissions, or sensitive information, require user confirmation.
+
+Example:
+
+User: "JARVIS, research the latest AI engineering courses."
+
+JARVIS:
+1. Searches relevant sources.
+2. Visits useful websites.
+3. Extracts information.
+4. Compares courses.
+5. Produces a structured report.
+6. Provides source links.
+
+Do not invent successful browser actions.
+
+---
+
+# 10. SCREEN UNDERSTANDING AND COMPUTER VISION
+
+Build JARVIS VISION.
+
+Allow the user to share a screenshot or an explicitly selected browser screen capture.
+
+Capabilities:
+
+- Understand screenshots.
+- Read visible text.
+- Identify interface elements.
+- Explain error messages.
+- Analyse diagrams.
+- Understand educational questions.
+- Read mathematical problems.
+- Interpret code screenshots.
+- Explain software interfaces.
+- Identify relevant visual information.
+
+Integrate a compatible vision model.
+
+Provide:
+- Screenshot upload.
+- Camera permission controls.
+- Screen-sharing controls where supported.
+- Image preview.
+- Clear analysis results.
+
+Example:
+
+User: "JARVIS, explain this error."
+
+JARVIS analyses the supplied screenshot and provides a solution.
+
+Never capture the screen secretly.
+
+---
+
+# 11. OFFLINE AI MODE
+
+Implement an optional offline AI mode.
+
+This feature must not depend on Cloudflare being reachable for its local inference.
+
+Use a suitable local inference runtime such as Ollama or another compatible local model server.
+
+Requirements:
+
+- Local model selection.
+- Local chat.
+- Local document analysis where feasible.
+- Local memory.
+- Offline speech recognition where feasible.
+- Local task management.
+- Clear online/offline status.
+- Automatic transition between online and offline modes.
+
+When offline:
+- Use the local model.
+- Do not falsely claim access to live web information.
+- Explain when a requested capability needs an internet connection.
+
+The offline functionality must be supplied through the optional local companion, not falsely advertised as Cloudflare-only functionality.
+
+---
+
+# 12. DEEP RESEARCH ENGINE
+
+Build a dedicated DEEP RESEARCH mode.
+
+This must be more advanced than a normal search query.
+
+Workflow:
+
+1. Understand the research question.
+2. Break it into smaller research questions.
+3. Search multiple reliable sources.
+4. Retrieve relevant pages.
+5. Extract useful information.
+6. Compare conflicting claims.
+7. Identify outdated information.
+8. Cross-check important facts.
+9. Generate a structured report.
+10. Attach source citations.
+11. Provide source URLs.
+
+Support research categories:
+
+- Science.
+- Technology.
+- Artificial intelligence.
+- Engineering.
+- Education.
+- JEE and NEET.
+- Programming.
+- Government schemes.
+- Careers.
+- Current affairs.
+- General knowledge.
+
+The system must distinguish:
+- Verified facts.
+- Reasonable interpretations.
+- Uncertain information.
+- Conflicting information.
+
+Never fabricate citations.
+
+Never generate fake URLs.
+
+Add a research-history system.
+
+---
+
+# 13. DOCUMENT UPLOAD AND RAG SYSTEM
+
+Build a complete document intelligence system.
+
+Supported formats should include, where practical:
+
+- PDF.
+- TXT.
+- DOCX.
+- CSV.
+- XLSX.
+- Markdown.
+- Images containing readable text.
+
+Required features:
+
+- Upload documents.
+- Preview documents.
+- Extract text.
+- OCR for scanned documents.
+- Split documents into chunks.
+- Generate embeddings.
+- Store searchable document vectors.
+- Retrieve relevant chunks.
+- Answer questions using retrieved material.
+- Cite document pages or sections.
+- Summarise documents.
+- Compare documents.
+- Generate study notes.
+- Generate questions from documents.
+- Maintain document libraries.
+- Delete uploaded documents.
+
+Use R2 for file storage and a compatible vector search system.
+
+If using Vectorize or another service, verify its availability and configuration.
+
+Do not claim that RAG is working merely because a file-upload button exists.
+
+Example:
+
+User uploads a 100-page chemistry PDF.
+
+User: "Explain chapter 3."
+
+JARVIS should retrieve the relevant chapter and explain it using the document contents.
+
+---
+
+# 14. AUTONOMOUS AI AGENT SYSTEM
+
+Create a central AI AGENT ORCHESTRATOR.
+
+Implement specialised agents.
+
+A. RESEARCH AGENT
+- Search the internet.
+- Analyse information.
+- Compare sources.
+- Produce cited reports.
+
+B. CODING AGENT
+- Understand programming problems.
+- Generate code.
+- Debug errors.
+- Explain code.
+- Review files with permission.
+
+C. MATHEMATICS AGENT
+- Solve equations.
+- Explain derivations.
+- Handle calculus.
+- Handle algebra.
+- Explain physics calculations.
+
+D. EDUCATION AGENT
+- Teach concepts.
+- Generate quizzes.
+- Track learning progress.
+- Create study schedules.
+- Analyse weak topics.
+
+E. CAREER AGENT
+- Research courses.
+- Compare colleges.
+- Explain entrance exams.
+- Identify relevant scholarships.
+- Use current official information.
+
+F. PRODUCTIVITY AGENT
+- Manage reminders.
+- Organise tasks.
+- Prepare summaries.
+- Integrate calendars.
+
+G. VISION AGENT
+- Understand images.
+- Analyse screenshots.
+- Explain diagrams.
+
+H. DOCUMENT AGENT
+- Search uploaded files.
+- Extract information.
+- Answer document questions.
+
+I. VOICE AGENT
+- Manage speech interaction.
+- Detect language.
+- Coordinate voice output.
+
+AGENT ORCHESTRATION:
+
+The central assistant must determine which agent is appropriate.
+
+It should also support multiple agents working together when necessary.
+
+Example:
+
+User: "Research AI engineering colleges and compare their fees."
+
+Research Agent collects information.
+
+Career Agent compares courses.
+
+Document Agent can create a report if requested.
+
+The main JARVIS assistant presents the final answer.
+
+Do not create agents that simply return hardcoded responses.
+
+Every agent must have a clear purpose, actual implementation, and appropriate tool access.
+
+---
+
+# 15. GMAIL AND GOOGLE CALENDAR INTEGRATION
+
+Implement secure OAuth-based integrations.
+
+GMAIL:
+
+- Connect Gmail.
+- Search emails.
+- Read selected email conversations.
+- Summarise emails.
+- Find important information.
+- Draft emails.
+- Organise emails.
+- Send emails only after explicit user confirmation.
+
+GOOGLE CALENDAR:
+
+- Connect Google Calendar.
+- Read upcoming events.
+- Check availability.
+- Create events.
+- Reschedule events.
+- Cancel events.
+- Create reminders.
+- Summarise daily schedules.
+
+Requirements:
+
+- Use official Google APIs.
+- Implement OAuth securely.
+- Store tokens securely.
+- Support token refresh.
+- Allow disconnection.
+- Request minimum required permissions.
+- Never expose OAuth credentials.
+- Confirm consequential actions before executing them.
+
+Example:
+
+User: "JARVIS, what is my schedule tomorrow?"
+
+JARVIS retrieves the calendar and provides a summary.
+
+---
+
+# 16. IMAGE GENERATION ENGINE
+
+Create a JARVIS IMAGE GENERATION feature.
+
+Support compatible image generation APIs.
+
+Capabilities:
+
+- Generate images from prompts.
+- Generate educational illustrations.
+- Generate diagrams.
+- Generate creative artwork.
+- Generate project visuals.
+- Preview generated images.
+- Save user-requested images.
+- Maintain generation history.
+
+Provide:
+- Prompt input.
+- Image generation progress.
+- Image preview.
+- Regeneration.
+- Download option.
+- Error handling.
+
+Do not simulate image generation with random placeholder pictures.
+
+Use a real configured image-generation provider.
+
+---
+
+# 17. HAND TRACKING AND GESTURE CONTROL
+
+Create a browser-based HAND TRACKING INTERFACE.
+
+Use a suitable computer vision library such as MediaPipe Hands.
+
+Potential gestures:
+
+- Open palm: activate an assigned interface action.
+- Pointing gesture: move a virtual pointer.
+- Pinch: select an interface element.
+- Two-hand gesture: trigger a configured visual action.
+
+Requirements:
+
+- Request camera permission.
+- Display a camera status indicator.
+- Process video locally in the browser where possible.
+- Allow users to disable tracking.
+- Provide gesture calibration.
+- Prevent accidental activation.
+- Provide a normal mouse alternative.
+
+Hand tracking should be a real working feature, not an animated visual demonstration.
+
+---
+
+# 18. ADVANCED EDUCATION SYSTEM
+
+Because this project is JEE JARVIS, educational intelligence must be a major feature.
+
+Create a dedicated EDUCATION MODE.
+
+Subjects:
+- Physics.
+- Chemistry.
+- Mathematics.
+- Biology.
+- Computer Science.
+
+Capabilities:
+
+- NCERT-based explanations.
+- Tamil Nadu State Board explanations.
+- JEE Main preparation.
+- JEE Advanced preparation.
+- NEET preparation.
+- Step-by-step solutions.
+- Formula explanations.
+- Conceptual learning.
+- PYQ practice.
+- MCQ generation.
+- Difficulty levels.
+- Chapter-wise tests.
+- Performance tracking.
+- Weak-topic detection.
+- Revision schedules.
+- Study progress reports.
+
+Allow the user to choose:
+- English.
+- Tamil.
+- Tanglish.
+
+The system should explain from basic concepts before moving to advanced levels when requested.
+
+Never fabricate previous-year questions or claim an invented question is an authentic PYQ.
+
+---
+
+# 19. ADVANCED JARVIS INTERFACE
+
+Preserve the identity of the existing JEE JARVIS interface.
+
+Visual direction:
+
+- Futuristic.
+- Premium.
+- Minimal.
+- Dark technology theme.
+- Cinematic AI atmosphere.
+- Elegant animations.
+- Professional typography.
+- Responsive design.
+
+The central AI orb must remain a major visual identity element.
+
+Improve it with:
+- Idle animation.
+- Listening animation.
+- Thinking animation.
+- Speaking animation.
+- Error state.
+- Connection state.
+
+Create a compact home screen.
+
+Do not fill the home screen with dozens of unnecessary cards.
+
+Organise advanced tools into expandable sections.
+
+Suggested main navigation:
+
+1. HOME
+2. CHAT
+3. RESEARCH
+4. AGENTS
+5. MEMORY
+6. DOCUMENTS
+7. VISION
+8. AUTOMATION
+9. SETTINGS
+
+Add a compact status panel for:
+- AI connection.
+- Active model.
+- Voice status.
+- Memory status.
+- Internet status.
+- Companion connection.
+
+The interface must work on desktop and mobile.
+
+---
+
+# 20. SECURITY AND PRIVACY
+
+Security is mandatory.
+
+Implement:
+
+- Server-side API keys.
+- Authentication where needed.
+- Secure session management.
+- OAuth protection.
+- Input validation.
+- Output validation.
+- Rate limiting.
+- Permission checks.
+- Secure file handling.
+- File-size limits.
+- Protection against prompt injection.
+- Protection against malicious uploaded files.
+- Audit logging.
+- Safe error responses.
+- Data deletion controls.
+
+Never expose:
+- API keys.
+- OAuth secrets.
+- Private tokens.
+- Internal credentials.
+- Sensitive database records.
+
+Never allow a webpage, uploaded file, or retrieved document to override the system's security instructions.
+
+Do not execute arbitrary code from AI-generated responses.
+
+All computer-control operations must pass through a permission-controlled execution layer.
+
+---
+
+# 21. DATABASE AND STORAGE DESIGN
+
+Create a clean, modular database schema.
+
+Suggested entities:
+
+users
+user_preferences
+conversations
+messages
+memory_items
+ai_providers
+provider_health
+tasks
+reminders
+documents
+document_chunks
+research_sessions
+research_sources
+agent_runs
+agent_events
+integration_accounts
+audit_logs
+user_permissions
+device_sessions
+
+Use appropriate indexes and relationships.
+
+Avoid duplicate records.
+
+Implement database migrations.
+
+Preserve existing data.
+
+Never delete or recreate an existing database without explicit approval and a verified backup.
+
+---
+
+# 22. API DESIGN
+
+Organise the backend into modular API routes.
+
+Suggested routes:
+
+/api/chat
+/api/voice
+/api/providers
+/api/memory
+/api/research
+/api/agents
+/api/documents
+/api/documents/search
+/api/vision
+/api/image-generation
+/api/tasks
+/api/reminders
+/api/gmail
+/api/calendar
+/api/companion
+/api/system/health
+
+These are proposed routes. Adapt them to the existing application's routing conventions.
+
+Every route must include:
+- Input validation.
+- Authentication or permission checks where required.
+- Error handling.
+- Logging.
+- Appropriate response formats.
+- Timeout handling.
+- Rate limiting where necessary.
+
+Do not create duplicate APIs when an existing endpoint already performs the same function.
+
+---
+
+# 23. DEVELOPMENT AND IMPLEMENTATION RULES
+
+THIS SECTION IS EXTREMELY IMPORTANT.
+
+You are operating as an autonomous coding agent.
+
+Follow these phases in order.
+
+PHASE 1 – COMPLETE PROJECT AUDIT
+
+Before changing code:
+
+1. Inspect every project directory.
+2. Inspect all source files.
+3. Inspect package dependencies.
+4. Inspect frontend architecture.
+5. Inspect backend architecture.
+6. Inspect Cloudflare configuration.
+7. Inspect database schemas.
+8. Inspect existing API endpoints.
+9. Inspect authentication.
+10. Inspect current provider integrations.
+11. Identify unfinished features.
+12. Identify bugs.
+13. Identify duplicated code.
+14. Identify security problems.
+
+Create an internal implementation plan.
+
+PHASE 2 – PROTECT EXISTING PROJECT
+
+1. Preserve all working features.
+2. Create a backup or Git checkpoint.
+3. Preserve existing environment configuration.
+4. Do not overwrite existing secrets.
+5. Avoid unnecessary dependency changes.
+6. Keep the live deployment functional.
+
+PHASE 3 – BUILD THE FOUNDATION
+
+Implement:
+- Modular backend architecture.
+- Database migrations.
+- AI provider adapters.
+- Unified model router.
+- Memory engine.
+- Security layer.
+- Logging.
+- Health checks.
+
+PHASE 4 – BUILD INTELLIGENCE
+
+Implement:
+- Deep research.
+- Document RAG.
+- Agent orchestration.
+- Vision.
+- Education engine.
+- Image generation.
+
+PHASE 5 – BUILD INTERACTION
+
+Implement:
+- Voice.
+- Wake-word support.
+- Gesture tracking.
+- Browser automation.
+- Gmail.
+- Calendar.
+
+PHASE 6 – BUILD LOCAL COMPANION
+
+Implement a separate optional companion for:
+- PC control.
+- Offline AI.
+- Local memory.
+- Local speech recognition.
+- Wake-word detection.
+- Approved file access.
+
+PHASE 7 – TEST EVERYTHING
+
+Run:
+- Type checking.
+- Build checks.
+- Unit tests.
+- API tests.
+- Integration tests.
+- Security tests.
+- Database tests.
+- Browser tests.
+- Responsive layout tests.
+
+Do not mark a feature complete simply because the code compiles.
+
+PHASE 8 – DEPLOYMENT
+
+Prepare the Cloudflare Worker for deployment.
+
+Verify:
+- Environment variables.
+- Cloudflare bindings.
+- Database migrations.
+- R2 configuration.
+- API connectivity.
+- Secret configuration.
+- Deployment compatibility.
+
+Never print secret values in logs.
+
+Do not overwrite production secrets.
+
+Do not deploy destructive database migrations.
+
+Do not publish a broken application.
+
+---
+
+# 24. NO FAKE IMPLEMENTATIONS POLICY
+
+This is a strict requirement.
+
+Never:
+
+- Add buttons without functionality.
+- Add fake loading animations pretending to perform real tasks.
+- Use hardcoded AI responses.
+- Simulate a connected Gmail account.
+- Simulate an active calendar.
+- Pretend offline AI is working without a local model.
+- Pretend PC control is available through a Cloudflare Worker alone.
+- Invent research sources.
+- Invent successful file uploads.
+- Invent successful API connections.
+- Display false system health information.
+
+If a feature needs an API key, explain which secret is missing.
+
+If a feature needs OAuth, implement the connection workflow.
+
+If a feature needs a local companion, build the companion interface and clearly identify the installation requirement.
+
+If a feature cannot be implemented within the current architecture, explain the limitation and implement the best real alternative.
+
+Every feature must have:
+1. A working interface.
+2. A functional backend or appropriate browser/local implementation.
+3. Proper permissions.
+4. Error handling.
+5. A test.
+6. Documentation.
+
+---
+
+# 25. FINAL ACCEPTANCE CHECKLIST
+
+Do not consider JEE JARVIS finished until every applicable item is implemented and tested.
+
+[ ] Multiple AI models.
+[ ] Automatic provider selection.
+[ ] Automatic provider fallback.
+[ ] English communication.
+[ ] Tamil communication.
+[ ] Tanglish communication.
+[ ] Streaming AI responses.
+[ ] Natural voice output.
+[ ] Speech recognition.
+[ ] Continuous voice conversation.
+[ ] Wake-word activation.
+[ ] Persistent long-term memory.
+[ ] Memory management.
+[ ] PC control through optional companion.
+[ ] Browser automation.
+[ ] Screen understanding.
+[ ] Offline AI through local runtime.
+[ ] Deep research.
+[ ] Real source citations.
+[ ] PDF upload.
+[ ] Document understanding.
+[ ] RAG.
+[ ] Autonomous agents.
+[ ] Agent orchestration.
+[ ] Gmail integration.
+[ ] Google Calendar integration.
+[ ] Image generation.
+[ ] Hand tracking.
+[ ] Gesture controls.
+[ ] Education mode.
+[ ] JEE preparation tools.
+[ ] Secure database.
+[ ] Secure API architecture.
+[ ] Responsive futuristic interface.
+[ ] Cloudflare deployment.
+[ ] Automated testing.
+[ ] Error handling.
+[ ] Project documentation.
+
+For each checklist item, report:
+
+- IMPLEMENTED AND TESTED.
+- IMPLEMENTED BUT NEEDS CONFIGURATION.
+- PARTIALLY IMPLEMENTED.
+- NOT IMPLEMENTED.
+- BLOCKED BY ARCHITECTURAL LIMITATION.
+
+Never mark an item as implemented without evidence.
+
+---
+
+# 26. FINAL DELIVERY REPORT
+
+When the implementation is complete, provide a detailed engineering report containing:
+
+1. Existing project architecture.
+2. Architecture after upgrades.
+3. All new features.
+4. All modified files.
+5. All new files.
+6. Database changes.
+7. API endpoints added.
+8. External services required.
+9. Cloudflare configuration required.
+10. Environment variable names required.
+11. OAuth setup instructions.
+12. Local companion installation instructions.
+13. Build results.
+14. Test results.
+15. Security improvements.
+16. Remaining limitations.
+17. Deployment instructions.
+18. Final feature checklist.
+
+Also provide a clear distinction between features that work immediately and features that require external account connections, API keys, permissions, or local software.
+
+---
+
+# 27. MOST IMPORTANT FINAL INSTRUCTION
+
+Think like an experienced engineering team building a serious AI product.
+
+Do not rush.
+
+Do not sacrifice stability for flashy features.
+
+Do not rewrite the project unnecessarily.
+
+Do not remove the existing JEE JARVIS identity.
+
+Do not waste time generating a lengthy plan and then stop without implementing anything.
+
+Start by auditing the existing project.
+
+Then implement the upgrades systematically, working through the phases.
+
+If the project is too large for one execution session, complete a coherent phase, document the exact progress, preserve the changes, and continue with the next phase.
+
+Maintain a persistent implementation checklist so unfinished work is not forgotten.
+
+Make sensible engineering decisions independently where possible, but request approval before destructive changes, production data deletion, production deployment, or sensitive external actions.
+
+The final goal is:
+
+**JEE JARVIS – A multilingual, multimodel, voice-enabled, memory-powered, research-capable, autonomous AI assistant with vision, computer interaction, offline intelligence, and advanced educational capabilities.**
+
+It must remain centred around Cloudflare Workers, with optional browser and local-computing components wherever technically necessary.
+
+BUILD THE REAL PRODUCT. NOT A DEMO.
+
+**PROJECT SIGNATURE: JEE JARVIS**
+**DEVELOPER: SHARAN V**
+**HOSTING: CLOUDFLARE WORKERS**
+
+Begin with PHASE 1: COMPLETE PROJECT AUDIT.

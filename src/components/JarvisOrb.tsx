@@ -1,11 +1,12 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { HudIntensity, ThemePreference, VoiceState } from '../types';
+import { AssistantState, HudIntensity, ThemePreference, VoiceState } from '../types';
 import { audioAnalyzer } from '../services/audioAnalyzer';
 
 interface JarvisOrbProps {
   state: VoiceState;
+  assistantState?: AssistantState;
   onOrbClick: () => void;
   reducedMotion?: boolean;
   smartBoardMode?: boolean;
@@ -15,19 +16,53 @@ interface JarvisOrbProps {
   activeDomainLabel?: string;
 }
 
-type OrbSemanticMode = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
+type OrbSemanticMode =
+  | 'idle'
+  | 'listening'
+  | 'planning'
+  | 'waiting_for_approval'
+  | 'thinking'
+  | 'searching'
+  | 'executing'
+  | 'speaking'
+  | 'error';
 
-function resolveOrbMode(state: VoiceState, isOffline: boolean): OrbSemanticMode {
-  if (isOffline || state === 'error' || state === 'disconnected' || state === 'interrupted') {
+function resolveOrbMode(state: VoiceState, isOffline: boolean, assistantState?: AssistantState): OrbSemanticMode {
+  if (
+    isOffline ||
+    assistantState === 'offline' ||
+    assistantState === 'error' ||
+    assistantState === 'interrupted' ||
+    state === 'error' ||
+    state === 'disconnected' ||
+    state === 'interrupted'
+  ) {
     return 'error';
   }
-  if (state === 'speaking' || state === 'generating_voice') {
+  if (assistantState === 'waiting_for_approval') {
+    return 'waiting_for_approval';
+  }
+  if (assistantState === 'planning') {
+    return 'planning';
+  }
+  if (assistantState === 'speaking' || state === 'speaking' || state === 'generating_voice') {
     return 'speaking';
   }
-  if (state === 'thinking' || state === 'processing' || state === 'searching') {
+  if (state === 'searching') {
+    return 'searching';
+  }
+  if (assistantState === 'executing') {
+    return 'executing';
+  }
+  if (
+    assistantState === 'processing' ||
+    state === 'thinking' ||
+    state === 'processing'
+  ) {
     return 'thinking';
   }
   if (
+    assistantState === 'listening' ||
     state === 'listening' ||
     state === 'starting' ||
     state === 'speechDetected' ||
@@ -197,6 +232,7 @@ function detectSoftwareWebGL(): { supported: boolean; isSoftwareGl: boolean } {
 
 export const JarvisOrb: React.FC<JarvisOrbProps> = ({
   state,
+  assistantState,
   onOrbClick,
   reducedMotion = false,
   smartBoardMode = false,
@@ -205,14 +241,14 @@ export const JarvisOrb: React.FC<JarvisOrbProps> = ({
 }) => {
   const gradId = useId().replace(/:/g, '');
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const modeRef = useRef<OrbSemanticMode>(resolveOrbMode(state, isOffline));
+  const modeRef = useRef<OrbSemanticMode>(resolveOrbMode(state, isOffline, assistantState));
   const themeRef = useRef<ThemePreference>(theme);
   const reducedRef = useRef<boolean>(reducedMotion);
 
   const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
   const [contextLost, setContextLost] = useState<boolean>(false);
 
-  const orbMode = resolveOrbMode(state, isOffline);
+  const orbMode = resolveOrbMode(state, isOffline, assistantState);
 
   useEffect(() => {
     modeRef.current = orbMode;
@@ -558,8 +594,16 @@ export const JarvisOrb: React.FC<JarvisOrbProps> = ({
       const rawAmp =
         mode === 'listening' || mode === 'speaking' ? audioAnalyzer.getAmplitude() : 0;
       const targetActivity =
-        mode === 'thinking'
+        mode === 'executing'
+          ? 1.0
+          : mode === 'planning'
+          ? 0.92
+          : mode === 'thinking'
           ? 0.95
+          : mode === 'searching'
+          ? 0.88
+          : mode === 'waiting_for_approval'
+          ? 0.64
           : mode === 'speaking'
           ? 0.72
           : mode === 'listening'
@@ -572,8 +616,16 @@ export const JarvisOrb: React.FC<JarvisOrbProps> = ({
       smoothedActivity = THREE.MathUtils.damp(smoothedActivity, targetActivity, 5.5, dt);
 
       const speedMult =
-        mode === 'thinking'
+        mode === 'executing'
+          ? 2.35
+          : mode === 'planning'
+          ? 1.95
+          : mode === 'thinking'
           ? 2.1
+          : mode === 'searching'
+          ? 1.85
+          : mode === 'waiting_for_approval'
+          ? 0.95
           : mode === 'speaking'
           ? 1.45 + smoothedAudio * 1.05
           : mode === 'listening'
@@ -592,12 +644,36 @@ export const JarvisOrb: React.FC<JarvisOrbProps> = ({
         _targetRim.set('#fbbf24');
         _targetHighlight.set('#fef3c7');
         _targetRingTint.set(isLight ? '#78350f' : '#fde68a');
+      } else if (mode === 'waiting_for_approval') {
+        _targetBase.set('#422006');
+        _targetAccent.set('#f59e0b');
+        _targetRim.set('#fcd34d');
+        _targetHighlight.set('#fef9c3');
+        _targetRingTint.set(isLight ? '#92400e' : '#fde047');
+      } else if (mode === 'planning') {
+        _targetBase.set('#2e1065');
+        _targetAccent.set('#a855f7');
+        _targetRim.set('#c084fc');
+        _targetHighlight.set('#faf5ff');
+        _targetRingTint.set(isLight ? '#4c1d95' : '#e9d5ff');
       } else if (mode === 'listening') {
         _targetBase.set('#083344');
         _targetAccent.set('#22d3ee');
         _targetRim.set('#34d399');
         _targetHighlight.set('#ecfeff');
         _targetRingTint.set(isLight ? '#1e293b' : '#e2e8f0');
+      } else if (mode === 'searching') {
+        _targetBase.set('#1e1b4b');
+        _targetAccent.set('#818cf8');
+        _targetRim.set('#a5b4fc');
+        _targetHighlight.set('#eef2ff');
+        _targetRingTint.set(isLight ? '#1e293b' : '#e0e7ff');
+      } else if (mode === 'executing') {
+        _targetBase.set('#022c22');
+        _targetAccent.set('#10b981');
+        _targetRim.set('#34d399');
+        _targetHighlight.set('#ecfdf5');
+        _targetRingTint.set(isLight ? '#064e3b' : '#d1fae5');
       } else if (mode === 'thinking') {
         _targetBase.set('#172554');
         _targetAccent.set('#60a5fa');
@@ -732,9 +808,11 @@ export const JarvisOrb: React.FC<JarvisOrbProps> = ({
   const ariaActionLabel =
     orbMode === 'listening'
       ? 'Stop listening and transcribe voice'
-      : orbMode === 'speaking' || orbMode === 'thinking'
+      : orbMode === 'waiting_for_approval'
+      ? 'Action waiting for your confirmation'
+      : orbMode === 'speaking' || orbMode === 'thinking' || orbMode === 'planning' || orbMode === 'searching' || orbMode === 'executing'
       ? 'Stop active assistant response'
-      : 'Activate JEE JARVIS voice input';
+      : 'Activate J.A.R.V.I.S. voice input';
 
   const orbSizeClass = smartBoardMode
     ? 'w-[clamp(250px,40vmin,420px)] h-[clamp(250px,40vmin,420px)]'
@@ -743,10 +821,16 @@ export const JarvisOrb: React.FC<JarvisOrbProps> = ({
   const showFallback = webglUnavailable || contextLost;
 
   const fallbackStroke =
-    orbMode === 'error'
+    orbMode === 'error' || orbMode === 'waiting_for_approval'
       ? '#f59e0b'
+      : orbMode === 'planning'
+      ? '#a855f7'
       : orbMode === 'listening'
       ? '#22d3ee'
+      : orbMode === 'searching'
+      ? '#818cf8'
+      : orbMode === 'executing'
+      ? '#10b981'
       : orbMode === 'thinking'
       ? '#60a5fa'
       : '#38bdf8';

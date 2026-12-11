@@ -89,7 +89,7 @@ const ASTRONOMY_REGEX =
   /\b(astronomy|astrophysics|planet|solar system|galaxy|black hole|supernova|nebula|exoplanet|telescope|james webb|jwst|isro|nasa|chandrayaan|aditya l1|gaganyaan|rocket|orbital velocity|escape velocity|universe|cosmos|big bang)\b/i;
 
 const SCIENCE_RESEARCH_REGEX =
-  /\b(science|biology|genetics|dna|rna|evolution|cell|photosynthesis|mitochondria|ecosystem|climate|quantum|relativity|research|scientist|vaccine|microbiology|yeast|experiment)\b/i;
+  /\b(science|biology|botany|zoology|genetics|dna|rna|mrna|trna|evolution|cell|mitosis|meiosis|photosynthesis|mitochondria|chloroplast|enzyme|mendel|chromosome|anatomy|physiology|ecosystem|taxonomy|climate|quantum|relativity|research|scientist|vaccine|microbiology|yeast|experiment|samacheer|tamil\s+nadu\s+(?:state\s+)?board|tn\s+state\s+board|ncert)\b/i;
 
 const CURRENT_INFO_REGEX =
   /\b(latest|breaking|news|headlines|today|right now|current|chief minister|prime minister|president|governor|who is|current affairs|2026|2027|recent update)\b/i;
@@ -407,7 +407,7 @@ export function classifyQuestionDomain(
       detailedIntent: 'technology',
       difficultyLevel: normalized.difficultyLevel,
       confidence: 0.84,
-      shouldUseCareerKb: true,
+      shouldUseCareerKb: /\b(career|college|branch|jee|degree|b\.?tech)\b/i.test(text),
       isGenuineFollowUp: isFollowUp,
       shouldIncludePriorContext,
       normalized,

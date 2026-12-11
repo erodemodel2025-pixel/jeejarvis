@@ -1,11 +1,12 @@
 /**
- * JEE JARVIS 3.0 — Phase 2 & 5: Intelligence Router Manager
+ * J.A.R.V.I.S. — Intelligence Router Manager
  *
  * Clean architectural boundary over the routing, failover, budget-guard,
- * and Gemini free-tier model selection layer.
+ * and free-tier model selection layer across Gemini, Groq, Cerebras, OpenRouter,
+ * OpenAI, Claude, and Grok.
  */
 
-import { FREE_TIER_GEMINI_MODELS, resolveSafeFreeGeminiModel } from '../config/modelConfig';
+import { FREE_TIER_GEMINI_MODELS, INTELLIGENCE_MODES, resolveSafeFreeGeminiModel } from '../config/modelConfig';
 import {
   callGeminiLlm,
   fetchWeatherReport,
@@ -19,6 +20,7 @@ import {
   hasValidGrokKey,
   hasValidGroqKey,
   hasValidOpenAIKey,
+  hasValidOpenRouterKey,
   routeAndExecuteChat,
   runProvidersHealthCheck,
   updateModelRouterConfig,
@@ -26,6 +28,7 @@ import {
   type RouterChatRequest,
   type RouterChatResult,
 } from '../router/apiRouter';
+import { orchestrateQuery, SPECIALIST_AGENTS } from '../intelligence/agentOrchestrator';
 import type { ModelRouterConfig } from '../types';
 
 export class IntelligenceRouter {
@@ -37,6 +40,18 @@ export class IntelligenceRouter {
     return FREE_TIER_GEMINI_MODELS;
   }
 
+  static getIntelligenceModesCatalog() {
+    return INTELLIGENCE_MODES;
+  }
+
+  static getSpecialistAgentsCatalog() {
+    return SPECIALIST_AGENTS;
+  }
+
+  static previewOrchestration(params: Parameters<typeof orchestrateQuery>[0]) {
+    return orchestrateQuery(params);
+  }
+
   static getModelConfig(): ModelRouterConfig {
     return getModelRouterConfig();
   }
@@ -45,7 +60,9 @@ export class IntelligenceRouter {
     return updateModelRouterConfig(patch);
   }
 
-  static getConfiguredProviderModel(providerId: 'openai' | 'claude' | 'grok' | 'gemini' | 'groq' | 'cerebras'): string {
+  static getConfiguredProviderModel(
+    providerId: 'openai' | 'claude' | 'grok' | 'openrouter' | 'gemini' | 'groq' | 'cerebras'
+  ): string {
     return getConfiguredModel(providerId);
   }
 
@@ -74,6 +91,7 @@ export class IntelligenceRouter {
       gemini: hasValidGeminiKey(),
       groq: hasValidGroqKey(),
       cerebras: hasValidCerebrasKey(),
+      openrouter: hasValidOpenRouterKey(),
       openai: hasValidOpenAIKey(),
       claude: hasValidClaudeKey(),
       grok: hasValidGrokKey(),
@@ -89,7 +107,7 @@ export class IntelligenceRouter {
     const liteModel = resolveSafeFreeGeminiModel('gemini-3.1-flash-lite', cfg.fallbackGeminiModel);
     const res = await callGeminiLlm({
       systemInstruction:
-        'You summarize study/assistant conversations accurately in 2 to 3 concise sentences. Highlight the key topics discussed, formulas or concepts covered, and any unresolved question. No fluff or markdown headers.',
+        'You summarize assistant conversations accurately in 2 to 3 concise sentences. Highlight key topics, decisions, code, or concepts covered and any unresolved question. No fluff or markdown headers.',
       userText: `Summarize this conversation concisely:\n\n${transcriptText.slice(0, 3500)}`,
       maxTokens: 160,
       answerDepth: 'simple',

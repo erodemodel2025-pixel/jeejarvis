@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
 import sys
+import urllib.error
+import urllib.request
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Tuple
@@ -60,9 +63,64 @@ CAPABILITIES = [
     "ocr",
     "reminders",
     "wake_listener",
+    "ollama_offline",
 ]
 
 wake_listener = CompanionWakeListener()
+
+
+def get_ollama_host() -> str:
+    return (os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434").strip().rstrip("/")
+
+
+def check_ollama_status() -> Dict[str, Any]:
+    host = get_ollama_host()
+    try:
+        req = urllib.request.Request(f"{host}/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw)
+            models = [
+                str(m.get("name", ""))
+                for m in (data.get("models") or [])
+                if isinstance(m, dict) and m.get("name")
+            ]
+            return {"ok": True, "running": True, "host": host, "models": models}
+    except Exception as exc:
+        return {
+            "ok": True,
+            "running": False,
+            "host": host,
+            "models": [],
+            "error": f"Ollama not reachable at {host}: {exc}",
+        }
+
+
+def chat_with_ollama(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
+    host = get_ollama_host()
+    model = str(body.get("model") or "llama3.2").strip()[:80]
+    messages = body.get("messages")
+    if not isinstance(messages, list) or len(messages) == 0:
+        return 400, {"ok": False, "error": "messages list is required for Ollama chat."}
+    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode("utf-8")
+    try:
+        req = urllib.request.Request(
+            f"{host}/api/chat",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30.0) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw)
+            reply = str((data.get("message") or {}).get("content") or "").strip()
+            if not reply:
+                return 502, {"ok": False, "error": "Ollama returned an empty reply."}
+            return 200, {"ok": True, "model": model, "reply": reply}
+    except urllib.error.HTTPError as http_err:
+        return 502, {"ok": False, "error": f"Ollama HTTP {http_err.code}: {http_err.reason}"}
+    except Exception as exc:
+        return 503, {"ok": False, "error": f"Local Ollama is offline at {host}: {exc}"}
 
 
 def verify_bearer_token(auth_header: str | None, expected_token: str | None = None) -> bool:
@@ -234,6 +292,12 @@ def dispatch_request(
         if not title or not due_at:
             return 400, {"ok": False, "error": "title and dueAt are required."}
         return 200, {"ok": True, "reminder": scheduler.add_reminder(title, due_at)}
+
+    if method == "GET" and path == "/ollama/status":
+        return 200, check_ollama_status()
+
+    if method == "POST" and path == "/ollama/chat":
+        return chat_with_ollama(body)
 
     return 404, {"ok": False, "error": f"Unknown route: {path}"}
 

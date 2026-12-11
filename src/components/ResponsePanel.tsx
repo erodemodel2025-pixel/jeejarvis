@@ -5,18 +5,24 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Code2,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   Globe,
   Mail,
+  Pause,
+  Play,
   RefreshCw,
   ShieldAlert,
   Volume2,
   X,
 } from 'lucide-react';
+import { INTELLIGENCE_MODES } from '../config/modelConfig';
 import type {
   ApiRoutingMetadata,
+  CodeArtifactPayload,
   EmailComposePreview,
   PendingConfirmationRecord,
   ResearchReport,
@@ -44,6 +50,10 @@ interface ResponsePanelProps {
   lastRouting: ApiRoutingMetadata | null;
   lastLatencyMs: number | null;
   smartBoardMode: boolean;
+  isSpeaking?: boolean;
+  isVoicePaused?: boolean;
+  onTogglePauseVoice?: () => void;
+  onOpenCodePreview?: (artifact: CodeArtifactPayload) => void;
   suggestedFollowUps?: string[];
   onSelectFollowUp?: (question: string) => void;
   pendingConfirmation?: PendingConfirmationRecord | null;
@@ -52,6 +62,7 @@ interface ResponsePanelProps {
   needsGmailAuth?: boolean;
   isSigningInGmail?: boolean;
   onConnectGmail?: (includeSend?: boolean) => void;
+  onOpenEmailWorkspace?: () => void;
   researchReport?: ResearchReport | null;
   visionAnalysis?: VisionAnalysisResult | null;
   transcriptCorrection?: TranscriptCorrectionMeta | null;
@@ -149,36 +160,139 @@ function renderInlineMarkdownAndMath(line: string): React.ReactNode {
   });
 }
 
-const FormattedReplyText: React.FC<{ text: string; smartBoardMode: boolean }> = React.memo(
-  ({ text, smartBoardMode }) => {
-    const isStructured =
-      text.includes('\n') || text.includes('```') || text.includes('$$') || text.length > 220;
-    const blocks = text
-      .split(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])/g)
-      .filter(Boolean);
+const CodeBlockCard: React.FC<{
+  language: string;
+  code: string;
+  index: number;
+  onOpenCodePreview?: (artifact: CodeArtifactPayload) => void;
+}> = ({ language, code, index, onOpenCodePreview }) => {
+  const [blockCopied, setBlockCopied] = useState(false);
+  const langLower = (language || 'text').toLowerCase();
+  const previewable = langLower === 'html' || langLower === 'htm' || langLower === 'svg';
 
-    return (
-      <div
-        className={`space-y-2 leading-relaxed ${
-          isStructured ? 'text-left' : 'text-center'
-        } ${
-          smartBoardMode
-            ? 'text-[clamp(1.0625rem,1.4vw,1.35rem)] font-medium'
-            : 'text-[clamp(0.9rem,1.05vw,1rem)]'
-        }`}
-      >
-        {blocks.map((block, bIdx) => {
-          if (block.startsWith('```') && block.endsWith('```')) {
-            const inner = block.slice(3, -3).replace(/^[a-zA-Z0-9_-]+\n/, '');
-            return (
-              <pre
-                key={bIdx}
-                className="text-left overflow-x-auto rounded-xl bg-slate-900 dark:bg-black/60 border border-slate-700/60 dark:border-white/10 p-3 text-xs font-mono text-cyan-100"
-              >
-                <code>{inner.trim()}</code>
-              </pre>
-            );
-          }
+  const handleCopyBlock = async () => {
+    try {
+      await navigator.clipboard?.writeText(code);
+      setBlockCopied(true);
+      window.setTimeout(() => setBlockCopied(false), 1500);
+    } catch {
+      setBlockCopied(false);
+    }
+  };
+
+  const handleDownloadBlock = () => {
+    const extMap: Record<string, string> = {
+      typescript: 'ts',
+      ts: 'ts',
+      tsx: 'tsx',
+      javascript: 'js',
+      js: 'js',
+      python: 'py',
+      py: 'py',
+      html: 'html',
+      css: 'css',
+      svg: 'svg',
+      json: 'json',
+      sql: 'sql',
+    };
+    const ext = extMap[langLower] || 'txt';
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `jarvis-snippet-${index + 1}.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="text-left rounded-xl bg-slate-950 border border-slate-700/70 dark:border-white/12 overflow-hidden">
+      <div className="px-3 py-1.5 bg-slate-900/90 border-b border-white/10 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-300">
+        <span className="uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+          <Code2 className="w-3.5 h-3.5" />
+          {langLower}
+        </span>
+        <div className="flex items-center gap-1.5">
+          {onOpenCodePreview && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenCodePreview({
+                  id: `inline-code-${index}`,
+                  title: `Snippet (${langLower.toUpperCase()})`,
+                  language: langLower,
+                  code,
+                  previewable,
+                })
+              }
+              className="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 transition-colors"
+            >
+              {previewable ? 'Live Preview' : 'Open IDE'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleCopyBlock()}
+            className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/15 text-slate-200 inline-flex items-center gap-1 transition-colors"
+          >
+            {blockCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+            <span>{blockCopied ? 'Copied' : 'Copy'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadBlock}
+            title="Download file"
+            aria-label="Download code block"
+            className="p-1 rounded bg-white/5 hover:bg-white/15 text-slate-200 transition-colors"
+          >
+            <Download className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+      <pre className="overflow-x-auto p-3 text-xs font-mono text-cyan-100 select-text">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+};
+
+const FormattedReplyText: React.FC<{
+  text: string;
+  smartBoardMode: boolean;
+  onOpenCodePreview?: (artifact: CodeArtifactPayload) => void;
+}> = React.memo(({ text, smartBoardMode, onOpenCodePreview }) => {
+  const isStructured =
+    text.includes('\n') || text.includes('```') || text.includes('$$') || text.length > 220;
+  const blocks = text
+    .split(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])/g)
+    .filter(Boolean);
+
+  return (
+    <div
+      className={`space-y-2 leading-relaxed ${
+        isStructured ? 'text-left' : 'text-center'
+      } ${
+        smartBoardMode
+          ? 'text-[clamp(1.0625rem,1.4vw,1.35rem)] font-medium'
+          : 'text-[clamp(0.9rem,1.05vw,1rem)]'
+      }`}
+    >
+      {blocks.map((block, bIdx) => {
+        if (block.startsWith('```') && block.endsWith('```')) {
+          const rawInner = block.slice(3, -3);
+          const langMatch = rawInner.match(/^([a-zA-Z0-9_-]+)\n/);
+          const lang = langMatch?.[1] || 'text';
+          const code = (langMatch ? rawInner.slice(langMatch[0].length) : rawInner).trim();
+          return (
+            <CodeBlockCard
+              key={bIdx}
+              language={lang}
+              code={code}
+              index={bIdx}
+              onOpenCodePreview={onOpenCodePreview}
+            />
+          );
+        }
 
           if (
             (block.startsWith('$$') && block.endsWith('$$')) ||
@@ -258,6 +372,10 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
     lastReplySources,
     lastRouting,
     smartBoardMode,
+    isSpeaking = false,
+    isVoicePaused = false,
+    onTogglePauseVoice,
+    onOpenCodePreview,
     suggestedFollowUps = [],
     onSelectFollowUp,
     pendingConfirmation,
@@ -266,6 +384,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
     needsGmailAuth = false,
     isSigningInGmail = false,
     onConnectGmail,
+    onOpenEmailWorkspace,
     researchReport,
     visionAnalysis,
     transcriptCorrection,
@@ -313,6 +432,14 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
             ) : (
               <span>Response</span>
             )}
+            {lastRouting?.intelligenceMode && INTELLIGENCE_MODES[lastRouting.intelligenceMode] && (
+              <span className="hidden sm:inline font-mono text-[10px] uppercase tracking-wider text-sky-700 dark:text-cyan-300/85 shrink-0">
+                · {INTELLIGENCE_MODES[lastRouting.intelligenceMode].shortTag}
+                {lastRouting.specialistAgent && lastRouting.specialistAgent !== 'general'
+                  ? ` / ${lastRouting.specialistAgent.toUpperCase()}`
+                  : ''}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -326,6 +453,17 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied && <span className="text-[11px] text-emerald-600 dark:text-emerald-400">Copied</span>}
+              </button>
+            )}
+            {isSpeaking && onTogglePauseVoice && (
+              <button
+                type="button"
+                onClick={onTogglePauseVoice}
+                aria-label={isVoicePaused ? 'Resume voice' : 'Pause voice'}
+                title={isVoicePaused ? 'Resume voice' : 'Pause voice'}
+                className="h-9 px-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-cyan-300 flex items-center justify-center gap-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                {isVoicePaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
             )}
             {lastAssistantReply && !isProcessing && (
@@ -385,14 +523,13 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
                   <span>
                     {lastRouting?.intent === 'email_send_scope_required'
                       ? 'Your Gmail account is connected read-only. Grant send permission to send this draft (with confirmation).'
-                      : 'Connect your Gmail account in this session to search, read, or summarize your emails (read-only by default).'}
+                      : 'Connect your Gmail account in this session to search, read, draft, or send emails (confirmation required before sending).'}
                   </span>
                 </div>
                 <button
                   type="button"
-                  disabled={isSigningInGmail}
-                  onClick={() => onConnectGmail(lastRouting?.intent === 'email_send_scope_required')}
-                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-sm text-xs font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60 shrink-0"
+                  onClick={() => onConnectGmail(true)}
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-sm text-xs font-medium inline-flex items-center gap-2 transition-colors shrink-0"
                 >
                   <svg viewBox="0 0 48 48" className="w-4 h-4 shrink-0" aria-hidden="true">
                     <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -402,7 +539,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
                   </svg>
                   <span>
                     {isSigningInGmail
-                      ? 'Redirecting...'
+                      ? 'Retry Google Sign-In'
                       : lastRouting?.intent === 'email_send_scope_required'
                       ? 'Enable Send Access'
                       : 'Connect Gmail'}
@@ -419,11 +556,22 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
                     <Mail className="w-3.5 h-3.5" />
                     Email Preview ({emailPreview.mode.replace('_', ' ').toUpperCase()})
                   </div>
-                  {emailPreview.style && (
-                    <span className="text-[10px] uppercase tracking-wider text-sky-700/80 dark:text-cyan-300/80">
-                      {emailPreview.style}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {emailPreview.style && (
+                      <span className="text-[10px] uppercase tracking-wider text-sky-700/80 dark:text-cyan-300/80">
+                        {emailPreview.style}
+                      </span>
+                    )}
+                    {onOpenEmailWorkspace && (
+                      <button
+                        type="button"
+                        onClick={onOpenEmailWorkspace}
+                        className="px-2 py-0.5 rounded-md bg-sky-600/15 hover:bg-sky-600/25 dark:bg-cyan-400/15 dark:hover:bg-cyan-400/25 text-sky-800 dark:text-cyan-200 text-[11px] font-medium transition-colors"
+                      >
+                        Edit in Workspace
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="space-y-0.5 text-[11px] text-slate-700 dark:text-slate-200">
                   <div>
@@ -484,9 +632,13 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
               </div>
             )}
 
-            <div className="text-slate-900 dark:text-slate-100 max-h-[38dvh] sm:max-h-[44dvh] overflow-y-auto pr-1">
+            <div className="text-slate-900 dark:text-slate-100 max-h-[38dvh] sm:max-h-[44dvh] overflow-y-auto pr-1 select-text">
               {lastAssistantReply ? (
-                <FormattedReplyText text={lastAssistantReply} smartBoardMode={smartBoardMode} />
+                <FormattedReplyText
+                  text={lastAssistantReply}
+                  smartBoardMode={smartBoardMode}
+                  onOpenCodePreview={onOpenCodePreview}
+                />
               ) : isProcessing ? (
                 <p className="text-sm text-center text-slate-500 dark:text-slate-400 py-2">
                   Waiting for first response tokens...
