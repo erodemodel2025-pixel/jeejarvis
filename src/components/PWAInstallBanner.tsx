@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
+import { RefreshCw, Share, WifiOff, X } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { isTauriRuntime } from '../services/platformBridge';
+import jarvisAngelLogo from '../assets/images/jarvis_guardian_logo.png';
 
 export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline = false }) => {
   const { canInstall: canPromptInstall, isInstalled, promptInstall } = usePWAInstall();
@@ -63,7 +64,12 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
 
       {!needRefresh && !isInstalled && !dismissedInstall && (canPromptInstall || isIOSDevice) && (
         <div className="fixed bottom-16 sm:bottom-4 left-3 z-40 max-w-xs rounded-xl bg-[#0b1325]/95 border border-sky-500/35 text-slate-100 px-3 py-2.5 shadow-xl flex items-center gap-2.5 backdrop-blur-md">
-          <Download className="w-4 h-4 text-sky-400 shrink-0" />
+          <img
+            src={jarvisAngelLogo}
+            alt="J.A.R.V.I.S. App Icon"
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 rounded-lg object-cover border border-cyan-400/30 shrink-0"
+          />
           <div className="flex-1 min-w-0">
             <div className="text-xs font-medium text-white">Install J.A.R.V.I.S. App</div>
             <div className="text-[11px] text-slate-400 truncate">

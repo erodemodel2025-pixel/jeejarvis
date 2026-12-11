@@ -27,6 +27,7 @@ import { SpaceHudBackground } from './components/SpaceHudBackground';
 import { JarvisOrb } from './components/JarvisOrb';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ResponsePanel, type TranscriptCorrectionMeta } from './components/ResponsePanel';
+import jarvisAngelLogo from './assets/images/jarvis_guardian_logo.png';
 import { speechRecognitionService, type TranscriptMetadata } from './services/speechRecognitionService';
 import { speechSynthesisService } from './services/speechSynthesisService';
 import { audioAnalyzer } from './services/audioAnalyzer';
@@ -2569,7 +2570,13 @@ export default function App() {
 
       {/* Minimal Top Bar */}
       <header className="relative z-20 w-full px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src={jarvisAngelLogo}
+            alt="J.A.R.V.I.S. Angel Logo"
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-cyan-400/30 shadow-[0_0_14px_rgba(34,184,235,0.22)] shrink-0"
+          />
           <span className="font-brand text-[14px] sm:text-[16px] tracking-[0.16em] text-slate-900 dark:text-white select-none whitespace-nowrap">
             J.A.R.V.I.S.
           </span>

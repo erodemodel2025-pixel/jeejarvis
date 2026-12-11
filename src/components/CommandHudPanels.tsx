@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import jarvisAngelLogo from '../assets/images/jarvis_guardian_logo.png';
 import type {
   BackendConnectionState,
   HudIntensity,
@@ -47,9 +48,17 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
     >
       <div className="w-full max-w-sm border border-cyan-500/25 bg-[#070d19]/90 rounded-2xl p-6 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-          <span className="font-['Chakra_Petch'] text-sm font-semibold tracking-[0.24em] text-white">
-            J.A.R.V.I.S. OS
-          </span>
+          <div className="flex items-center gap-2.5">
+            <img
+              src={jarvisAngelLogo}
+              alt="J.A.R.V.I.S. Angel Emblem"
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 rounded-lg object-cover border border-cyan-400/30 shrink-0"
+            />
+            <span className="font-['Chakra_Petch'] text-sm font-semibold tracking-[0.24em] text-white">
+              J.A.R.V.I.S. OS
+            </span>
+          </div>
           <span className="font-mono text-[10px] tracking-[0.18em] text-cyan-400">
             BOOT
           </span>

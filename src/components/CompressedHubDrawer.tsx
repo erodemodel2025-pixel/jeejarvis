@@ -41,6 +41,7 @@ import type { DailyMissionPlan } from '../jee/jeeIntelligenceEngine';
 import { INTELLIGENCE_MODES, PERSONALITY_STYLE_CATALOG } from '../config/modelConfig';
 import { JARVIS_WIDGET_CATALOG } from './widgets/JarvisWidgetsHub';
 import { CREATOR_IDENTITY } from '../intelligence/creatorIdentity';
+import jarvisAngelLogo from '../assets/images/jarvis_guardian_logo.png';
 import { memoryService, type ServerMemoryRecord } from '../services/memoryService';
 import { companionClientService, type CompanionBridgeState } from '../services/companionClientService';
 import { hybridSyncClient, type HybridSyncState } from '../services/hybridSyncClient';
@@ -813,10 +814,18 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
           </h3>
           <div className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                {CREATOR_IDENTITY.projectName}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={jarvisAngelLogo}
+                  alt="J.A.R.V.I.S. Angel Logo"
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 rounded-xl object-cover border border-cyan-400/30 shrink-0"
+                />
+                <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                  {CREATOR_IDENTITY.projectName}
+                </span>
+              </div>
+              <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                 Core v3.0
               </span>
             </div>

@@ -1,21 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#05070E"/>
-  <defs>
-    <radialGradient id="jarvisGlow" cx="50%" cy="50%" r="48%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.95"/>
-      <stop offset="42%" stop-color="#0EA5E9" stop-opacity="0.45"/>
-      <stop offset="78%" stop-color="#0284C7" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#05070E" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ringGrad" x1="80" y1="80" x2="432" y2="432" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#67E8F9"/>
-      <stop offset="50%" stop-color="#0EA5E9"/>
-      <stop offset="100%" stop-color="#6366F1"/>
-    </linearGradient>
-  </defs>
-  <circle cx="256" cy="256" r="220" fill="url(#jarvisGlow)"/>
-  <circle cx="256" cy="256" r="176" stroke="url(#ringGrad)" stroke-width="14" stroke-dasharray="140 28 70 28" stroke-linecap="round"/>
-  <circle cx="256" cy="256" r="126" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="8" stroke-dasharray="56 18"/>
-  <circle cx="256" cy="256" r="76" fill="#0A192F" stroke="#67E8F9" stroke-width="6"/>
-  <circle cx="256" cy="256" r="32" fill="#67E8F9"/>
+  <rect width="512" height="512" rx="112" fill="#060A13"/>
+  <!-- Color 2: Cyan Guardian Core Chevron -->
+  <path fill="#1EC4F4" d="m224 238 32 30 32-30v26l-32 30-32-30v-26Z"/>
+  <!-- Color 3: Pure White Guardian Shield + Compact Sweeping Angel Wings -->
+  <path fill="#FFFFFF" d="m256 172 68 28v49c0 52-27 89-68 114-41-25-68-62-68-114v-49l68-28Zm0 24-46 19v34c0 41 20 69 46 89 26-20 46-48 46-89v-34l-46-19Z"/>
+  <path fill="#FFFFFF" d="M68 164c34 30 68 46 100 62 5 35 10 62 17 82-22-12-50-14-74-16 24-12 44-12 63-5-18-17-50-22-76-34 21-5 40-5 57 2-28-21-66-34-87-91Z"/>
+  <path fill="#FFFFFF" d="M444 164c-34 30-68 46-100 62-5 35-10 62-17 82 22-12 50-14 74-16-24-12-44-12-63-5 18-17 50-22 76-34-21-5-40-5-57 2 28-21 66-34 87-91Z"/>
 </svg>
