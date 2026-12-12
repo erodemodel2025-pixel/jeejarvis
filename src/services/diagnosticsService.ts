@@ -7,11 +7,19 @@
  */
 
 import { getJarvisDatabase } from '../db/jarvisDatabase';
-import { getProvidersStatus, hasValidGeminiKey, hasValidGroqKey, hasValidCerebrasKey } from '../router/apiRouter';
+import {
+  getProvidersStatus,
+  getRouterPerformanceTelemetry,
+  hasValidCerebrasKey,
+  hasValidGeminiKey,
+  hasValidGroqKey,
+  recordRouterPerformanceSample,
+  resetRouterRecoveryState,
+} from '../router/apiRouter';
 import { AutomationEngine } from '../automation/automationEngine';
 import { PcControlEngine } from '../pcControl/pcControlEngine';
 import { scrubSensitiveText } from './taskHistoryService';
-import type { DiagnosticCategory, DiagnosticEventRecord } from '../types';
+import type { DiagnosticCategory, DiagnosticEventRecord, SystemPerformanceSnapshot } from '../types';
 
 export class DiagnosticsService {
   static recordError(input: {
@@ -191,6 +199,52 @@ export class DiagnosticsService {
       companionOnline: companion.online,
       recentErrors: errorsOnly.slice(0, 10),
       repeatedPatterns,
+    };
+  }
+
+  static recordPerformanceSample(sample: {
+    ttftMs?: number | null;
+    totalLatencyMs: number;
+    dbLatencyMs?: number | null;
+    searchLatencyMs?: number | null;
+    providerLatencyMs?: number | null;
+    cached?: boolean;
+    streamed?: boolean;
+    failed?: boolean;
+  }): void {
+    recordRouterPerformanceSample(sample);
+  }
+
+  static getPerformanceSnapshot(): SystemPerformanceSnapshot {
+    return getRouterPerformanceTelemetry();
+  }
+
+  static runSafeRecovery(): {
+    ok: boolean;
+    clearedCooldowns: number;
+    clearedCacheEntries: number;
+    dbOk: boolean;
+    dbDetails: string;
+    recoveredAt: string;
+  } {
+    const reset = resetRouterRecoveryState();
+    let dbOk = true;
+    let dbDetails = 'Database healthy';
+    try {
+      const dbTest = getJarvisDatabase().runSelfTest();
+      dbOk = dbTest.ok;
+      dbDetails = dbTest.details;
+    } catch (err: any) {
+      dbOk = false;
+      dbDetails = err?.message || 'Database check failed';
+    }
+    return {
+      ok: dbOk,
+      clearedCooldowns: reset.clearedCooldowns,
+      clearedCacheEntries: reset.clearedCacheEntries,
+      dbOk,
+      dbDetails,
+      recoveredAt: new Date().toISOString(),
     };
   }
 }

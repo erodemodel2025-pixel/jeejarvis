@@ -55,6 +55,12 @@ import {
   resolveIntelligenceMode,
   resolveSafeFreeGeminiModel,
 } from './src/config/modelConfig';
+import {
+  DEFAULT_FISH_VOICE_ID,
+  FISH_VOICE_PRESETS,
+  REMOVED_LEGACY_FISH_VOICE_IDS,
+  normalizeFishVoiceId,
+} from './src/config/voiceConfig';
 import { computeDraftHash, extractBearerToken, GmailService, isValidEmailRecipientList } from './src/services/gmailService';
 import { EmailCompositionEngine } from './src/services/emailCompositionEngine';
 import { BrowserAutomationService } from './src/services/browserAutomationService';
@@ -63,6 +69,12 @@ import { KnowledgeBaseService } from './src/services/knowledgeBaseService';
 import { scrubSensitiveText, TaskHistoryService } from './src/services/taskHistoryService';
 import { TaskPlannerEngine } from './src/services/taskPlannerEngine';
 import { SPECIALIST_AGENT_LIST } from './src/intelligence/agentOrchestrator';
+import {
+  getCapabilityGroups,
+  getCapabilityStats,
+  listCapabilities,
+  matchCapabilitiesForQuery,
+} from './src/intelligence/capabilityRegistry';
 import { JaceEngine } from './src/intelligence/jaceEngine';
 import { runExperimentComparison } from './src/intelligence/responseEvaluator';
 import { AutonomousWorkspaceService } from './src/services/autonomousWorkspaceService';
@@ -136,17 +148,6 @@ const PORT = 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 // Fish Audio Text-to-Speech Server Configuration
-function normalizeFishVoiceId(raw?: string | null): string {
-  if (!raw || typeof raw !== 'string') return '';
-  const trimmed = raw.trim().replace(/^["']|["']$/g, '');
-  if (!trimmed || trimmed === 'default') return trimmed;
-  const urlMatch = trimmed.match(/fish\.audio\/(?:m|model|voice)\/([A-Za-z0-9_-]+)/i);
-  if (urlMatch?.[1]) return urlMatch[1];
-  const queryMatch = trimmed.match(/[?&](?:model|id|reference_id)=([A-Za-z0-9_-]+)/i);
-  if (queryMatch?.[1]) return queryMatch[1];
-  return trimmed.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128);
-}
-
 const VALID_FISH_MODELS = new Set(['s2.1-pro', 's2.1-pro-free', 's2-pro', 's2-standard', 's1', 'speech-1.6', 'speech-1.5', 'drama-3']);
 function normalizeFishModel(raw?: string | null): string {
   const cleaned = (raw || '').trim().toLowerCase();
@@ -158,58 +159,12 @@ function normalizeFishModel(raw?: string | null): string {
 
 const FISH_API_KEY = (process.env.FISH_API_KEY || '').trim();
 const hasFishAudioKey = Boolean(FISH_API_KEY && FISH_API_KEY.length > 8 && !FISH_API_KEY.includes('MY_FISH_API_KEY'));
-const DEFAULT_FISH_VOICE_ID = '58b7fe5bbc584bd29d16f0a909114620';
-const ENV_FISH_VOICE_ID = normalizeFishVoiceId(process.env.FISH_VOICE_ID);
+const RAW_ENV_FISH_VOICE_ID = normalizeFishVoiceId(process.env.FISH_VOICE_ID);
+const ENV_FISH_VOICE_ID =
+  RAW_ENV_FISH_VOICE_ID && !REMOVED_LEGACY_FISH_VOICE_IDS.has(RAW_ENV_FISH_VOICE_ID)
+    ? RAW_ENV_FISH_VOICE_ID
+    : '';
 const FISH_MODEL = normalizeFishModel(process.env.FISH_MODEL);
-
-const FISH_VOICE_PRESETS = [
-  {
-    id: '933563129e564b19a115bedd57b7406a',
-    name: 'J.A.R.V.I.S. Core (Executive British)',
-    description: 'Refined, calm, authoritative primary Fish Audio voice profile.',
-    isDefault: true,
-  },
-  {
-    id: '76de3cc618454f5a9bb50863db63e409',
-    name: 'Suprise',
-    description: 'Configured Fish Audio persona voice model.',
-  },
-  {
-    id: '0585ed24e8aa4074ab462a1ad78751e5',
-    name: 'Anirudh',
-    description: 'Alternate selected Fish Audio voice profile.',
-  },
-  {
-    id: '8d6099dd938949d584f57dceb9c734f3',
-    name: 'Fish Audio Custom Persona 2',
-    description: 'Alternate selected Fish Audio voice profile.',
-  },
-  {
-    id: 'cf50aed701cd4c1cbe60c4d306192079',
-    name: 'Madara',
-    description: 'Custom Fish Audio voice model.',
-  },
-  {
-    id: 'c742ee30e8f84c7d89a22827ca8aa4ff',
-    name: 'T V K Vijay',
-    description: 'Refined, calm, authoritative AI voice modeled after advanced engineering systems.',
-  },
-  {
-    id: 'f9f460f0347b47039b4dcba199f745f9',
-    name: 'Mario',
-    description: 'Energetic, precise technical delivery for STEM problem-solving.',
-  },
-  {
-    id: '65c3640b94a942c6abc56eb727740a64',
-    name: 'Arjun Das',
-    description: 'Deep, calm, authoritative Fish Audio voice profile.',
-  },
-  {
-    id: 'default',
-    name: 'Fish Audio Universal Neural',
-    description: 'Multilingual adaptive voice model (English, Tamil, Tanglish).',
-  },
-];
 
 const ttsAudioCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
 const MAX_TTS_CACHE_ENTRIES = 50;
@@ -530,7 +485,7 @@ async function startServer() {
       status: 'online',
       ai: geminiOk || groqOk || cerebrasOk || openRouterOk || openAiOk || claudeOk || grokOk,
       voice: hasFishAudioKey,
-      system: 'J.A.R.V.I.S. Core',
+      system: 'JEE JARVIS Core',
       subtitle: CREATOR_IDENTITY.projectSubtitle,
       creator: `${CREATOR_IDENTITY.creatorName} (${CREATOR_IDENTITY.creatorClass})`,
       credits: CREATOR_IDENTITY.footerCredit,
@@ -786,6 +741,50 @@ async function startServer() {
     return res.json({ ok: true, event: ev });
   });
 
+  app.get('/api/system/performance', readRateLimiter, (_req, res) => {
+    res.json({ ok: true, performance: DiagnosticsService.getPerformanceSnapshot() });
+  });
+
+  app.post('/api/diagnostics/recover', aiRateLimiter, (_req, res) => {
+    const recovery = DiagnosticsService.runSafeRecovery();
+    return res.json({ ...recovery, performance: DiagnosticsService.getPerformanceSnapshot() });
+  });
+
+  app.get('/api/capabilities', readRateLimiter, async (req, res) => {
+    const q = clampText(req.query.q, 120);
+    const group = clampText(req.query.group, 60);
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit || 40) || 40));
+    const offset = Math.max(0, Number(req.query.offset || 0) || 0);
+    const gmailSess = await resolveExpressGmailSession(req, res).catch(() => ({ accessToken: null, scopes: [] as string[] }));
+    const llmAvailable =
+      hasValidGeminiKey() ||
+      hasValidGroqKey() ||
+      hasValidCerebrasKey() ||
+      hasValidOpenRouterKey() ||
+      hasValidOpenAIKey() ||
+      hasValidClaudeKey() ||
+      hasValidGrokKey();
+    const context = {
+      llmAvailable,
+      webSearchAvailable: true,
+      gmailConnected: Boolean(gmailSess?.accessToken),
+      calendarConnected: Boolean(gmailSess?.accessToken),
+      companionOnline: false,
+      ttsAvailable: hasFishAudioKey,
+    };
+    const stats = getCapabilityStats(context);
+    const groups = getCapabilityGroups();
+    const paged = listCapabilities({ query: q, group, limit, offset, context });
+    return res.json({
+      ok: true,
+      stats,
+      groups,
+      capabilities: paged.capabilities,
+      total: paged.total,
+      hasMore: paged.hasMore,
+    });
+  });
+
   // Retained API Providers & Daily Usage
   app.get('/api/providers', (_req, res) => {
     res.json({
@@ -838,7 +837,7 @@ async function startServer() {
     res.json({
       available: hasFishAudioKey,
       model: FISH_MODEL,
-      defaultVoiceId: DEFAULT_FISH_VOICE_ID,
+      defaultVoiceId: ENV_FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID,
       voices,
     });
   });
@@ -860,39 +859,56 @@ async function startServer() {
     const ttsUsage = getFishTtsUsage();
     ttsUsage.requests += 1;
     const cached = ttsAudioCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < 3600000) {
+    if (cached && cached.buffer.length > 200 && Date.now() - cached.timestamp < 3600000) {
       ttsUsage.cacheHits += 1;
       res.setHeader('Content-Type', cached.contentType);
       res.setHeader('X-Cache-Hit', 'true');
+      res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
+      res.setHeader('X-Fish-Model', FISH_MODEL);
       return res.send(cached.buffer);
     }
 
-    try {
-      const fishResponse = await fetch('https://api.fish.audio/v1/tts', {
+    const requestBody = JSON.stringify({
+      text: safeText,
+      reference_id: selectedVoiceId,
+      format: format === 'wav' ? 'wav' : 'mp3',
+      mp3_bitrate: 192,
+      chunk_length: 250,
+      latency: 'normal',
+      normalize: true,
+    });
+
+    const callFishAudio = () =>
+      fetch('https://api.fish.audio/v1/tts', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${FISH_API_KEY}`,
           'Content-Type': 'application/json',
           model: FISH_MODEL,
         },
-        body: JSON.stringify({
-          text: safeText,
-          ...(selectedVoiceId && selectedVoiceId !== 'default' ? { reference_id: selectedVoiceId } : {}),
-          format: format === 'wav' ? 'wav' : 'mp3',
-          mp3_bitrate: 192,
-          chunk_length: 250,
-          latency: 'normal',
-          normalize: true,
-        }),
+        signal: AbortSignal.timeout(15000),
+        body: requestBody,
       });
+
+    try {
+      let fishResponse = await callFishAudio();
+      if (!fishResponse.ok && (fishResponse.status === 429 || fishResponse.status >= 500)) {
+        await new Promise((r) => setTimeout(r, 250));
+        fishResponse = await callFishAudio();
+      }
 
       if (!fishResponse.ok) {
         ttsUsage.errors += 1;
         return res.status(fishResponse.status).json({ error: 'FISH_AUDIO_API_ERROR', statusCode: fishResponse.status, fallback: true });
       }
 
-      ttsUsage.charactersSynthesized += safeText.length;
       const audioBuffer = Buffer.from(await fishResponse.arrayBuffer());
+      if (audioBuffer.length <= 200) {
+        ttsUsage.errors += 1;
+        return res.status(502).json({ error: 'FISH_AUDIO_EMPTY_AUDIO', fallback: true });
+      }
+
+      ttsUsage.charactersSynthesized += safeText.length;
       const contentType = format === 'wav' ? 'audio/wav' : 'audio/mpeg';
 
       if (audioBuffer.length < 5 * 1024 * 1024) {
@@ -906,6 +922,7 @@ async function startServer() {
       res.setHeader('Content-Type', contentType);
       res.setHeader('Content-Length', audioBuffer.length);
       res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
+      res.setHeader('X-Fish-Model', FISH_MODEL);
       res.setHeader('Cache-Control', 'public, max-age=3600');
       return res.send(audioBuffer);
     } catch {
@@ -948,6 +965,50 @@ async function startServer() {
     const category = typeof req.query.category === 'string' && req.query.category.trim() ? req.query.category.trim() : undefined;
     const userId = extractRequestUserId(req);
     res.json({ ok: true, userId, memories: MemoryManager.searchMemories(q, category, 30, userId) });
+  });
+
+  app.get('/api/memory/export', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const exported = MemoryManager.exportWorkspaceData(userId);
+    res.setHeader('Content-Disposition', 'attachment; filename="jee-jarvis-export.json"');
+    return res.json({ ok: true, exported });
+  });
+
+  app.get('/api/profile/adaptive', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    return res.json({ ok: true, profile: MemoryManager.getAdaptiveProfile(userId) });
+  });
+
+  app.patch('/api/profile/adaptive', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const patch: Record<string, any> = {};
+    if (typeof body.preferredLang === 'string' && body.preferredLang.trim()) {
+      patch.preferredLang = body.preferredLang.trim().slice(0, 24);
+    }
+    if (['beginner', 'intermediate', 'advanced'].includes(body.technicalLevel)) {
+      patch.technicalLevel = body.technicalLevel;
+    }
+    if (['short', 'normal', 'detailed'].includes(body.preferredLength)) {
+      patch.preferredLength = body.preferredLength;
+    }
+    if (['balanced', 'step_by_step', 'example_driven', 'socratic'].includes(body.explanationStyle)) {
+      patch.explanationStyle = body.explanationStyle;
+    }
+    if (Array.isArray(body.commonSubjects)) {
+      patch.commonSubjects = body.commonSubjects.map(String).slice(0, 12);
+    }
+    if (Array.isArray(body.codingPreferences)) {
+      patch.codingPreferences = body.codingPreferences.map(String).slice(0, 12);
+    }
+    const updated = MemoryManager.updateAdaptiveProfile(userId, patch);
+    return res.json({ ok: true, profile: updated });
+  });
+
+  app.delete('/api/profile/adaptive', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const reset = MemoryManager.resetAdaptiveProfile(userId);
+    return res.json({ ok: true, profile: reset });
   });
 
   app.post('/api/memory', readRateLimiter, (req, res) => {
@@ -1092,7 +1153,49 @@ async function startServer() {
 
   app.get('/api/conversations', readRateLimiter, (req, res) => {
     const userId = extractRequestUserId(req);
-    res.json({ ok: true, conversations: MemoryManager.listConversations(25, userId) });
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit || 25) || 25));
+    const offset = Math.max(0, Number(req.query.offset || 0) || 0);
+    const search = clampText(req.query.q, 160);
+    const paged = MemoryManager.listConversationsPaged({ userId, limit, offset, search });
+    res.json({ ok: true, conversations: paged.conversations, total: paged.total, hasMore: paged.hasMore });
+  });
+
+  app.patch('/api/conversations/:sessionId', readRateLimiter, (req, res) => {
+    const sessionId = sanitizeSessionId(req.params.sessionId);
+    const userId = extractRequestUserId(req);
+    const title = clampText(req.body?.title, 140);
+    if (!title) {
+      return res.status(400).json({ ok: false, error: 'A valid conversation title is required.' });
+    }
+    const renamed = MemoryManager.renameConversation(sessionId, title, userId);
+    if (!renamed) {
+      return res.status(404).json({ ok: false, error: 'Conversation not found for this account.' });
+    }
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'conversation',
+      entityId: sessionId,
+      action: 'upsert',
+      payload: { title },
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    return res.json({ ok: true, sessionId, title });
+  });
+
+  app.delete('/api/conversations/:sessionId', readRateLimiter, (req, res) => {
+    const sessionId = sanitizeSessionId(req.params.sessionId);
+    const userId = extractRequestUserId(req);
+    const deleted = db.clearConversation(sessionId, userId);
+    const { event } = db.appendSyncEvent({
+      userId,
+      entityType: 'conversation',
+      entityId: sessionId,
+      action: 'delete',
+      originDeviceId: extractDeviceIdHeader(req),
+    });
+    broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
+    return res.json({ ok: true, sessionId, deleted });
   });
 
   app.get('/api/conversations/:sessionId/summary', readRateLimiter, (req, res) => {
@@ -1252,6 +1355,26 @@ async function startServer() {
       const gmailAccessToken = gmailSess.accessToken;
       const gmailUserEmail = gmailSess.email;
 
+      const requestedRoutingMode = body.apiMode === 'manual' ? 'manual' : 'auto';
+      const initialCap = matchCapabilitiesForQuery(rawMessage || '', 1, {
+        llmAvailable: true,
+        gmailConnected: Boolean(gmailAccessToken),
+        calendarConnected: Boolean(gmailAccessToken),
+        ttsAvailable: hasFishAudioKey,
+      })[0]?.capability;
+      let firstChunkAt: number | null = null;
+      res.write(
+        `data: ${JSON.stringify({
+          meta: {
+            routingMode: requestedRoutingMode,
+            streamStartedAt: reqStart,
+            activeCapability: initialCap
+              ? { id: initialCap.id, name: initialCap.name, group: initialCap.group }
+              : null,
+          },
+        })}\n\n`
+      );
+
       const turnResult = await ConversationManager.processTurn(
         {
           ...body,
@@ -1263,6 +1386,9 @@ async function startServer() {
         },
         (chunk) => {
           if (chunk && !res.writableEnded && !abortController.signal.aborted) {
+            if (firstChunkAt === null) {
+              firstChunkAt = Date.now();
+            }
             res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
           }
         }
@@ -1283,6 +1409,22 @@ async function startServer() {
       });
       broadcastSyncEvent(userId, event, extractDeviceIdHeader(req));
 
+      const ttftMs =
+        firstChunkAt !== null
+          ? Math.max(1, firstChunkAt - reqStart)
+          : turnResult.routing?.ttftMs ?? turnResult.latencyMs;
+      const telemetry = {
+        ttftMs,
+        totalLatencyMs: turnResult.latencyMs,
+        providerLatencyMs: turnResult.routing?.providerLatencyMs ?? turnResult.latencyMs,
+        dbLatencyMs: turnResult.routing?.dbLatencyMs ?? null,
+        searchLatencyMs: turnResult.routing?.searchLatencyMs ?? null,
+        cached: Boolean(turnResult.routing?.cached),
+        capabilityId: turnResult.routing?.capabilityId ?? null,
+        capabilityName: turnResult.routing?.capabilityName ?? null,
+        capabilityGroup: turnResult.routing?.capabilityGroup ?? null,
+      };
+
       res.write(
         `data: ${JSON.stringify({
           done: true,
@@ -1292,7 +1434,10 @@ async function startServer() {
           detectedLanguage: turnResult.detectedLanguage,
           needsLocationPermission: turnResult.needsLocationPermission,
           needsScreenCaptureAuthorization: Boolean(turnResult.needsScreenCaptureAuthorization),
-          routing: turnResult.routing,
+          routing: {
+            ...turnResult.routing,
+            ttftMs,
+          },
           suggestedFollowUps: turnResult.suggestedFollowUps,
           summary: turnResult.summary,
           pendingConfirmation: turnResult.pendingConfirmation || null,
@@ -1303,6 +1448,7 @@ async function startServer() {
           codeArtifacts: turnResult.codeArtifacts || [],
           suggestedWidgets: turnResult.suggestedWidgets || [],
           toolTraces: turnResult.toolTraces || [],
+          telemetry,
           latencyMs: turnResult.latencyMs,
         })}\n\n`
       );

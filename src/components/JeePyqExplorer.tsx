@@ -81,7 +81,7 @@ export const JeePyqExplorer: React.FC<JeePyqExplorerProps> = ({ isOpen, onClose,
               JEE PYQ & Question Explorer
             </h2>
             <p className="font-['JetBrains_Mono'] text-xs text-slate-400">
-              Strict source labeling: verified historical JEE PYQs vs JARVIS GENERATED drills
+              Strict source labeling: verified historical JEE PYQs vs JEE JARVIS GENERATED drills
             </p>
           </div>
           <button
@@ -114,7 +114,7 @@ export const JeePyqExplorer: React.FC<JeePyqExplorerProps> = ({ isOpen, onClose,
             className="h-8 px-2 rounded-lg bg-[#03050c] border border-slate-700 text-xs text-slate-200"
           >
             <option value="pyq">Verified PYQs</option>
-            <option value="generated">JARVIS Generated</option>
+            <option value="generated">JEE JARVIS Generated</option>
             <option value="all">All Sources</option>
           </select>
 

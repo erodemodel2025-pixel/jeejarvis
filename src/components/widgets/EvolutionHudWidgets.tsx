@@ -147,7 +147,7 @@ export const WorkspaceTasksWidgetBody: React.FC<{ sessionId?: string }> = ({ ses
             type="text"
             value={goalInput}
             onChange={(e) => setGoalInput(e.target.value)}
-            placeholder="Describe a multi-step goal for JARVIS to plan..."
+            placeholder="Describe a multi-step goal for JEE JARVIS to plan..."
             className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500 dark:focus:border-cyan-400"
           />
           <button

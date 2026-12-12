@@ -12,10 +12,10 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png'],
       manifest: {
         id: '/',
-        name: 'J.A.R.V.I.S. — Personal AI System',
-        short_name: 'JARVIS',
+        name: 'JEE JARVIS — The Intelligent Personal AI Assistant',
+        short_name: 'JEE JARVIS',
         description:
-          'Unified personal AI operating system for voice, engineering, research, workspace automation, and cross-device sync.',
+          'JEE JARVIS — The Intelligent Personal AI Assistant for voice, engineering, research, workspace automation, and cross-device sync.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
@@ -76,7 +76,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'jarvis-fonts-v1',
+              cacheName: 'jee-jarvis-fonts-v1',
               expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },

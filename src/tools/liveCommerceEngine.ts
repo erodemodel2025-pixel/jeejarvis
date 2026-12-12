@@ -175,15 +175,15 @@ async function fetchLiveSpotRatesInr(): Promise<{
     const [xauRes, xagRes, fxRes] = await Promise.all([
       fetch('https://api.gold-api.com/price/XAU', {
         signal: AbortSignal.timeout(4500),
-        headers: { 'User-Agent': 'JARVIS-BullionCheck/1.0', Accept: 'application/json' },
+        headers: { 'User-Agent': 'JEE-JARVIS-BullionCheck/2.0', Accept: 'application/json' },
       }),
       fetch('https://api.gold-api.com/price/XAG', {
         signal: AbortSignal.timeout(4500),
-        headers: { 'User-Agent': 'JARVIS-BullionCheck/1.0', Accept: 'application/json' },
+        headers: { 'User-Agent': 'JEE-JARVIS-BullionCheck/2.0', Accept: 'application/json' },
       }).catch(() => null),
       fetch('https://open.er-api.com/v6/latest/USD', {
         signal: AbortSignal.timeout(4500),
-        headers: { 'User-Agent': 'JARVIS-BullionCheck/1.0', Accept: 'application/json' },
+        headers: { 'User-Agent': 'JEE-JARVIS-BullionCheck/2.0', Accept: 'application/json' },
       }),
     ]);
 
@@ -223,7 +223,7 @@ async function fetchLiveSpotRatesInr(): Promise<{
     const res = await fetch(url, {
       signal: AbortSignal.timeout(4000),
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; JARVIS-BullionCheck/1.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; JEE-JARVIS-BullionCheck/2.0)',
         Accept: 'application/json',
       },
     });

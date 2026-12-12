@@ -1,5 +1,14 @@
 import { audioAnalyzer } from './audioAnalyzer';
 import { FishVoiceOption } from '../types';
+import {
+  DEFAULT_FISH_VOICE_ID,
+  FISH_VOICE_PRESETS,
+  REMOVED_LEGACY_FISH_VOICE_IDS,
+  normalizeFishVoiceId,
+} from '../config/voiceConfig';
+
+export { DEFAULT_FISH_VOICE_ID };
+export const normalizeFishVoiceIdClient = normalizeFishVoiceId;
 
 export interface TTSPlaybackCallbacks {
   onStart?: () => void;
@@ -8,11 +17,9 @@ export interface TTSPlaybackCallbacks {
   onInterrupted?: () => void;
 }
 
-export const DEFAULT_FISH_VOICE_ID = '933563129e564b19a115bedd57b7406a';
-const OLD_DEFAULT_VOICE_ID = '58b7fe5bbc584bd29d16f0a909114620';
 const STORAGE_VOICE_ID_KEY = 'jeejarvis_fish_voice_id';
 const STORAGE_CUSTOM_VOICES_KEY = 'jeejarvis_custom_fish_voices';
-const STORAGE_MIGRATION_V2_KEY = 'jeejarvis_fish_voice_default_v2';
+const STORAGE_MIGRATION_V3_KEY = 'jeejarvis_fish_voice_default_v3';
 
 const IS_DEV = process.env.NODE_ENV !== 'production';
 
@@ -26,21 +33,11 @@ function logDebug(message: string, detail?: unknown) {
   }
 }
 
-export function normalizeFishVoiceIdClient(raw?: string | null): string {
-  if (!raw || typeof raw !== 'string') return '';
-  const trimmed = raw.trim().replace(/^["']|["']$/g, '');
-  if (!trimmed || trimmed === 'default') return trimmed;
-  const urlMatch = trimmed.match(/fish\.audio\/(?:m|model|voice)\/([A-Za-z0-9_-]+)/i);
-  if (urlMatch?.[1]) return urlMatch[1];
-  const queryMatch = trimmed.match(/[?&](?:model|id|reference_id)=([A-Za-z0-9_-]+)/i);
-  if (queryMatch?.[1]) return queryMatch[1];
-  return trimmed.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128);
-}
-
 class FishAudioService {
   private currentAudio: HTMLAudioElement | null = null;
   private currentObjectUrl: string | null = null;
   private currentAbortController: AbortController | null = null;
+  private activeCleanupListeners: (() => void) | null = null;
   private isPlaying: boolean = false;
   private isPausedState: boolean = false;
   private volume: number = 1.0;
@@ -49,40 +46,10 @@ class FishAudioService {
   private activePlaySessionId: number = 0;
   private callbacks: TTSPlaybackCallbacks | null = null;
   private lastFallbackReason: string | null = null;
+  private hardUnavailable: boolean = false;
+  private synthesisQueue: Promise<void> = Promise.resolve();
 
-  private voicePresets: FishVoiceOption[] = [
-    {
-      id: DEFAULT_FISH_VOICE_ID,
-      name: 'J.A.R.V.I.S. Core (Executive British)',
-      description: 'Refined, calm, authoritative primary Fish Audio voice profile.',
-      isDefault: true,
-    },
-    {
-      id: '58b7fe5bbc584bd29d16f0a909114620',
-      name: 'Fish Audio Primary (New JEEJARVIS Voice)',
-      description: 'Alternate custom Fish Audio neural voice.',
-    },
-    {
-      id: '0585ed24e8aa4074ab462a1ad78751e5',
-      name: 'Fish Audio Persona 2',
-      description: 'Alternate selected Fish Audio voice profile.',
-    },
-    {
-      id: '2f31179be6774d7a8d45c3c68e6bbd4b',
-      name: 'Fish Audio Persona 3',
-      description: 'Custom Fish Audio voice model.',
-    },
-    {
-      id: 'bf322df2096a46f18c579d0baa36f41d',
-      name: 'J.A.R.V.I.S. Kinetic (Focused Scholar)',
-      description: 'Energetic, precise technical delivery.',
-    },
-    {
-      id: 'default',
-      name: 'Fish Audio Universal Neural',
-      description: 'Multilingual adaptive voice model (English, Tamil, Tanglish).',
-    },
-  ];
+  private voicePresets: FishVoiceOption[] = [...FISH_VOICE_PRESETS];
 
   constructor() {
     this.loadSavedPreferences();
@@ -91,25 +58,21 @@ class FishAudioService {
   private loadSavedPreferences() {
     if (typeof window === 'undefined') return;
     try {
-      const migrated = localStorage.getItem(STORAGE_MIGRATION_V2_KEY);
+      const migrated = localStorage.getItem(STORAGE_MIGRATION_V3_KEY);
       const savedVoice = localStorage.getItem(STORAGE_VOICE_ID_KEY);
-      if (!migrated) {
-        if (!savedVoice || savedVoice === OLD_DEFAULT_VOICE_ID) {
+      const customIds = new Set(this.getCustomVoices().map((v) => v.id));
+      const normalizedSaved = normalizeFishVoiceId(savedVoice);
+
+      if (!migrated || !normalizedSaved || (REMOVED_LEGACY_FISH_VOICE_IDS.has(normalizedSaved) && !customIds.has(normalizedSaved))) {
+        if (normalizedSaved && !REMOVED_LEGACY_FISH_VOICE_IDS.has(normalizedSaved)) {
+          this.selectedVoiceId = normalizedSaved;
+        } else {
           this.selectedVoiceId = DEFAULT_FISH_VOICE_ID;
           localStorage.setItem(STORAGE_VOICE_ID_KEY, DEFAULT_FISH_VOICE_ID);
-        } else {
-          this.selectedVoiceId = normalizeFishVoiceIdClient(savedVoice) || DEFAULT_FISH_VOICE_ID;
         }
-        localStorage.setItem(STORAGE_MIGRATION_V2_KEY, '1');
-      } else if (savedVoice) {
-        const normalizedSaved = normalizeFishVoiceIdClient(savedVoice) || DEFAULT_FISH_VOICE_ID;
-        this.selectedVoiceId =
-          normalizedSaved === 'b7e9fe06681074145b0227d3685b3b570'
-            ? '65c3640b94a942c6abc56eb727740a64'
-            : normalizedSaved;
-        if (normalizedSaved === 'b7e9fe06681074145b0227d3685b3b570') {
-          localStorage.setItem(STORAGE_VOICE_ID_KEY, this.selectedVoiceId);
-        }
+        localStorage.setItem(STORAGE_MIGRATION_V3_KEY, '1');
+      } else {
+        this.selectedVoiceId = normalizedSaved;
       }
 
       const savedVol = localStorage.getItem('jeejarvis_voice_volume');
@@ -132,11 +95,13 @@ class FishAudioService {
   }
 
   public setSelectedVoiceId(voiceIdOrUrl: string): string {
-    const normalized = normalizeFishVoiceIdClient(voiceIdOrUrl) || DEFAULT_FISH_VOICE_ID;
+    const normalized = normalizeFishVoiceId(voiceIdOrUrl) || DEFAULT_FISH_VOICE_ID;
     this.selectedVoiceId = normalized;
+    this.hardUnavailable = false;
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(STORAGE_VOICE_ID_KEY, normalized);
+        localStorage.setItem(STORAGE_MIGRATION_V3_KEY, '1');
       } catch {
         // ignore
       }
@@ -157,14 +122,14 @@ class FishAudioService {
   }
 
   public addCustomVoice(voiceIdOrUrl: string, name?: string): FishVoiceOption | null {
-    const id = normalizeFishVoiceIdClient(voiceIdOrUrl);
-    if (!id || id === 'default') return null;
+    const id = normalizeFishVoiceId(voiceIdOrUrl);
+    if (!id) return null;
     const option: FishVoiceOption = {
       id,
       name: (name && name.trim()) || `Custom Voice (${id.slice(0, 8)}...)`,
       description: 'User-added Fish Audio custom voice model.',
     };
-    const existing = this.getCustomVoices().filter(v => v.id !== id);
+    const existing = this.getCustomVoices().filter((v) => v.id !== id);
     const updated = [option, ...existing].slice(0, 10);
     if (typeof window !== 'undefined') {
       try {
@@ -179,6 +144,10 @@ class FishAudioService {
 
   public getLastFallbackReason(): string | null {
     return this.lastFallbackReason;
+  }
+
+  public isHardUnavailable(): boolean {
+    return this.hardUnavailable;
   }
 
   public getVolume(): number {
@@ -239,6 +208,13 @@ class FishAudioService {
       seen.add(v.id);
       merged.push(v);
     }
+
+    // Ensure selectedVoiceId matches a valid available voice if it wasn't explicitly added as custom
+    if (merged.length > 0 && !merged.some((v) => v.id === this.selectedVoiceId)) {
+      const fallbackDefault = merged.find((v) => v.isDefault)?.id || merged[0].id;
+      this.setSelectedVoiceId(fallbackDefault);
+    }
+
     return merged;
   }
 
@@ -278,6 +254,7 @@ class FishAudioService {
 
   /**
    * Generates speech by calling the secure server-side Fish Audio proxy (/api/tts).
+   * Serializes requests cleanly so concurrent streaming segments never collide on Fish Audio rate limits.
    */
   public async generateSpeech(
     text: string,
@@ -285,6 +262,7 @@ class FishAudioService {
     abortSignal?: AbortSignal
   ): Promise<Blob | null> {
     if (!text || !text.trim()) return null;
+    if (abortSignal?.aborted) return null;
 
     if (!abortSignal) {
       if (this.currentAbortController) {
@@ -294,11 +272,24 @@ class FishAudioService {
     }
 
     const signal = abortSignal || this.currentAbortController?.signal;
-    const targetVoice = normalizeFishVoiceIdClient(voiceId) || this.selectedVoiceId || DEFAULT_FISH_VOICE_ID;
+    const targetVoice = normalizeFishVoiceId(voiceId) || this.selectedVoiceId || DEFAULT_FISH_VOICE_ID;
+
+    let releaseQueue!: () => void;
+    const prevQueue = this.synthesisQueue;
+    this.synthesisQueue = new Promise<void>((resolve) => {
+      releaseQueue = resolve;
+    });
+
+    await prevQueue;
+    if (signal?.aborted) {
+      releaseQueue();
+      return null;
+    }
+
     logDebug('TTS request started', { textSnippet: text.slice(0, 45) + '...', voiceId: targetVoice });
 
-    try {
-      const response = await fetch('/api/tts', {
+    const executeRequest = async (): Promise<Response> =>
+      fetch('/api/tts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -311,6 +302,16 @@ class FishAudioService {
         signal,
       });
 
+    try {
+      let response = await executeRequest();
+
+      if (!response.ok && (response.status === 429 || response.status >= 500) && !signal?.aborted) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (!signal?.aborted) {
+          response = await executeRequest();
+        }
+      }
+
       if (!response.ok) {
         let errData: any = null;
         try {
@@ -318,6 +319,7 @@ class FishAudioService {
         } catch {
           // non-json error
         }
+        this.hardUnavailable = response.status === 401 || response.status === 403;
         this.lastFallbackReason = `Voice service unavailable (HTTP ${response.status}).`;
         this.handleErrors(errData || `HTTP ${response.status}`, 'generateSpeech');
         return null;
@@ -327,6 +329,7 @@ class FishAudioService {
       if (contentType.includes('application/json')) {
         const data = await response.json();
         if (data.fallback) {
+          this.hardUnavailable = /not configured/i.test(String(data.message || ''));
           this.lastFallbackReason = data.message || 'Voice service is temporarily unavailable.';
           logDebug('Server signaled speech synthesis fallback:', this.lastFallbackReason);
           return null;
@@ -334,16 +337,21 @@ class FishAudioService {
       }
 
       const audioBlob = await response.blob();
-      if (audioBlob.size > 200) {
-        this.lastFallbackReason = null;
+      if (audioBlob.size <= 200) {
+        this.lastFallbackReason = 'Received empty audio from Fish Audio.';
+        return null;
       }
-      logDebug('TTS response received', { byteLength: audioBlob.size, type: audioBlob.type });
+
+      this.hardUnavailable = false;
+      this.lastFallbackReason = null;
+      logDebug('TTS response received', { byteLength: audioBlob.size, type: audioBlob.type, voiceId: targetVoice });
       return audioBlob;
     } catch (err: any) {
       if (err?.name === 'AbortError') {
         logDebug('TTS request cancelled by caller');
         return null;
       }
+      this.hardUnavailable = false;
       this.lastFallbackReason = 'Voice service network request failed.';
       this.handleErrors(err, 'generateSpeech network');
       return null;
@@ -351,11 +359,99 @@ class FishAudioService {
       if (!abortSignal) {
         this.currentAbortController = null;
       }
+      releaseQueue();
     }
   }
 
+  private playOnElement(
+    player: HTMLAudioElement,
+    audioUrl: string,
+    sessionId: number,
+    callbacks?: TTSPlaybackCallbacks,
+    useCadenceFallback: boolean = false
+  ): Promise<{ ok: boolean; error?: unknown }> {
+    return new Promise((resolve) => {
+      let settled = false;
+
+      const cleanupListeners = () => {
+        player.removeEventListener('playing', onPlaying);
+        player.removeEventListener('ended', onEnded);
+        player.removeEventListener('error', onError);
+        if (this.activeCleanupListeners === cleanupListeners) {
+          this.activeCleanupListeners = null;
+        }
+      };
+      this.activeCleanupListeners = cleanupListeners;
+
+      const onPlaying = () => {
+        if (sessionId !== this.activePlaySessionId) return;
+        this.isPlaying = true;
+        this.isPausedState = false;
+        if (useCadenceFallback) {
+          audioAnalyzer.startSpeakingCadence();
+        }
+        logDebug('audio started');
+        callbacks?.onStart?.();
+      };
+
+      const onEnded = () => {
+        if (settled || sessionId !== this.activePlaySessionId) return;
+        settled = true;
+        this.isPlaying = false;
+        this.isPausedState = false;
+        if (useCadenceFallback) {
+          audioAnalyzer.stopSpeakingCadence();
+        }
+        logDebug('audio ended');
+        cleanupListeners();
+        this.cleanupAudio();
+        callbacks?.onEnd?.();
+        resolve({ ok: true });
+      };
+
+      const onError = (e: Event) => {
+        if (settled || sessionId !== this.activePlaySessionId) return;
+        settled = true;
+        this.isPlaying = false;
+        this.isPausedState = false;
+        if (useCadenceFallback) {
+          audioAnalyzer.stopSpeakingCadence();
+        }
+        logDebug('audio playback error', e);
+        cleanupListeners();
+        resolve({ ok: false, error: e });
+      };
+
+      player.addEventListener('playing', onPlaying, { once: true });
+      player.addEventListener('ended', onEnded, { once: true });
+      player.addEventListener('error', onError, { once: true });
+
+      player.volume = this.volume;
+      player.playbackRate = this.playbackRate;
+      player.src = audioUrl;
+
+      player.play().catch((playErr) => {
+        if (settled || sessionId !== this.activePlaySessionId) {
+          cleanupListeners();
+          resolve({ ok: false, error: playErr });
+          return;
+        }
+        settled = true;
+        this.isPlaying = false;
+        this.isPausedState = false;
+        if (useCadenceFallback) {
+          audioAnalyzer.stopSpeakingCadence();
+        }
+        logDebug('Browser play promise rejected:', playErr?.message);
+        cleanupListeners();
+        resolve({ ok: false, error: playErr });
+      });
+    });
+  }
+
   /**
-   * Plays the generated speech Blob through the Web Audio graph for real-time orb visualization.
+   * Plays the generated speech Blob through the Web Audio graph for real-time orb visualization,
+   * automatically retrying on a clean unrouted HTMLAudioElement if WebAudio routing rejects.
    */
   public async playAudio(
     audioBlob: Blob,
@@ -367,74 +463,38 @@ class FishAudioService {
     this.callbacks = callbacks || null;
 
     try {
+      await audioAnalyzer.ensureResumed();
+      if (sessionId !== this.activePlaySessionId) return false;
+
       const audioUrl = URL.createObjectURL(audioBlob);
       this.currentObjectUrl = audioUrl;
 
-      const player = audioAnalyzer.getOrCreateAudioPlayer();
-      this.currentAudio = player;
+      const routedPlayer = audioAnalyzer.getOrCreateAudioPlayer();
+      this.currentAudio = routedPlayer;
 
-      player.volume = this.volume;
-      player.playbackRate = this.playbackRate;
-      player.src = audioUrl;
+      const routedResult = await this.playOnElement(routedPlayer, audioUrl, sessionId, callbacks, false);
+      if (routedResult.ok) {
+        return true;
+      }
+      if (sessionId !== this.activePlaySessionId) {
+        this.cleanupAudio();
+        return false;
+      }
 
-      return new Promise<boolean>((resolve) => {
-        let hasEnded = false;
+      // Retry once with a clean standalone HTMLAudioElement before giving up on Fish Audio
+      logDebug('Retrying playback on unrouted HTMLAudioElement', routedResult.error);
+      const plainPlayer = new Audio();
+      plainPlayer.preload = 'auto';
+      this.currentAudio = plainPlayer;
 
-        const cleanupListeners = () => {
-          player.removeEventListener('playing', onPlaying);
-          player.removeEventListener('ended', onEnded);
-          player.removeEventListener('error', onError);
-        };
+      const plainResult = await this.playOnElement(plainPlayer, audioUrl, sessionId, callbacks, true);
+      if (plainResult.ok) {
+        return true;
+      }
 
-        const onPlaying = () => {
-          if (sessionId !== this.activePlaySessionId) return;
-          this.isPlaying = true;
-          this.isPausedState = false;
-          logDebug('audio started');
-          callbacks?.onStart?.();
-        };
-
-        const onEnded = () => {
-          if (hasEnded || sessionId !== this.activePlaySessionId) return;
-          hasEnded = true;
-          this.isPlaying = false;
-          this.isPausedState = false;
-          logDebug('audio ended');
-          cleanupListeners();
-          this.cleanupAudio();
-          callbacks?.onEnd?.();
-          resolve(true);
-        };
-
-        const onError = (e: Event) => {
-          if (hasEnded || sessionId !== this.activePlaySessionId) return;
-          hasEnded = true;
-          this.isPlaying = false;
-          this.isPausedState = false;
-          logDebug('audio playback error', e);
-          cleanupListeners();
-          this.cleanupAudio();
-          callbacks?.onError?.(e);
-          resolve(false);
-        };
-
-        player.addEventListener('playing', onPlaying, { once: true });
-        player.addEventListener('ended', onEnded, { once: true });
-        player.addEventListener('error', onError, { once: true });
-
-        player.play().catch((playErr) => {
-          if (hasEnded || sessionId !== this.activePlaySessionId) {
-            resolve(false);
-            return;
-          }
-          hasEnded = true;
-          logDebug('Browser play promise rejected:', playErr?.message);
-          cleanupListeners();
-          this.cleanupAudio();
-          callbacks?.onError?.(playErr);
-          resolve(false);
-        });
-      });
+      this.cleanupAudio();
+      callbacks?.onError?.(plainResult.error || routedResult.error);
+      return false;
     } catch (err) {
       this.handleErrors(err, 'playAudio');
       this.cleanupAudio();
@@ -443,16 +503,30 @@ class FishAudioService {
     }
   }
 
-  private stopPlayerOnly() {
-    this.activePlaySessionId++;
-    if (this.currentAudio) {
+  private resetAudioElement(audio: HTMLAudioElement) {
+    if (this.activeCleanupListeners) {
       try {
-        this.currentAudio.pause();
-        this.currentAudio.currentTime = 0;
-        this.currentAudio.src = '';
+        this.activeCleanupListeners();
       } catch {
         // ignore
       }
+      this.activeCleanupListeners = null;
+    }
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.removeAttribute('src');
+      audio.load();
+    } catch {
+      // ignore
+    }
+  }
+
+  private stopPlayerOnly() {
+    this.activePlaySessionId++;
+    audioAnalyzer.stopSpeakingCadence();
+    if (this.currentAudio) {
+      this.resetAudioElement(this.currentAudio);
     }
     this.isPlaying = false;
     this.isPausedState = false;
@@ -461,6 +535,7 @@ class FishAudioService {
 
   public cancelSpeech() {
     this.activePlaySessionId++;
+    audioAnalyzer.stopSpeakingCadence();
     if (this.currentAbortController) {
       try {
         this.currentAbortController.abort();
@@ -471,13 +546,7 @@ class FishAudioService {
     }
 
     if (this.currentAudio) {
-      try {
-        this.currentAudio.pause();
-        this.currentAudio.currentTime = 0;
-        this.currentAudio.src = '';
-      } catch {
-        // ignore
-      }
+      this.resetAudioElement(this.currentAudio);
     }
 
     if (this.isPlaying) {

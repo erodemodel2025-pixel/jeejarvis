@@ -116,6 +116,27 @@ class AudioAnalyzerService {
     }
   }
 
+  public unlock() {
+    this.init();
+    if (this.audioContext && this.audioContext.state === 'suspended') {
+      this.audioContext.resume().catch(() => {});
+    }
+  }
+
+  public async ensureResumed(): Promise<void> {
+    this.init();
+    if (this.audioContext && this.audioContext.state === 'suspended') {
+      try {
+        await Promise.race([
+          this.audioContext.resume(),
+          new Promise<void>((resolve) => setTimeout(resolve, 80)),
+        ]);
+      } catch {
+        // ignore resume errors
+      }
+    }
+  }
+
   private async ensureVadWorkletLoaded(): Promise<boolean> {
     if (!this.audioContext || !('audioWorklet' in this.audioContext)) return false;
     if (this.workletLoaded) return true;

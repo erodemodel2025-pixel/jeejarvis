@@ -280,6 +280,50 @@ test('Next Evolution Engines: J.A.C.E., Workflow DAG, Knowledge Graph & Digital 
   assert.equal(twin.runtime, 'node_express');
 });
 
+test('Cloudflare Worker exposes /api/capabilities (>= 1000), /api/system/performance, /api/diagnostics/recover & SSE stream', async () => {
+  const capRes = await worker.fetch(
+    new Request('https://jeejarvis.erodemodel2025.workers.dev/api/capabilities?limit=5&q=Gauss'),
+    WORKER_TEST_ENV
+  );
+  assert.equal(capRes.status, 200);
+  const capJson: any = await capRes.json();
+  assert.equal(capJson.ok, true);
+  assert.ok(capJson.stats.total >= 1000);
+  assert.ok(Array.isArray(capJson.capabilities) && capJson.capabilities.length >= 1);
+
+  const perfRes = await worker.fetch(
+    new Request('https://jeejarvis.erodemodel2025.workers.dev/api/system/performance'),
+    WORKER_TEST_ENV
+  );
+  assert.equal(perfRes.status, 200);
+  const perfJson: any = await perfRes.json();
+  assert.equal(perfJson.ok, true);
+  assert.equal(perfJson.performance.runtime, 'cloudflare_worker');
+
+  const recoverRes = await worker.fetch(
+    new Request('https://jeejarvis.erodemodel2025.workers.dev/api/diagnostics/recover', { method: 'POST' }),
+    WORKER_TEST_ENV
+  );
+  assert.equal(recoverRes.status, 200);
+  const recoverJson: any = await recoverRes.json();
+  assert.equal(recoverJson.ok, true);
+  assert.equal(recoverJson.dbOk, true);
+
+  const streamRes = await worker.fetch(
+    new Request('https://jeejarvis.erodemodel2025.workers.dev/api/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Calculate 15 * 4 + 2' }),
+    }),
+    WORKER_TEST_ENV
+  );
+  assert.equal(streamRes.status, 200);
+  assert.match(streamRes.headers.get('Content-Type') || '', /text\/event-stream/);
+  const sseText = await streamRes.text();
+  assert.ok(sseText.includes('"meta"'));
+  assert.ok(sseText.includes('"done":true'));
+});
+
 test.after(() => {
   try {
     getJarvisDatabase().close();
@@ -292,3 +336,4 @@ test.after(() => {
     // ignore
   }
 });
+

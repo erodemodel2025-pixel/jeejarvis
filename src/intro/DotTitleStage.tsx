@@ -17,8 +17,8 @@ function mixChannel(a: number, b: number, t: number): number {
 
 /**
  * Pure reference-matched dot title stage:
- * Renders ONLY a #000000 background, the glowing blue dot matrix for "J.A.R.V.I.S.",
- * and the synchronized "Just A Rather Very Intelligent System" subtitle once the first glow shine finishes.
+ * Renders ONLY a #000000 background, the glowing blue dot matrix for "JEE JARVIS",
+ * and the synchronized "THE INTELLIGENT PERSONAL AI ASSISTANT" subtitle once the first glow shine finishes.
  * No HUD, rings, grids, particles, spheres, or decorative overlays.
  */
 export const DotTitleStage: React.FC<DotTitleStageProps> = ({
@@ -186,7 +186,7 @@ export const DotTitleStage: React.FC<DotTitleStageProps> = ({
     <div
       ref={containerRef}
       role="img"
-      aria-label="J.A.R.V.I.S. — Just A Rather Very Intelligent System"
+      aria-label="JEE JARVIS — THE INTELLIGENT PERSONAL AI ASSISTANT"
       className={`relative w-full h-full bg-black overflow-hidden select-none ${className}`}
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
@@ -207,7 +207,7 @@ export const DotTitleStage: React.FC<DotTitleStageProps> = ({
           }}
           className="font-display font-medium tracking-[0.18em] text-[#C6FEFF]/95 text-center leading-tight whitespace-nowrap"
         >
-          Just A Rather Very Intelligent System
+          THE INTELLIGENT PERSONAL AI ASSISTANT
         </span>
       </div>
     </div>

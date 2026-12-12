@@ -305,19 +305,19 @@ export const DisplayIntroPreview: React.FC = () => {
                   onClick={() => void startIntroFromBeginning()}
                   className="px-6 py-3 rounded-lg border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/25 text-sky-100 font-display text-sm tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
-                  Wake JARVIS
+                  Wake JEE JARVIS
                 </button>
               ) : (
                 <div className="space-y-3">
                   <p className="font-mono text-xs text-slate-400 tracking-wider uppercase">
-                    Waiting for &ldquo;HEY JARVIS&rdquo; ({remainingTimeoutSec.toFixed(1)}s)
+                    Waiting for &ldquo;HEY JEE JARVIS&rdquo; ({remainingTimeoutSec.toFixed(1)}s)
                   </p>
                   <button
                     type="button"
                     onClick={() => void startIntroFromBeginning()}
                     className="px-4 py-2 rounded-lg border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] text-xs font-mono text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                   >
-                    Simulate &ldquo;Hey JARVIS&rdquo; Wake
+                    Simulate &ldquo;Hey JEE JARVIS&rdquo; Wake
                   </button>
                 </div>
               )}
@@ -342,7 +342,7 @@ export const DisplayIntroPreview: React.FC = () => {
                   </div>
                 </div>
                 <div className="font-display text-lg tracking-wide text-white">
-                  JARVIS <span className="text-sky-400">ONLINE</span>
+                  JEE JARVIS <span className="text-sky-400">ONLINE</span>
                 </div>
               </div>
             )}
@@ -391,7 +391,7 @@ export const DisplayIntroPreview: React.FC = () => {
             </div>
             <div className="space-y-1">
               <h2 className="font-display text-xl tracking-wide text-white">
-                JARVIS <span className="text-sky-400">ONLINE</span>
+                JEE JARVIS <span className="text-sky-400">ONLINE</span>
               </h2>
               <p className="text-xs font-mono text-slate-400">
                 Preview-Only Orb Mockup (Production orb &amp; Settings untouched until preview approval)

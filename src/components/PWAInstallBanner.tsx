@@ -42,7 +42,7 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
           <RefreshCw className="w-4 h-4 text-cyan-400 shrink-0" />
           <div className="flex-1 min-w-0 text-xs">
             <div className="font-medium text-white">Update ready</div>
-            <div className="text-[11px] text-slate-400">Reload to activate the latest J.A.R.V.I.S. build.</div>
+            <div className="text-[11px] text-slate-400">Reload to activate the latest JEE JARVIS build.</div>
           </div>
           <button
             type="button"
@@ -66,12 +66,12 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
         <div className="fixed bottom-16 sm:bottom-4 left-3 z-40 max-w-xs rounded-xl bg-[#0b1325]/95 border border-sky-500/35 text-slate-100 px-3 py-2.5 shadow-xl flex items-center gap-2.5 backdrop-blur-md">
           <img
             src={jarvisAngelLogo}
-            alt="J.A.R.V.I.S. App Icon"
+            alt="JEE JARVIS App Icon"
             referrerPolicy="no-referrer"
             className="w-8 h-8 rounded-lg object-cover border border-cyan-400/30 shrink-0"
           />
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-medium text-white">Install J.A.R.V.I.S. App</div>
+            <div className="text-xs font-medium text-white">Install JEE JARVIS App</div>
             <div className="text-[11px] text-slate-400 truncate">
               {isIOSDevice ? 'Add to iPhone/iPad Home Screen' : 'Fast standalone launch & offline shell'}
             </div>
@@ -125,7 +125,7 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
                 Tap the Safari <Share className="w-3.5 h-3.5 text-sky-400 inline" /> Share button.
               </li>
               <li>Scroll and tap &ldquo;Add to Home Screen&rdquo;.</li>
-              <li>Tap &ldquo;Add&rdquo; to launch J.A.R.V.I.S. full-screen with synced memory.</li>
+              <li>Tap &ldquo;Add&rdquo; to launch JEE JARVIS full-screen with synced memory.</li>
             </ol>
           </div>
         </div>

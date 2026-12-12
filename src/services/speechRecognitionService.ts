@@ -1021,7 +1021,7 @@ class SpeechRecognitionService {
   }
 
   /**
-   * Optional low-footprint Wake-Word listener ("Hey JARVIS" / "JARVIS") when idle in wake_word mode.
+   * Optional low-footprint Wake-Word listener ("Hey JEE JARVIS" / "JEE JARVIS") when idle in wake_word mode.
    * Automatically re-arms after browser idle timeouts (max 8 quiet cycles before pausing cleanly).
    */
   public startWakeWordListener(
@@ -1058,7 +1058,7 @@ class SpeechRecognitionService {
         this.wakeRestartAttempts = 0;
         for (let i = evt.resultIndex; i < evt.results.length; i++) {
           const text = (evt.results[i][0]?.transcript || '').toLowerCase();
-          if (/\b(?:hey[,\s]+jarvis|ok[,\s]+jarvis|jarvis)\b/.test(text)) {
+          if (/\b(?:hey[,\s]+(?:jee[,\s]+)?jarvis|ok[,\s]+(?:jee[,\s]+)?jarvis|jee[,\s]+jarvis|jarvis)\b/.test(text)) {
             const cb = this.onWakeDetectedCallback;
             this.stopWakeWordListener();
             cb?.();

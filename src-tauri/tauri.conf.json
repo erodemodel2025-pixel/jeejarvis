@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "J.A.R.V.I.S.",
+  "productName": "JEE JARVIS",
   "version": "2.0.0",
   "identifier": "com.sharanv.jeejarvis",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "J.A.R.V.I.S. — Personal AI System",
+        "title": "JEE JARVIS — The Intelligent Personal AI Assistant",
         "width": 1280,
         "height": 820,
         "minWidth": 380,

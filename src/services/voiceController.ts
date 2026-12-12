@@ -304,7 +304,7 @@ class VoiceController {
         engState !== 'generating_voice'
       ) {
         speechRecognitionService.startWakeWordListener(() => {
-          this.logEvent('WAKE_WORD_TRIGGERED', 'Hey JARVIS');
+          this.logEvent('WAKE_WORD_TRIGGERED', 'Hey JEE JARVIS');
           void this.startListening('wake_word');
         });
       }

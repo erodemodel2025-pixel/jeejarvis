@@ -1,5 +1,6 @@
 import { VoiceState, FishVoiceOption } from '../types';
 import { fishAudioService, DEFAULT_FISH_VOICE_ID } from './fishAudioService';
+import { audioAnalyzer } from './audioAnalyzer';
 import { speechSynthesisService } from './speechSynthesisService';
 import { SpeechFormatter } from '../engine/speechFormatter';
 import { soundEffects } from './soundEffects';
@@ -207,6 +208,7 @@ class JEEJARVISVoiceEngine {
   }
 
   public getSelectedVoiceId(): string {
+    this.primaryVoiceId = fishAudioService.getSelectedVoiceId();
     return this.primaryVoiceId;
   }
 
@@ -230,12 +232,14 @@ class JEEJARVISVoiceEngine {
   }
 
   public async getAvailableVoices(): Promise<FishVoiceOption[]> {
-    return fishAudioService.getAvailableVoices();
+    const voices = await fishAudioService.getAvailableVoices();
+    this.primaryVoiceId = fishAudioService.getSelectedVoiceId();
+    return voices;
   }
 
   public unlockAudio() {
-    if (this.isUnlocked) return;
     this.isUnlocked = true;
+    audioAnalyzer.unlock();
     speechSynthesisService.unlockAudio();
     soundEffects.initAudio();
   }
@@ -348,13 +352,19 @@ class JEEJARVISVoiceEngine {
       stream.languageHint = 'ta';
     }
 
+    // Do not split inside an unclosed triple-backtick code fence
+    const fenceCount = (stream.buffer.match(/```/g) || []).length;
+    if (fenceCount % 2 === 1) {
+      return;
+    }
+
     // Dispatch first complete sentence promptly (~65+ chars) to minimize TTS startup latency,
-    // then buffer fuller blocks (~220+ chars) so studio prosody remains smooth.
+    // then buffer fuller blocks (~240+ chars) so studio prosody remains smooth.
     const isFirstSegment = !stream.startedSpeaking && stream.queue.length === 0;
-    const minBuffer = isFirstSegment ? 65 : 220;
+    const minBuffer = isFirstSegment ? 65 : 240;
     const minSentence = isFirstSegment ? 50 : 120;
     if (stream.buffer.length >= minBuffer) {
-      const match = stream.buffer.match(/^(.*?[^\d][.!?।]|.*?[\r\n]+)(?:\s+)([\s\S]*)$/);
+      const match = stream.buffer.match(/^([\s\S]*?(?:[^\d][.!?।]|[\r\n]{2,}))(?:\s+)([\s\S]*)$/);
       if (match && match[1].trim().length >= minSentence) {
         const rawBlock = match[1].trim();
         stream.buffer = match[2];
@@ -377,7 +387,9 @@ class JEEJARVISVoiceEngine {
     const leftover = stream.buffer.trim();
     stream.buffer = '';
     if (leftover) {
-      this.enqueueStreamSentence(stream, leftover);
+      for (const seg of this.splitIntoSpeechSegments(leftover)) {
+        this.enqueueStreamSentence(stream, seg);
+      }
     }
     stream.ended = true;
     stream.wakeConsumer?.();
@@ -388,16 +400,19 @@ class JEEJARVISVoiceEngine {
 
   private enqueueStreamSentence(stream: NonNullable<typeof this.activeStream>, rawSentence: string) {
     if (!rawSentence || stream.utteranceId !== this.currentUtteranceId) return;
-    const formatted = SpeechFormatter.formatForSpeech(rawSentence, true);
-    if (!formatted) return;
+    const formatted = SpeechFormatter.formatForSpeech(rawSentence, false);
+    if (!formatted || !/[A-Za-z0-9\u0B80-\u0BFF\u0900-\u097F]/.test(formatted)) return;
 
     if (!stream.startedSpeaking && this.currentState !== 'speaking' && this.currentState !== 'generating_voice') {
-      this.setState('generating_voice', 'Streaming Fish Audio voice...');
+      this.setState('generating_voice', 'Preparing Fish Audio voice...');
     }
+
+    const activeVoice = fishAudioService.getSelectedVoiceId();
+    this.primaryVoiceId = activeVoice;
 
     const blobPromise = fishAudioService.generateSpeech(
       formatted,
-      this.primaryVoiceId,
+      activeVoice,
       stream.abortController.signal
     );
     stream.queue.push({ text: formatted, blobPromise });
@@ -450,12 +465,13 @@ class JEEJARVISVoiceEngine {
           if (stream.utteranceId !== this.currentUtteranceId) return;
 
           if (!played || failedWithPlaybackErr) {
-            stream.fallbackActive = true;
-            this.fallbackNotice = 'Voice service is temporarily unavailable. Using browser voice fallback.';
+            this.fallbackNotice = 'Audio playback fallback used for this segment.';
             await this.speakSingleFallbackSegment(item.text, stream.languageHint, stream.utteranceId);
           }
         } else {
-          stream.fallbackActive = true;
+          if (fishAudioService.isHardUnavailable()) {
+            stream.fallbackActive = true;
+          }
           this.fallbackNotice = fishAudioService.getLastFallbackReason() || 'Voice service is temporarily unavailable.';
           await this.speakSingleFallbackSegment(item.text, stream.languageHint, stream.utteranceId);
         }
@@ -568,11 +584,14 @@ class JEEJARVISVoiceEngine {
 
     const segments = this.splitIntoSpeechSegments(speechText);
 
+    const activeVoice = fishAudioService.getSelectedVoiceId();
+    this.primaryVoiceId = activeVoice;
+
     try {
       // Prefetch queue: fetch segment 0 immediately, prefetch next segment while previous plays
       let nextBlobPromise: Promise<Blob | null> | null = fishAudioService.generateSpeech(
         segments[0],
-        this.primaryVoiceId,
+        activeVoice,
         abortController.signal
       );
 
@@ -587,7 +606,7 @@ class JEEJARVISVoiceEngine {
         if (i + 1 < segments.length) {
           nextBlobPromise = fishAudioService.generateSpeech(
             segments[i + 1],
-            this.primaryVoiceId,
+            activeVoice,
             abortController.signal
           );
         } else {

@@ -1,4 +1,10 @@
 import { classifyQuestionDomain } from './intelligence/questionClassifier';
+import {
+  getCapabilityGroups,
+  getCapabilityStats,
+  listCapabilities,
+  matchCapabilitiesForQuery,
+} from './intelligence/capabilityRegistry';
 import { buildMasterSystemPrompt } from './intelligence/masterSystemPrompt';
 import { extractCodeArtifactsFromReply, orchestrateQuery, SPECIALIST_AGENT_LIST, SPECIALIST_AGENTS } from './intelligence/agentOrchestrator';
 import {
@@ -8,6 +14,12 @@ import {
   INTELLIGENCE_MODES,
   PERSONALITY_STYLE_CATALOG,
 } from './config/modelConfig';
+import {
+  DEFAULT_FISH_VOICE_ID,
+  FISH_VOICE_PRESETS,
+  REMOVED_LEGACY_FISH_VOICE_IDS,
+  normalizeFishVoiceId,
+} from './config/voiceConfig';
 import { validateAnswerQuality } from './intelligence/answerQualityControl';
 import { retrieveCareerKnowledge } from './knowledge/careerKnowledgeEngine';
 import { ToolExecutionEngine } from './services/toolExecutionEngine';
@@ -25,7 +37,7 @@ import {
   listEdgeCalendarEvents,
   rescheduleEdgeCalendarEvent,
 } from './services/calendarEdgeService';
-import { handleWorkerHybridRoutes } from './services/workerHybridSyncService';
+import { ensureHybridTables, handleWorkerHybridRoutes, resolveWorkerSession } from './services/workerHybridSyncService';
 import {
   buildSetCookieHeader,
   ensureFreshGmailToken,
@@ -158,7 +170,6 @@ interface EdgeSealedConfirmationPayload {
   summary?: string;
 }
 
-const DEFAULT_FISH_VOICE_ID = '58b7fe5bbc584bd29d16f0a909114620';
 const EMAIL_WORKFLOW_COOKIE = 'jeejarvis_email_wf';
 const ALLOWED_EDGE_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
 
@@ -396,14 +407,88 @@ async function clearWorkerGmailCookieHeaders(request: Request, env: WorkerEnv): 
   return headers;
 }
 
+const WORKER_CACHE_TTL_MS = 120_000;
+const WORKER_CACHE_MAX = 80;
+const workerResponseCache = new Map<string, { result: any; ts: number }>();
+
+const workerPerfState = {
+  totalRequests: 0,
+  streamedRequests: 0,
+  cacheHits: 0,
+  failedRequests: 0,
+  ttftSamples: 0,
+  totalTtftMs: 0,
+  latencySamples: 0,
+  totalLatencyMs: 0,
+  lastTtftMs: null as number | null,
+  lastLatencyMs: null as number | null,
+  lastProviderLatencyMs: null as number | null,
+  updatedAt: new Date().toISOString(),
+};
+
+function recordWorkerPerfSample(sample: {
+  ttftMs?: number | null;
+  totalLatencyMs: number;
+  providerLatencyMs?: number | null;
+  cached?: boolean;
+  streamed?: boolean;
+  failed?: boolean;
+}) {
+  workerPerfState.totalRequests += 1;
+  if (sample.streamed) workerPerfState.streamedRequests += 1;
+  if (sample.cached) workerPerfState.cacheHits += 1;
+  if (sample.failed) workerPerfState.failedRequests += 1;
+  if (typeof sample.ttftMs === 'number' && Number.isFinite(sample.ttftMs) && sample.ttftMs >= 0) {
+    workerPerfState.ttftSamples += 1;
+    workerPerfState.totalTtftMs += sample.ttftMs;
+    workerPerfState.lastTtftMs = Math.round(sample.ttftMs);
+  }
+  if (Number.isFinite(sample.totalLatencyMs) && sample.totalLatencyMs >= 0) {
+    workerPerfState.latencySamples += 1;
+    workerPerfState.totalLatencyMs += sample.totalLatencyMs;
+    workerPerfState.lastLatencyMs = Math.round(sample.totalLatencyMs);
+  }
+  if (typeof sample.providerLatencyMs === 'number' && Number.isFinite(sample.providerLatencyMs)) {
+    workerPerfState.lastProviderLatencyMs = Math.round(sample.providerLatencyMs);
+  }
+  workerPerfState.updatedAt = new Date().toISOString();
+}
+
+function getWorkerPerformanceSnapshot() {
+  return {
+    runtime: 'cloudflare_worker' as const,
+    totalRequests: workerPerfState.totalRequests,
+    streamedRequests: workerPerfState.streamedRequests,
+    cacheHits: workerPerfState.cacheHits,
+    failedRequests: workerPerfState.failedRequests,
+    avgTtftMs:
+      workerPerfState.ttftSamples > 0
+        ? Math.round(workerPerfState.totalTtftMs / workerPerfState.ttftSamples)
+        : null,
+    avgLatencyMs:
+      workerPerfState.latencySamples > 0
+        ? Math.round(workerPerfState.totalLatencyMs / workerPerfState.latencySamples)
+        : null,
+    lastTtftMs: workerPerfState.lastTtftMs,
+    lastLatencyMs: workerPerfState.lastLatencyMs,
+    dbLatencyMs: null,
+    searchLatencyMs: null,
+    providerLatencyMs: workerPerfState.lastProviderLatencyMs,
+    cacheSize: workerResponseCache.size,
+    activeCooldowns: 0,
+    updatedAt: workerPerfState.updatedAt,
+  };
+}
+
 async function callGeminiEdge(
   env: WorkerEnv,
   systemInstruction: string,
   userText: string,
   history: Array<{ role: string; content: string }>,
   maxTokens: number,
-  images: Array<{ data: string; mimeType: string }> = []
-): Promise<{ ok: boolean; reply?: string; modelUsed?: string; error?: string }> {
+  images: Array<{ data: string; mimeType: string }> = [],
+  onChunk?: (chunk: string) => void
+): Promise<{ ok: boolean; reply?: string; modelUsed?: string; streamedToClient?: boolean; error?: string }> {
   const apiKey = cleanKey(env.GEMINI_API_KEY);
   if (!isKeySet(apiKey, 20)) return { ok: false, error: 'GEMINI_API_KEY not configured' };
 
@@ -431,23 +516,64 @@ async function callGeminiEdge(
   ];
 
   let lastErr = 'Gemini request failed';
+  const useStream = Boolean(onChunk);
+  const timeoutMs = images.length > 0 || maxTokens > 700 ? 16000 : 12000;
+
   for (const model of models) {
+    let streamedAny = false;
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'User-Agent': 'aistudio-build' },
-          signal: AbortSignal.timeout(16000),
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents,
-            generationConfig: { maxOutputTokens: maxTokens },
-          }),
-        }
-      );
+      const endpoint = useStream
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+        : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'aistudio-build' },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+          generationConfig: { maxOutputTokens: maxTokens },
+        }),
+      });
       if (!res.ok) {
         lastErr = `Gemini HTTP ${res.status}`;
+        continue;
+      }
+      if (useStream && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        let fullText = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const raw = trimmed.slice(5).trim();
+            if (!raw || raw === '[DONE]') continue;
+            try {
+              const parsed = JSON.parse(raw);
+              const parts = parsed?.candidates?.[0]?.content?.parts;
+              const delta = Array.isArray(parts)
+                ? parts.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('')
+                : '';
+              if (delta) {
+                fullText += delta;
+                streamedAny = true;
+                onChunk?.(delta);
+              }
+            } catch {
+              // ignore partial SSE JSON
+            }
+          }
+        }
+        const trimmedFull = fullText.trim();
+        if (trimmedFull) return { ok: true, reply: trimmedFull, modelUsed: model, streamedToClient: streamedAny };
+        lastErr = 'Empty Gemini stream response';
         continue;
       }
       const data: any = await res.json();
@@ -459,6 +585,7 @@ async function callGeminiEdge(
       lastErr = 'Empty Gemini response';
     } catch (err: any) {
       lastErr = err?.message || 'Gemini fetch error';
+      if (streamedAny) return { ok: false, error: lastErr, streamedToClient: true };
     }
   }
   return { ok: false, error: lastErr };
@@ -562,8 +689,9 @@ async function callOpenAiCompatEdge(
   maxTokens: number,
   appUrl?: string,
   images: Array<{ data: string; mimeType: string }> = [],
-  temperature = 0.35
-): Promise<{ ok: boolean; reply?: string; modelUsed?: string; error?: string }> {
+  temperature = 0.35,
+  onChunk?: (chunk: string) => void
+): Promise<{ ok: boolean; reply?: string; modelUsed?: string; streamedToClient?: boolean; error?: string }> {
   const apiKey = cleanKey(apiKeyRaw);
   if (!isKeySet(apiKey)) {
     return { ok: false, error: `${providerId === 'grok' ? 'XAI_API_KEY' : `${providerId.toUpperCase()}_API_KEY`} not configured` };
@@ -586,7 +714,7 @@ async function callOpenAiCompatEdge(
   };
   if (providerId === 'openrouter') {
     headers['HTTP-Referer'] = cleanKey(appUrl) || 'https://jeejarvis.erodemodel2025.workers.dev';
-    headers['X-Title'] = 'J.A.R.V.I.S.';
+    headers['X-Title'] = 'JEE JARVIS';
   }
 
   const userMessageContent: any =
@@ -600,11 +728,15 @@ async function callOpenAiCompatEdge(
         ]
       : userText;
 
+  const useStream = Boolean(onChunk);
+  const timeoutMs = images.length > 0 || maxTokens > 700 ? 15000 : 11500;
+  let streamedAny = false;
+
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers,
-      signal: AbortSignal.timeout(16000),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         messages: [
@@ -617,15 +749,51 @@ async function callOpenAiCompatEdge(
         ],
         max_tokens: maxTokens,
         temperature,
+        ...(useStream ? { stream: true } : {}),
       }),
     });
     if (!res.ok) return { ok: false, error: `${providerId} HTTP ${res.status}` };
+
+    if (useStream && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let rawText = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const payload = trimmed.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const parsed = JSON.parse(payload);
+            const delta = parsed?.choices?.[0]?.delta?.content;
+            if (typeof delta === 'string' && delta.length > 0) {
+              rawText += delta;
+              streamedAny = true;
+              onChunk?.(delta);
+            }
+          } catch {
+            // ignore partial SSE JSON
+          }
+        }
+      }
+      const reply = rawText.trim();
+      if (!reply) return { ok: false, error: `Empty ${providerId} stream response`, streamedToClient: streamedAny };
+      return { ok: true, reply, modelUsed: model, streamedToClient: streamedAny };
+    }
+
     const data: any = await res.json();
     const reply = String(data?.choices?.[0]?.message?.content || '').trim();
     if (!reply) return { ok: false, error: `Empty ${providerId} response` };
     return { ok: true, reply, modelUsed: model };
   } catch (err: any) {
-    return { ok: false, error: err?.message || `${providerId} request failed` };
+    return { ok: false, error: err?.message || `${providerId} request failed`, streamedToClient: streamedAny };
   }
 }
 
@@ -802,7 +970,7 @@ async function buildEdgeEmailPreviewAndConfirmation(params: {
   if (isNaturalDraftInstr.length > 0 && !/^(?:hi|hello|dear|hey)\s+[^,\n]+,/i.test(isNaturalDraftInstr)) {
     const aiDraft = await generateEdgeAiReply(
       params.env,
-      'You are J.A.R.V.I.S. drafting a clean, genuine email body from ONLY the user instruction. Preserve the exact Subject provided without altering its wording. Include any name the user asked to introduce themselves as. Never invent facts. Return strict JSON: {"subject":"...","body":"..."}.',
+      'You are JEE JARVIS drafting a clean, genuine email body from ONLY the user instruction. Preserve the exact Subject provided without altering its wording. Include any name the user asked to introduce themselves as. Never invent facts. Return strict JSON: {"subject":"...","body":"..."}.',
       `To: ${params.workflow.to}\nExact Subject: ${finalSubject}\nTone: ${params.workflow.style || 'professional'}\nInstruction: ${isNaturalDraftInstr}`,
       [],
       360
@@ -1632,7 +1800,24 @@ async function handleGmailEdgeChat(
   };
 }
 
-async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
+async function handleChatEdge(
+  env: WorkerEnv,
+  request: Request,
+  body: any,
+  onChunk?: (chunk: string) => void
+) {
+  const reqStart = Date.now();
+  let firstChunkAt: number | null = null;
+  const emitChunk = (chunk: string) => {
+    if (!chunk) return;
+    if (firstChunkAt === null) firstChunkAt = Date.now();
+    onChunk?.(chunk);
+  };
+  const emitSentenceChunksEdge = (text: string) => {
+    if (!onChunk || !text) return;
+    const parts = text.match(/[^.!?\n]+[.!?\n]+(?:\s|$)|[^.!?\n]+$/g) || [text];
+    for (const p of parts) emitChunk(p);
+  };
   const imageExtract = extractEdgeImagesFromBody(body);
   if (!imageExtract.ok) {
     return {
@@ -1656,6 +1841,11 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
   const hasImages = images.length > 0;
 
   const userText = String(body?.message || '').trim() || (hasImages ? 'Inspect the attached image(s) carefully.' : '');
+  const matchedCap = matchCapabilitiesForQuery(userText, 1, {
+    llmAvailable: true,
+    webSearchAvailable: false,
+    ttsAvailable: isKeySet(env.FISH_API_KEY, 8),
+  })[0]?.capability;
   const languageMode = String(body?.languageMode || 'auto');
   const effectiveLang = languageMode !== 'auto' ? languageMode : detectLanguage(userText);
   const voiceMode = (body?.voiceMode || 'jee') as VoiceMode;
@@ -1754,6 +1944,9 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
             intent: 'math',
             answerDepth: 'simple',
             fallbackUsed: false,
+            capabilityId: matchedCap?.id ?? null,
+            capabilityName: matchedCap?.name ?? null,
+            capabilityGroup: matchedCap?.group ?? null,
           },
         };
       }
@@ -1816,6 +2009,38 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
       ? [requestedPid, ...baseOrder.filter((p) => p !== requestedPid)]
       : baseOrder;
 
+  const isVolatileQuery = /\b(today|latest|current|price|cost|gold|silver|weather|news|score|rank|2026|2027|deadline|compare|email|gmail|calendar|remember|my |yesterday)\b/i.test(
+    userText
+  );
+  const edgeCacheEligible =
+    !hasImages &&
+    !body?.documentAttachment &&
+    !domainRes.shouldIncludePriorContext &&
+    !isVolatileQuery &&
+    requestedMode === 'auto' &&
+    userText.trim().length >= 8;
+  const edgeCacheKey = edgeCacheEligible
+    ? `${effectiveLang}|${voiceMode}|${responseLength}|${userText.trim().toLowerCase()}`
+    : '';
+  if (edgeCacheEligible && edgeCacheKey) {
+    const cached = workerResponseCache.get(edgeCacheKey);
+    if (cached && Date.now() - cached.ts < WORKER_CACHE_TTL_MS) {
+      emitSentenceChunksEdge(cached.result.reply);
+      const totalLatencyMs = Date.now() - reqStart;
+      const ttftMs = firstChunkAt !== null ? Math.max(1, firstChunkAt - reqStart) : totalLatencyMs;
+      recordWorkerPerfSample({ ttftMs, totalLatencyMs, providerLatencyMs: 0, cached: true, streamed: Boolean(onChunk) });
+      return {
+        ...cached.result,
+        routing: {
+          ...cached.result.routing,
+          cached: true,
+          ttftMs,
+          providerLatencyMs: 0,
+        },
+      };
+    }
+  }
+
   const attempted: ApiProviderId[] = [];
   const errors: string[] = [];
 
@@ -1823,15 +2048,16 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
     const pid = order[i];
     attempted.push(pid as ApiProviderId);
 
-    const invoke = async (extraNote?: string) => {
+    const invoke = async (extraNote?: string, allowLiveStream: boolean = false) => {
       const sys = extraNote ? `${systemInstruction}\n\n${extraNote}` : systemInstruction;
-      if (pid === 'gemini') return callGeminiEdge(env, sys, userText, sessionHistory, maxTokens, images);
+      const streamCb = allowLiveStream && onChunk ? emitChunk : undefined;
+      if (pid === 'gemini') return callGeminiEdge(env, sys, userText, sessionHistory, maxTokens, images, streamCb);
       if (pid === 'workers_ai') return callWorkersAiEdge(env, sys, userText, sessionHistory, maxTokens);
       if (pid === 'groq') {
         const model = hasImages
           ? cleanKey(env.GROQ_VISION_MODEL) || 'meta-llama/llama-4-scout-17b-16e-instruct'
           : cleanKey(env.GROQ_MODEL) || 'llama-3.3-70b-versatile';
-        return callOpenAiCompatEdge('groq', env.GROQ_API_KEY, model, sys, userText, sessionHistory, maxTokens, undefined, images, orchestration.temperature);
+        return callOpenAiCompatEdge('groq', env.GROQ_API_KEY, model, sys, userText, sessionHistory, maxTokens, undefined, images, orchestration.temperature, streamCb);
       }
       if (pid === 'cerebras') {
         return callOpenAiCompatEdge(
@@ -1844,14 +2070,15 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
           maxTokens,
           undefined,
           [],
-          orchestration.temperature
+          orchestration.temperature,
+          streamCb
         );
       }
       if (pid === 'openrouter') {
         const model = hasImages
           ? cleanKey(env.OPENROUTER_VISION_MODEL) || cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free'
           : cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free';
-        return callOpenAiCompatEdge('openrouter', env.OPENROUTER_API_KEY, model, sys, userText, sessionHistory, maxTokens, env.APP_URL, images, orchestration.temperature);
+        return callOpenAiCompatEdge('openrouter', env.OPENROUTER_API_KEY, model, sys, userText, sessionHistory, maxTokens, env.APP_URL, images, orchestration.temperature, streamCb);
       }
       if (pid === 'claude') {
         return callClaudeEdge(
@@ -1876,7 +2103,8 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
           maxTokens,
           undefined,
           [],
-          orchestration.temperature
+          orchestration.temperature,
+          streamCb
         );
       }
       return callOpenAiCompatEdge(
@@ -1889,23 +2117,32 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
         maxTokens,
         undefined,
         images,
-        orchestration.temperature
+        orchestration.temperature,
+        streamCb
       );
     };
 
-    const first = await invoke();
+    const providerStart = Date.now();
+    const first = await invoke(undefined, Boolean(onChunk));
+    const streamedLive = Boolean((first as any)?.streamedToClient);
     if (!first.ok || !first.reply) {
       errors.push(first.error || `${pid} failed`);
+      if (streamedLive) {
+        break;
+      }
       continue;
     }
 
     let finalReply = first.reply;
-    if (!hasImages) {
+    if (!hasImages && !streamedLive) {
       const qc = validateAnswerQuality({ userText, reply: finalReply, domain: domainRes.domain });
       if (!qc.passed && qc.correctiveInstruction) {
-        const retry = await invoke(qc.correctiveInstruction);
+        const retry = await invoke(qc.correctiveInstruction, false);
         if (retry.ok && retry.reply) finalReply = retry.reply;
       }
+    }
+    if (!streamedLive) {
+      emitSentenceChunksEdge(finalReply);
     }
 
     const nameMap: Record<EdgePid, string> = {
@@ -1919,8 +2156,19 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
       workers_ai: 'Cloudflare Workers AI',
     };
 
+    const providerLatencyMs = Date.now() - providerStart;
+    const totalLatencyMs = Date.now() - reqStart;
+    const ttftMs = firstChunkAt !== null ? Math.max(1, firstChunkAt - reqStart) : totalLatencyMs;
+    recordWorkerPerfSample({
+      ttftMs,
+      totalLatencyMs,
+      providerLatencyMs,
+      cached: false,
+      streamed: Boolean(onChunk),
+    });
+
     const codeArtifacts = extractCodeArtifactsFromReply(finalReply);
-    return {
+    const outObj = {
       reply: finalReply,
       detectedLanguage: effectiveLang,
       sources: [],
@@ -1941,9 +2189,29 @@ async function handleChatEdge(env: WorkerEnv, request: Request, body: any) {
         fallbackReason: i > 0 ? errors.join('; ') : null,
         attemptedProviders: attempted,
         verificationStatus: 'not_applicable',
+        ttftMs,
+        providerLatencyMs,
+        cached: false,
+        capabilityId: matchedCap?.id ?? null,
+        capabilityName: matchedCap?.name ?? null,
+        capabilityGroup: matchedCap?.group ?? null,
       },
     };
+    if (edgeCacheEligible && edgeCacheKey && i === 0) {
+      if (workerResponseCache.size >= WORKER_CACHE_MAX) {
+        const oldest = workerResponseCache.keys().next().value;
+        if (oldest) workerResponseCache.delete(oldest);
+      }
+      workerResponseCache.set(edgeCacheKey, { result: outObj, ts: Date.now() });
+    }
+    return outObj;
   }
+
+  recordWorkerPerfSample({
+    totalLatencyMs: Date.now() - reqStart,
+    failed: true,
+    streamed: Boolean(onChunk),
+  });
 
   return {
     reply: hasImages
@@ -2185,7 +2453,7 @@ export default {
         status: 'online',
         ai: geminiOk || groqOk || cerebrasOk || openRouterOk || openAiOk || claudeOk || grokOk,
         voice: fishOk,
-        system: 'J.A.R.V.I.S. Core (Cloudflare Worker)',
+        system: 'JEE JARVIS Core (Cloudflare Worker)',
         creator: 'SHARAN V (11-A1)',
         mode: 'production',
         hasGeminiKey: geminiOk,
@@ -2949,40 +3217,122 @@ export default {
     if (url.pathname === '/api/chat/stream' && request.method === 'POST') {
       const t0 = Date.now();
       const body: any = await request.json().catch(() => ({}));
-      const res: any = await handleChatEdge(env, request, body);
-      const headers = new Headers({
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-      });
-      if (Array.isArray(res.setCookieHeaders)) {
-        for (const c of res.setCookieHeaders) headers.append('Set-Cookie', c);
+      const hasAttachment = Boolean(body?.imageAttachment?.data || (Array.isArray(body?.images) && body.images.length > 0));
+      if ((!body?.message || !String(body.message).trim()) && !hasAttachment) {
+        return jsonResponse({ error: 'Message content or image attachment is required.' }, 400);
       }
-      const ssePayload =
-        `data: ${JSON.stringify({ chunk: res.reply })}\n\n` +
-        `data: ${JSON.stringify({
-          done: true,
-          fullText: res.reply,
-          sources: res.sources || [],
-          answerCard: res.answerCard || null,
-          codeArtifacts: res.codeArtifacts || [],
-          suggestedWidgets: res.suggestedWidgets || [],
-          pendingConfirmation: res.pendingConfirmation || null,
-          emailPreview: res.emailPreview || null,
-          toolTraces: res.toolTraces || [],
-          detectedLanguage: res.detectedLanguage,
-          needsLocationPermission: res.needsLocationPermission,
-          routing: res.routing,
-          latencyMs: Date.now() - t0,
-        })}\n\n`;
-      return new Response(ssePayload, { status: 200, headers });
+
+      const { readable, writable } = new TransformStream();
+      const writer = writable.getWriter();
+      const encoder = new TextEncoder();
+      const writeEvent = async (payload: unknown) => {
+        await writer.write(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+      };
+
+      const streamTask = (async () => {
+        let firstChunkAt: number | null = null;
+        try {
+          const initialCap = matchCapabilitiesForQuery(String(body?.message || ''), 1, {
+            llmAvailable: true,
+            ttsAvailable: isKeySet(env.FISH_API_KEY, 8),
+          })[0]?.capability;
+          await writeEvent({
+            meta: {
+              routingMode: body?.apiMode === 'manual' ? 'manual' : 'auto',
+              streamStartedAt: t0,
+              activeCapability: initialCap
+                ? { id: initialCap.id, name: initialCap.name, group: initialCap.group }
+                : null,
+            },
+          });
+
+          const res: any = await handleChatEdge(env, request, body, (chunk) => {
+            if (chunk && firstChunkAt === null) {
+              firstChunkAt = Date.now();
+            }
+            if (chunk) {
+              void writeEvent({ chunk }).catch(() => {});
+            }
+          });
+
+          const totalLatencyMs = Date.now() - t0;
+          const ttftMs =
+            firstChunkAt !== null
+              ? Math.max(1, firstChunkAt - t0)
+              : res?.routing?.ttftMs ?? totalLatencyMs;
+          const telemetry = {
+            ttftMs,
+            totalLatencyMs,
+            providerLatencyMs: res?.routing?.providerLatencyMs ?? totalLatencyMs,
+            dbLatencyMs: null,
+            searchLatencyMs: null,
+            cached: Boolean(res?.routing?.cached),
+            capabilityId: res?.routing?.capabilityId ?? null,
+            capabilityName: res?.routing?.capabilityName ?? null,
+            capabilityGroup: res?.routing?.capabilityGroup ?? null,
+          };
+
+          await writeEvent({
+            done: true,
+            fullText: res.reply,
+            sources: res.sources || [],
+            answerCard: res.answerCard || null,
+            codeArtifacts: res.codeArtifacts || [],
+            suggestedWidgets: res.suggestedWidgets || [],
+            pendingConfirmation: res.pendingConfirmation || null,
+            emailPreview: res.emailPreview || null,
+            toolTraces: res.toolTraces || [],
+            detectedLanguage: res.detectedLanguage,
+            needsLocationPermission: res.needsLocationPermission,
+            routing: {
+              ...(res.routing || {}),
+              ttftMs,
+            },
+            telemetry,
+            latencyMs: totalLatencyMs,
+          });
+        } catch (err: any) {
+          const fallbackMsg = err?.message ? `Stream error: ${String(err.message).slice(0, 120)}` : 'Temporary streaming issue. Please retry.';
+          await writeEvent({ chunk: fallbackMsg }).catch(() => {});
+          await writeEvent({ done: true, fullText: fallbackMsg, sources: [], latencyMs: Date.now() - t0 }).catch(() => {});
+        } finally {
+          await writer.close().catch(() => {});
+        }
+      })();
+
+      if (_ctx && typeof _ctx.waitUntil === 'function') {
+        _ctx.waitUntil(streamTask);
+      } else {
+        void streamTask;
+      }
+
+      return new Response(readable, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        },
+      });
     }
 
     if (url.pathname === '/api/tts/status') {
+      const envVoiceRaw = normalizeFishVoiceId(cleanKey(env.FISH_VOICE_ID));
+      const envVoice = envVoiceRaw && !REMOVED_LEGACY_FISH_VOICE_IDS.has(envVoiceRaw) ? envVoiceRaw : '';
+      const voices = [...FISH_VOICE_PRESETS];
+      if (envVoice && !voices.some((v) => v.id === envVoice)) {
+        voices.unshift({
+          id: envVoice,
+          name: 'Configured Fish Audio Voice',
+          description: 'Voice ID configured in server environment.',
+          isDefault: false,
+        });
+      }
       return jsonResponse({
         available: isKeySet(env.FISH_API_KEY, 8),
         model: cleanKey(env.FISH_MODEL) || 's2-pro',
-        defaultVoiceId: cleanKey(env.FISH_VOICE_ID) || DEFAULT_FISH_VOICE_ID,
-        voices: [],
+        defaultVoiceId: envVoice || DEFAULT_FISH_VOICE_ID,
+        voices,
       });
     }
 
@@ -2994,27 +3344,53 @@ export default {
       const body: any = await request.json().catch(() => ({}));
       const text = String(body?.text || '').trim().slice(0, 2500);
       if (!text) return jsonResponse({ error: 'Text parameter is required', fallback: true }, 400);
-      const fishRes = await fetch('https://api.fish.audio/v1/tts', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${fishKey}`,
-          'Content-Type': 'application/json',
-          model: cleanKey(env.FISH_MODEL) || 's2-pro',
-        },
-        body: JSON.stringify({
-          text,
-          reference_id: cleanKey(body?.voiceId) || cleanKey(env.FISH_VOICE_ID) || DEFAULT_FISH_VOICE_ID,
-          format: 'mp3',
-          latency: 'normal',
-          normalize: true,
-        }),
+
+      const requestedVoice = normalizeFishVoiceId(cleanKey(body?.voiceId));
+      const envVoiceRaw = normalizeFishVoiceId(cleanKey(env.FISH_VOICE_ID));
+      const envVoice = envVoiceRaw && !REMOVED_LEGACY_FISH_VOICE_IDS.has(envVoiceRaw) ? envVoiceRaw : '';
+      const selectedVoiceId = requestedVoice || envVoice || DEFAULT_FISH_VOICE_ID;
+      const fishModel = cleanKey(env.FISH_MODEL) || 's2-pro';
+
+      const requestPayload = JSON.stringify({
+        text,
+        reference_id: selectedVoiceId,
+        format: body?.format === 'wav' ? 'wav' : 'mp3',
+        mp3_bitrate: 192,
+        chunk_length: 250,
+        latency: 'normal',
+        normalize: true,
       });
+
+      const callFishEdge = () =>
+        fetch('https://api.fish.audio/v1/tts', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${fishKey}`,
+            'Content-Type': 'application/json',
+            model: fishModel,
+          },
+          body: requestPayload,
+        });
+
+      let fishRes = await callFishEdge();
+      if (!fishRes.ok && (fishRes.status === 429 || fishRes.status >= 500)) {
+        await new Promise((r) => setTimeout(r, 250));
+        fishRes = await callFishEdge();
+      }
       if (!fishRes.ok) {
         return jsonResponse({ error: 'FISH_AUDIO_API_ERROR', statusCode: fishRes.status, fallback: true }, fishRes.status);
       }
-      return new Response(fishRes.body, {
+      const audioBytes = await fishRes.arrayBuffer();
+      if (audioBytes.byteLength <= 200) {
+        return jsonResponse({ error: 'FISH_AUDIO_EMPTY_AUDIO', fallback: true }, 502);
+      }
+      return new Response(audioBytes, {
         status: 200,
-        headers: { 'Content-Type': 'audio/mpeg' },
+        headers: {
+          'Content-Type': body?.format === 'wav' ? 'audio/wav' : 'audio/mpeg',
+          'X-Fish-Voice-Id': selectedVoiceId,
+          'X-Fish-Model': fishModel,
+        },
       });
     }
 
@@ -3263,6 +3639,196 @@ export default {
     }
     if (url.pathname === '/api/memory/summary') {
       return jsonResponse({ ok: true, summary: null });
+    }
+    if (url.pathname === '/api/memory/export' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        edgeFallback: true,
+        exported: {
+          exportedAt: new Date().toISOString(),
+          userId: 'edge',
+          memories: [],
+          conversations: [],
+          tasks: [],
+          notes: [],
+          adaptiveProfile: {
+            userId: 'edge',
+            preferredLang: 'en',
+            technicalLevel: 'intermediate',
+            preferredLength: 'normal',
+            explanationStyle: 'balanced',
+            commonSubjects: [],
+            codingPreferences: [],
+            signalCount: 0,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      });
+    }
+    if (url.pathname === '/api/profile/adaptive') {
+      const session = env.DB ? await resolveWorkerSession(request, env) : null;
+      const uid = session?.accountId || 'edge';
+      const nowIso = new Date().toISOString();
+      const defaultProfile = {
+        userId: uid,
+        preferredLang: 'en',
+        technicalLevel: 'intermediate',
+        preferredLength: 'normal',
+        explanationStyle: 'balanced',
+        commonSubjects: [],
+        codingPreferences: [],
+        signalCount: 0,
+        updatedAt: nowIso,
+      };
+      if (session && env.DB) {
+        await ensureHybridTables(env.DB);
+        if (request.method === 'DELETE') {
+          await env.DB.prepare('DELETE FROM user_adaptive_profiles WHERE user_id = ?').bind(uid).run();
+          return jsonResponse({ ok: true, profile: defaultProfile });
+        }
+        if (request.method === 'PATCH') {
+          const body: any = await request.json().catch(() => ({}));
+          const cur: any = await env.DB.prepare('SELECT * FROM user_adaptive_profiles WHERE user_id = ?').bind(uid).first();
+          const parseArr = (raw: any) => {
+            try {
+              const p = JSON.parse(String(raw || '[]'));
+              return Array.isArray(p) ? p.map(String) : [];
+            } catch {
+              return [];
+            }
+          };
+          const next = {
+            userId: uid,
+            preferredLang: typeof body?.preferredLang === 'string' && body.preferredLang.trim() ? body.preferredLang.trim().slice(0, 24) : String(cur?.preferred_lang || 'en'),
+            technicalLevel: ['beginner', 'intermediate', 'advanced'].includes(body?.technicalLevel) ? body.technicalLevel : String(cur?.technical_level || 'intermediate'),
+            preferredLength: ['short', 'normal', 'detailed'].includes(body?.preferredLength) ? body.preferredLength : String(cur?.preferred_length || 'normal'),
+            explanationStyle: ['balanced', 'step_by_step', 'example_driven', 'socratic'].includes(body?.explanationStyle) ? body.explanationStyle : String(cur?.explanation_style || 'balanced'),
+            commonSubjects: Array.isArray(body?.commonSubjects) ? body.commonSubjects.map(String).slice(0, 12) : parseArr(cur?.common_subjects_json),
+            codingPreferences: Array.isArray(body?.codingPreferences) ? body.codingPreferences.map(String).slice(0, 12) : parseArr(cur?.coding_preferences_json),
+            signalCount: Number(cur?.signal_count ?? 0),
+            updatedAt: nowIso,
+          };
+          await env.DB
+            .prepare(
+              `INSERT INTO user_adaptive_profiles (user_id, preferred_lang, technical_level, preferred_length, explanation_style, common_subjects_json, coding_preferences_json, signal_count, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET
+                 preferred_lang = excluded.preferred_lang,
+                 technical_level = excluded.technical_level,
+                 preferred_length = excluded.preferred_length,
+                 explanation_style = excluded.explanation_style,
+                 common_subjects_json = excluded.common_subjects_json,
+                 coding_preferences_json = excluded.coding_preferences_json,
+                 updated_at = excluded.updated_at`
+            )
+            .bind(
+              uid,
+              next.preferredLang,
+              next.technicalLevel,
+              next.preferredLength,
+              next.explanationStyle,
+              JSON.stringify(next.commonSubjects),
+              JSON.stringify(next.codingPreferences),
+              next.signalCount,
+              nowIso
+            )
+            .run();
+          return jsonResponse({ ok: true, profile: next });
+        }
+        const row: any = await env.DB.prepare('SELECT * FROM user_adaptive_profiles WHERE user_id = ?').bind(uid).first();
+        if (!row) return jsonResponse({ ok: true, profile: defaultProfile });
+        const parseArr = (raw: any) => {
+          try {
+            const p = JSON.parse(String(raw || '[]'));
+            return Array.isArray(p) ? p.map(String) : [];
+          } catch {
+            return [];
+          }
+        };
+        return jsonResponse({
+          ok: true,
+          profile: {
+            userId: uid,
+            preferredLang: String(row.preferred_lang || 'en'),
+            technicalLevel: String(row.technical_level || 'intermediate'),
+            preferredLength: String(row.preferred_length || 'normal'),
+            explanationStyle: String(row.explanation_style || 'balanced'),
+            commonSubjects: parseArr(row.common_subjects_json),
+            codingPreferences: parseArr(row.coding_preferences_json),
+            signalCount: Number(row.signal_count ?? 0),
+            updatedAt: String(row.updated_at || nowIso),
+          },
+        });
+      }
+      return jsonResponse({ ok: true, edgeFallback: true, profile: defaultProfile });
+    }
+    if (url.pathname === '/api/conversations' && request.method === 'GET') {
+      return jsonResponse({ ok: true, edgeFallback: true, conversations: [], total: 0, hasMore: false });
+    }
+    if (url.pathname.match(/^\/api\/conversations\/[^/]+$/)) {
+      const sid = decodeURIComponent(url.pathname.split('/')[3] || 'default');
+      if (request.method === 'PATCH') {
+        const body: any = await request.json().catch(() => ({}));
+        const title = String(body?.title || '').trim().slice(0, 140);
+        if (!title) return jsonResponse({ ok: false, error: 'Title is required.' }, 400);
+        return jsonResponse({ ok: true, edgeFallback: true, sessionId: sid, title });
+      }
+      if (request.method === 'DELETE') {
+        return jsonResponse({ ok: true, edgeFallback: true, sessionId: sid, deleted: 0 });
+      }
+    }
+    if (url.pathname === '/api/system/performance' && request.method === 'GET') {
+      return jsonResponse({ ok: true, performance: getWorkerPerformanceSnapshot() });
+    }
+    if (url.pathname === '/api/capabilities' && request.method === 'GET') {
+      const q = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+      const group = String(url.searchParams.get('group') || '').trim().slice(0, 60);
+      const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit') || 40) || 40));
+      const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
+      const sess = await readWorkerGmailSession(request, env).catch(() => ({ session: null }));
+      const context = {
+        llmAvailable: Boolean(
+          cleanKey(env.GEMINI_API_KEY) ||
+            cleanKey(env.GROQ_API_KEY) ||
+            cleanKey(env.CEREBRAS_API_KEY) ||
+            cleanKey(env.OPENROUTER_API_KEY) ||
+            cleanKey(env.OPENAI_API_KEY) ||
+            cleanKey(env.ANTHROPIC_API_KEY) ||
+            cleanKey(env.CLAUDE_API_KEY) ||
+            cleanKey(env.XAI_API_KEY) ||
+            cleanKey(env.GROK_API_KEY) ||
+            env.AI
+        ),
+        webSearchAvailable: false,
+        gmailConnected: Boolean(sess?.session?.accessToken),
+        calendarConnected: Boolean(sess?.session?.accessToken),
+        companionOnline: false,
+        ttsAvailable: isKeySet(env.FISH_API_KEY, 8),
+      };
+      const stats = getCapabilityStats(context);
+      const groups = getCapabilityGroups();
+      const paged = listCapabilities({ query: q, group, limit, offset, context });
+      return jsonResponse({
+        ok: true,
+        stats,
+        groups,
+        capabilities: paged.capabilities,
+        total: paged.total,
+        hasMore: paged.hasMore,
+      });
+    }
+    if (url.pathname === '/api/diagnostics/recover' && request.method === 'POST') {
+      const clearedCacheEntries = workerResponseCache.size;
+      workerResponseCache.clear();
+      return jsonResponse({
+        ok: true,
+        clearedCooldowns: 0,
+        clearedCacheEntries,
+        dbOk: true,
+        dbDetails: 'Cloudflare Worker edge cache cleared cleanly.',
+        recoveredAt: new Date().toISOString(),
+        performance: getWorkerPerformanceSnapshot(),
+      });
     }
     if (url.pathname === '/api/diagnostics/report') {
       return jsonResponse({ ok: true });

@@ -1,5 +1,5 @@
 /**
- * Reference-Style Stroke-Aligned Dot Glyph Matrix for "J.A.R.V.I.S."
+ * Reference-Style Stroke-Aligned Dot Glyph Matrix for "JEE JARVIS"
  * ---------------------------------------------------------------
  * Modeled directly on the reference video's round glowing blue LED dot letters
  * (~18–26 stroke-placed dots per uppercase glyph, crisp rounded corners and
@@ -251,8 +251,8 @@ export function buildJeeJarvisDotLayout(
   const maxContentW = safeW < 520 ? safeW * 0.88 : Math.min(safeW * 0.78, 980);
   const maxContentH = safeH * 0.56;
 
-  // Row 2 ("J.A.R.V.I.S.") width scale sum ≈ 6.89 + 11 gaps (~0.24 each) ≈ 9.53 * baseW
-  const widthBasedBaseW = maxContentW / 9.2;
+  // Row 2 ("JARVIS") width scale sum ≈ 5.8 + 5 gaps (~0.24 each) ≈ 7.0 * baseW
+  const widthBasedBaseW = maxContentW / 7.4;
   // Letter aspect ratio in reference video is roughly height = 1.12 * width; total height = 2 * H + 0.68 * H gap = 2.68 * H
   const heightBasedLetterH = maxContentH / 2.68;
   const letterHeight = Math.min(widthBasedBaseW * 1.16, heightBasedLetterH);
@@ -270,7 +270,7 @@ export function buildJeeJarvisDotLayout(
   const centerX = safeW / 2;
 
   const row1Dots = layoutWord(
-    'AI CORE',
+    'JEE',
     1,
     centerX,
     topY1,
@@ -280,7 +280,7 @@ export function buildJeeJarvisDotLayout(
     safeW
   );
   const row2Dots = layoutWord(
-    'J.A.R.V.I.S.',
+    'JARVIS',
     2,
     centerX,
     topY2,

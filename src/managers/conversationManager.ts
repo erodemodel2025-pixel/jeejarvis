@@ -14,6 +14,7 @@ import { extractCodeArtifactsFromReply, orchestrateQuery } from '../intelligence
 import { JaceEngine } from '../intelligence/jaceEngine';
 import { getJarvisDatabase } from '../db/jarvisDatabase';
 import { classifyQuestionDomain } from '../intelligence/questionClassifier';
+import { matchCapabilitiesForQuery } from '../intelligence/capabilityRegistry';
 import type {
   AnswerCardData,
   ApiProviderId,
@@ -243,7 +244,7 @@ export class ConversationManager {
 
     const transcript = msgs
       .slice(-16)
-      .map((m) => `${m.role === 'user' ? 'User' : 'JARVIS'}: ${m.content.slice(0, 320)}`)
+      .map((m) => `${m.role === 'user' ? 'User' : 'JEE JARVIS'}: ${m.content.slice(0, 320)}`)
       .join('\n');
 
     const aiSummary = await IntelligenceRouter.summarizeWithFreeModel(transcript);
@@ -291,6 +292,11 @@ export class ConversationManager {
 
     const contextWindow = MemoryManager.buildContextWindow(sid, incomingRaw as any[], 10);
     const resolvedActiveTopic = clampText(input.activeTopic, 200) || contextWindow.activeTopic || null;
+    const matchedCap = matchCapabilitiesForQuery(userText, 1, {
+      llmAvailable: true,
+      gmailConnected: Boolean(input.gmailAccessToken),
+      calendarConnected: Boolean(input.gmailAccessToken),
+    })[0]?.capability;
 
     const normalizedImages =
       Array.isArray(input.images) && input.images.length > 0
@@ -369,6 +375,9 @@ export class ConversationManager {
         routing: {
           ...toolRoute.routing,
           intelligenceMode: toolRoute.routing.intelligenceMode || requestedMode,
+          capabilityId: matchedCap?.id ?? null,
+          capabilityName: matchedCap?.name ?? null,
+          capabilityGroup: matchedCap?.group ?? null,
         },
         suggestedFollowUps: toolRoute.suggestedFollowUps || [],
         summary: updatedSummary,
@@ -384,16 +393,7 @@ export class ConversationManager {
       };
     }
 
-    const rankedMemoryContext = MemoryManager.retrieveRelevantContext({
-      query: userText,
-      activeTopic: resolvedActiveTopic,
-      clientMemoryContext: clampText(input.userMemoryContext, 2000),
-      maxChars: 1200,
-      userId,
-    });
-
-    const effectivePromptForRouter = toolRoute.enrichedUserPromptForLlm || userText;
-
+    const tDb0 = Date.now();
     const effectiveBoard: EducationBoard =
       input.educationBoard || prefs.educationBoard || 'CBSE';
     const postPreClass = classifyQuestionDomain(userText, contextWindow.history, resolvedActiveTopic);
@@ -406,12 +406,39 @@ export class ConversationManager {
       hasDocument: Boolean(toolRoute.extraDocumentForLlm || input.documentAttachment),
       needsLiveWeb: Boolean(toolRoute.extraSourcesForLlm?.length),
     });
-    const jaceSnap = JaceEngine.buildCompactContextSnapshot({
-      sessionId: sid,
-      userId,
-      openWidgets: input.openWidgets,
-      activeTopic: resolvedActiveTopic,
-    });
+
+    const [rankedMemoryContext, crossChatRecall, adaptiveProfile, jaceSnap] = await Promise.all([
+      Promise.resolve(
+        MemoryManager.retrieveRelevantContext({
+          query: userText,
+          activeTopic: resolvedActiveTopic,
+          clientMemoryContext: clampText(input.userMemoryContext, 2000),
+          maxChars: 1200,
+          userId,
+        })
+      ),
+      Promise.resolve(
+        MemoryManager.searchCrossConversationsSemantic({
+          userId,
+          query: userText,
+          currentSessionId: sid,
+          limit: 5,
+        })
+      ),
+      Promise.resolve(MemoryManager.getAdaptiveProfile(userId)),
+      Promise.resolve(
+        JaceEngine.buildCompactContextSnapshot({
+          sessionId: sid,
+          userId,
+          openWidgets: input.openWidgets,
+          activeTopic: resolvedActiveTopic,
+        })
+      ),
+    ]);
+    const dbLatencyMs = Date.now() - tDb0;
+    const adaptiveProfileSummary = MemoryManager.formatAdaptiveProfileSummary(adaptiveProfile);
+    const effectivePromptForRouter = toolRoute.enrichedUserPromptForLlm || userText;
+
     const agentRun = db.logAgentRunStart({
       sessionId: sid,
       userId,
@@ -430,6 +457,8 @@ export class ConversationManager {
         intelligenceMode: requestedMode,
         personalityStyle: (input.personalityStyle || prefs.personalityStyle || 'professional') as PersonalityStyle,
         jaceContextSummary: jaceSnap.compactSummary,
+        adaptiveProfileSummary,
+        crossChatContext: crossChatRecall.contextBlock,
         voiceMode: (typeof input.voiceMode === 'string' ? input.voiceMode : prefs.voiceMode) as any,
         responseLength: (typeof input.responseLength === 'string' ? input.responseLength : prefs.responseLength) as any,
         isVoiceQuery: input.isVoiceQuery !== undefined ? Boolean(input.isVoiceQuery) : true,
@@ -450,6 +479,15 @@ export class ConversationManager {
       },
       onChunk
     );
+    if (result.routing) {
+      result.routing = {
+        ...result.routing,
+        dbLatencyMs,
+        capabilityId: matchedCap?.id ?? result.routing.capabilityId ?? null,
+        capabilityName: matchedCap?.name ?? result.routing.capabilityName ?? null,
+        capabilityGroup: matchedCap?.group ?? result.routing.capabilityGroup ?? null,
+      };
+    }
 
     const combinedSources = toolRoute.extraSourcesForLlm?.length
       ? Array.from(new Map([...toolRoute.extraSourcesForLlm, ...result.sources].map((s) => [s.sourceUrl || s.id, s])).values())
@@ -501,6 +539,12 @@ export class ConversationManager {
         if (recentCount >= 4 && recentCount % 2 === 0) {
           updatedSummary = this.buildExtractiveSummary(sid);
         }
+      }
+
+      try {
+        MemoryManager.learnAdaptiveSignals(userId, userText, effectiveLang);
+      } catch {
+        // non-fatal adaptive signal learning
       }
 
       try {

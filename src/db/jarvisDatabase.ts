@@ -2,7 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { computeLocalSemanticVector, cosineSimilarity } from '../services/embeddingService';
 import type {
+  AdaptiveProfile,
   AgentRunRecord,
   AutomationLogRecord,
   AutomationNotification,
@@ -1057,6 +1059,42 @@ export class JarvisDatabase {
           CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_events_dedupe ON sync_events(user_id, client_mutation_id) WHERE client_mutation_id IS NOT NULL;
         `,
       },
+      {
+        version: 15,
+        name: 'jee_jarvis_2_memory_adaptive',
+        sql: `
+          CREATE TABLE IF NOT EXISTS user_adaptive_profiles (
+            user_id TEXT PRIMARY KEY,
+            preferred_lang TEXT NOT NULL DEFAULT 'en',
+            technical_level TEXT NOT NULL DEFAULT 'intermediate',
+            preferred_length TEXT NOT NULL DEFAULT 'normal',
+            explanation_style TEXT NOT NULL DEFAULT 'direct',
+            common_subjects_json TEXT NOT NULL DEFAULT '[]',
+            coding_preferences_json TEXT NOT NULL DEFAULT '[]',
+            signal_count INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS message_embeddings (
+            message_id TEXT PRIMARY KEY,
+            conversation_id TEXT NOT NULL,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            vector_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_msg_embed_user ON message_embeddings(user_id, created_at DESC);
+
+          CREATE TABLE IF NOT EXISTS user_memory_embeddings (
+            memory_id INTEGER PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            vector_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_mem_embed_user ON user_memory_embeddings(user_id, updated_at DESC);
+        `,
+      },
     ];
 
     for (const m of migrations) {
@@ -1312,7 +1350,16 @@ export class JarvisDatabase {
         params.verificationStatus ?? null,
         nowIso
       );
-    return Number(res.lastInsertRowid ?? 0);
+    const msgId = Number(res.lastInsertRowid ?? 0);
+    if (msgId > 0 && params.content && params.content.trim().length >= 6) {
+      try {
+        const vec = computeLocalSemanticVector(params.content);
+        this.saveMessageEmbedding(String(msgId), params.conversationId, uid, vec, nowIso);
+      } catch {
+        // non-fatal embedding index
+      }
+    }
+    return msgId;
   }
 
   public getConversationMessages(conversationId: string, limit: number = 40, userId?: string): PersistedMessage[] {
@@ -1467,8 +1514,15 @@ export class JarvisDatabase {
       .run(uid, cleanKey, cleanValue, cleanCategory, JSON.stringify(cleanTags), nowIso, nowIso);
 
     const row = this.db.prepare('SELECT * FROM user_memory WHERE user_id = ? AND fact_key = ?').get(uid, cleanKey) as any;
+    const mapped = this.mapMemoryRow(row);
+    try {
+      const vec = computeLocalSemanticVector(`${mapped.factKey.replace(/_/g, ' ')} ${mapped.factValue} ${mapped.tags.join(' ')}`);
+      this.saveMemoryEmbedding(mapped.id, uid, vec);
+    } catch {
+      // non-fatal memory embedding
+    }
     this.logAudit('memory_saved', `${uid}:${cleanKey}`);
-    return this.mapMemoryRow(row);
+    return mapped;
   }
 
   public updateUserMemory(
@@ -2544,6 +2598,435 @@ export class JarvisDatabase {
         updatedAt: String(r.updated_at),
       };
     });
+  }
+
+  public listConversationsPaged(params: {
+    userId?: string;
+    limit?: number;
+    offset?: number;
+    search?: string;
+  }) {
+    if (this.closed) return { conversations: [], total: 0, hasMore: false };
+    const uid = this.normalizeUserId(params.userId);
+    const limit = Math.max(1, Math.min(100, Math.floor(Number(params.limit) || 25)));
+    const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
+    const searchClean = (params.search || '').trim().toLowerCase();
+
+    let countRow: any;
+    let rows: any[];
+    if (searchClean) {
+      const pat = `%${searchClean}%`;
+      countRow = this.db
+        .prepare(
+          `SELECT COUNT(DISTINCT c.id) as cnt
+           FROM conversations c
+           LEFT JOIN conversation_summaries cs ON cs.session_id = c.id
+           LEFT JOIN session_context sc ON sc.session_id = c.id
+           LEFT JOIN conversation_messages m ON m.conversation_id = c.id
+           WHERE c.user_id = ?
+             AND (LOWER(COALESCE(cs.title, '')) LIKE ? OR LOWER(COALESCE(sc.active_topic, '')) LIKE ? OR LOWER(COALESCE(m.content, '')) LIKE ?)`
+        )
+        .get(uid, pat, pat, pat);
+      rows = this.db
+        .prepare(
+          `SELECT
+             c.id as id,
+             c.updated_at as updated_at,
+             COUNT(m.id) as message_count,
+             cs.title as summary_title,
+             cs.summary as summary_text,
+             cs.key_topics_json as key_topics_json,
+             sc.active_topic as active_topic
+           FROM conversations c
+           LEFT JOIN conversation_messages m ON m.conversation_id = c.id
+           LEFT JOIN conversation_summaries cs ON cs.session_id = c.id
+           LEFT JOIN session_context sc ON sc.session_id = c.id
+           WHERE c.user_id = ?
+             AND (LOWER(COALESCE(cs.title, '')) LIKE ? OR LOWER(COALESCE(sc.active_topic, '')) LIKE ? OR LOWER(COALESCE(m.content, '')) LIKE ?)
+           GROUP BY c.id
+           ORDER BY c.updated_at DESC
+           LIMIT ? OFFSET ?`
+        )
+        .all(uid, pat, pat, pat, limit, offset) as any[];
+    } else {
+      countRow = this.db
+        .prepare('SELECT COUNT(*) as cnt FROM conversations WHERE user_id = ?')
+        .get(uid);
+      rows = this.db
+        .prepare(
+          `SELECT
+             c.id as id,
+             c.updated_at as updated_at,
+             COUNT(m.id) as message_count,
+             cs.title as summary_title,
+             cs.summary as summary_text,
+             cs.key_topics_json as key_topics_json,
+             sc.active_topic as active_topic
+           FROM conversations c
+           LEFT JOIN conversation_messages m ON m.conversation_id = c.id
+           LEFT JOIN conversation_summaries cs ON cs.session_id = c.id
+           LEFT JOIN session_context sc ON sc.session_id = c.id
+           WHERE c.user_id = ?
+           GROUP BY c.id
+           ORDER BY c.updated_at DESC
+           LIMIT ? OFFSET ?`
+        )
+        .all(uid, limit, offset) as any[];
+    }
+
+    const total = Number(countRow?.cnt ?? 0);
+    const conversations = rows.map((r) => {
+      let keyTopics: string[] = [];
+      try {
+        const parsed = r.key_topics_json ? JSON.parse(String(r.key_topics_json)) : [];
+        if (Array.isArray(parsed)) keyTopics = parsed.map(String);
+      } catch {
+        keyTopics = [];
+      }
+      return {
+        id: String(r.id),
+        title: String(r.summary_title || r.active_topic || `Session ${String(r.id).slice(-6)}`),
+        messageCount: Number(r.message_count ?? 0),
+        summary: r.summary_text ? String(r.summary_text) : null,
+        keyTopics,
+        activeTopic: r.active_topic ? String(r.active_topic) : null,
+        updatedAt: String(r.updated_at),
+      };
+    });
+    return {
+      conversations,
+      total,
+      hasMore: offset + conversations.length < total,
+    };
+  }
+
+  public renameConversation(conversationId: string, title: string, userId?: string): boolean {
+    if (this.closed) return false;
+    const cleanTitle = title.trim().slice(0, 140);
+    if (!cleanTitle) return false;
+    const uid = userId ? this.normalizeUserId(userId) : null;
+    const conv = this.db.prepare('SELECT id, user_id FROM conversations WHERE id = ?').get(conversationId) as any;
+    if (!conv) return false;
+    if (uid && String(conv.user_id || 'default') !== uid) {
+      return false;
+    }
+    const nowIso = new Date().toISOString();
+    const existingSummary = this.getConversationSummary(conversationId);
+    const msgCountRow = this.db
+      .prepare('SELECT COUNT(*) as cnt FROM conversation_messages WHERE conversation_id = ?')
+      .get(conversationId) as any;
+    const count = Number(msgCountRow?.cnt ?? existingSummary?.turnCount ?? 0);
+
+    this.db
+      .prepare(
+        `INSERT INTO conversation_summaries (session_id, title, summary, key_topics_json, turn_count, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           title = excluded.title,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        conversationId,
+        cleanTitle,
+        existingSummary?.summary || '',
+        JSON.stringify(existingSummary?.keyTopics || []),
+        count,
+        nowIso
+      );
+
+    this.db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(nowIso, conversationId);
+    return true;
+  }
+
+  public saveMessageEmbedding(
+    messageId: string,
+    conversationId: string,
+    userId: string,
+    vector: number[],
+    createdAt?: string
+  ): void {
+    if (this.closed) return;
+    const uid = this.normalizeUserId(userId);
+    const nowIso = createdAt || new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO message_embeddings (message_id, conversation_id, user_id, vector_json, created_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(message_id) DO UPDATE SET
+           vector_json = excluded.vector_json,
+           created_at = excluded.created_at`
+      )
+      .run(String(messageId), conversationId, uid, JSON.stringify(vector), nowIso);
+  }
+
+  public saveMemoryEmbedding(memoryId: number, userId: string, vector: number[]): void {
+    if (this.closed) return;
+    const uid = this.normalizeUserId(userId);
+    const nowIso = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO user_memory_embeddings (memory_id, user_id, vector_json, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(memory_id) DO UPDATE SET
+           vector_json = excluded.vector_json,
+           updated_at = excluded.updated_at`
+      )
+      .run(memoryId, uid, JSON.stringify(vector), nowIso);
+  }
+
+  public getMemoryEmbeddingsMap(userId: string): Map<number, number[]> {
+    const uid = this.normalizeUserId(userId);
+    const out = new Map<number, number[]>();
+    if (this.closed) return out;
+    const rows = this.db
+      .prepare('SELECT memory_id, vector_json FROM user_memory_embeddings WHERE user_id = ?')
+      .all(uid) as any[];
+    for (const r of rows) {
+      try {
+        const parsed = JSON.parse(String(r.vector_json || '[]'));
+        if (Array.isArray(parsed)) out.set(Number(r.memory_id), parsed.map(Number));
+      } catch {
+        // skip malformed vector
+      }
+    }
+    return out;
+  }
+
+  public searchMessagesSemantic(
+    userId: string,
+    queryVec: number[],
+    currentSessionId: string,
+    options?: { afterIso?: string; beforeIso?: string; limit?: number; keywords?: string[] }
+  ): Array<{
+    messageId: number;
+    conversationId: string;
+    title: string;
+    role: 'user' | 'assistant';
+    content: string;
+    createdAt: string;
+    score: number;
+  }> {
+    if (this.closed) return [];
+    const uid = this.normalizeUserId(userId);
+    const limit = Math.max(1, Math.min(20, options?.limit ?? 5));
+    const clauses: string[] = ['c.user_id = ?', 'm.conversation_id != ?'];
+    const bindings: any[] = [uid, currentSessionId || ''];
+    if (options?.afterIso) {
+      clauses.push('m.created_at >= ?');
+      bindings.push(options.afterIso);
+    }
+    if (options?.beforeIso) {
+      clauses.push('m.created_at <= ?');
+      bindings.push(options.beforeIso);
+    }
+    bindings.push(240);
+
+    const rows = this.db
+      .prepare(
+        `SELECT
+           m.id as id,
+           m.conversation_id as conversation_id,
+           m.role as role,
+           m.content as content,
+           m.created_at as created_at,
+           cs.title as summary_title,
+           sc.active_topic as active_topic,
+           me.vector_json as vector_json
+         FROM conversation_messages m
+         JOIN conversations c ON c.id = m.conversation_id
+         LEFT JOIN conversation_summaries cs ON cs.session_id = c.id
+         LEFT JOIN session_context sc ON sc.session_id = c.id
+         LEFT JOIN message_embeddings me ON me.message_id = CAST(m.id AS TEXT)
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY m.id DESC
+         LIMIT ?`
+      )
+      .all(...bindings) as any[];
+
+    const kwList = (options?.keywords || []).map((k) => k.toLowerCase()).filter((k) => k.length >= 2);
+    const scored: Array<{
+      messageId: number;
+      conversationId: string;
+      title: string;
+      role: 'user' | 'assistant';
+      content: string;
+      createdAt: string;
+      score: number;
+    }> = [];
+
+    for (const r of rows) {
+      const content = String(r.content || '');
+      let vec: number[] | null = null;
+      if (r.vector_json) {
+        try {
+          const parsed = JSON.parse(String(r.vector_json));
+          if (Array.isArray(parsed) && parsed.length > 0) vec = parsed.map(Number);
+        } catch {
+          vec = null;
+        }
+      }
+      if (!vec) {
+        vec = computeLocalSemanticVector(content);
+      }
+      const cos = cosineSimilarity(queryVec, vec);
+      const lower = content.toLowerCase();
+      let kwHits = 0;
+      for (const kw of kwList) {
+        if (lower.includes(kw)) kwHits += 1;
+      }
+      const totalScore = cos + kwHits * 0.22;
+      const isStrongMatch =
+        kwList.length === 0
+          ? totalScore >= 0.12 || Boolean(options?.afterIso)
+          : kwHits >= 1 || cos >= 0.42;
+      if (isStrongMatch) {
+        scored.push({
+          messageId: Number(r.id),
+          conversationId: String(r.conversation_id),
+          title: String(r.summary_title || r.active_topic || `Session ${String(r.conversation_id).slice(-6)}`),
+          role: r.role === 'user' ? 'user' : 'assistant',
+          content,
+          createdAt: String(r.created_at),
+          score: Number(totalScore.toFixed(4)),
+        });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score || b.messageId - a.messageId);
+    return scored.slice(0, limit);
+  }
+
+  public getAdaptiveProfile(userId: string = 'default'): AdaptiveProfile {
+    const uid = this.normalizeUserId(userId);
+    const nowIso = new Date().toISOString();
+    const defaults: AdaptiveProfile = {
+      userId: uid,
+      preferredLang: 'en',
+      technicalLevel: 'intermediate',
+      preferredLength: 'normal',
+      explanationStyle: 'direct',
+      commonSubjects: [],
+      codingPreferences: [],
+      signalCount: 0,
+      updatedAt: nowIso,
+    };
+    if (this.closed) return defaults;
+    const row = this.db
+      .prepare('SELECT * FROM user_adaptive_profiles WHERE user_id = ?')
+      .get(uid) as any;
+    if (!row) return defaults;
+    const safeArr = (raw: any): string[] => {
+      try {
+        const parsed = raw ? JSON.parse(String(raw)) : [];
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    };
+    return {
+      userId: uid,
+      preferredLang: String(row.preferred_lang || 'en'),
+      technicalLevel:
+        row.technical_level === 'beginner' || row.technical_level === 'advanced'
+          ? row.technical_level
+          : 'intermediate',
+      preferredLength:
+        row.preferred_length === 'short' || row.preferred_length === 'detailed'
+          ? row.preferred_length
+          : 'normal',
+      explanationStyle:
+        row.explanation_style === 'step_by_step' ||
+        row.explanation_style === 'socratic' ||
+        row.explanation_style === 'example_driven'
+          ? row.explanation_style
+          : 'direct',
+      commonSubjects: safeArr(row.common_subjects_json),
+      codingPreferences: safeArr(row.coding_preferences_json),
+      signalCount: Number(row.signal_count ?? 0),
+      updatedAt: String(row.updated_at || nowIso),
+    };
+  }
+
+  public upsertAdaptiveProfile(
+    userId: string,
+    patch: Partial<Omit<AdaptiveProfile, 'userId' | 'updatedAt'>>
+  ): AdaptiveProfile {
+    const uid = this.normalizeUserId(userId);
+    const current = this.getAdaptiveProfile(uid);
+    const merged: AdaptiveProfile = {
+      userId: uid,
+      preferredLang: patch.preferredLang ?? current.preferredLang,
+      technicalLevel: patch.technicalLevel ?? current.technicalLevel,
+      preferredLength: patch.preferredLength ?? current.preferredLength,
+      explanationStyle: patch.explanationStyle ?? current.explanationStyle,
+      commonSubjects: Array.from(new Set(patch.commonSubjects ?? current.commonSubjects)).slice(0, 12),
+      codingPreferences: Array.from(new Set(patch.codingPreferences ?? current.codingPreferences)).slice(0, 12),
+      signalCount: patch.signalCount ?? current.signalCount,
+      updatedAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO user_adaptive_profiles
+         (user_id, preferred_lang, technical_level, preferred_length, explanation_style, common_subjects_json, coding_preferences_json, signal_count, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           preferred_lang = excluded.preferred_lang,
+           technical_level = excluded.technical_level,
+           preferred_length = excluded.preferred_length,
+           explanation_style = excluded.explanation_style,
+           common_subjects_json = excluded.common_subjects_json,
+           coding_preferences_json = excluded.coding_preferences_json,
+           signal_count = excluded.signal_count,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        uid,
+        merged.preferredLang,
+        merged.technicalLevel,
+        merged.preferredLength,
+        merged.explanationStyle,
+        JSON.stringify(merged.commonSubjects),
+        JSON.stringify(merged.codingPreferences),
+        merged.signalCount,
+        merged.updatedAt
+      );
+    return merged;
+  }
+
+  public resetAdaptiveProfile(userId: string = 'default'): AdaptiveProfile {
+    const uid = this.normalizeUserId(userId);
+    if (!this.closed) {
+      this.db.prepare('DELETE FROM user_adaptive_profiles WHERE user_id = ?').run(uid);
+    }
+    return this.getAdaptiveProfile(uid);
+  }
+
+  public exportUserWorkspaceData(userId: string = 'default') {
+    const uid = this.normalizeUserId(userId);
+    const preferences = this.getUserPreferences(uid);
+    const adaptiveProfile = this.getAdaptiveProfile(uid);
+    const memories = this.listUserMemory(undefined, uid);
+    const conversations = this.listConversations(100, uid).map((conv) => ({
+      ...conv,
+      messages: this.getConversationMessages(conv.id, 200, uid),
+    }));
+    const notes = this.db
+      .prepare('SELECT * FROM productivity_notes WHERE user_id = ? ORDER BY updated_at DESC')
+      .all(uid) as any[];
+    const tasks = this.db
+      .prepare('SELECT * FROM productivity_tasks WHERE user_id = ? ORDER BY updated_at DESC')
+      .all(uid) as any[];
+
+    return {
+      userId: uid,
+      exportedAt: new Date().toISOString(),
+      preferences,
+      adaptiveProfile,
+      memories,
+      conversations,
+      notes,
+      tasks,
+    };
   }
 
   public searchConversationHistory(query: string, limit: number = 20, userId?: string) {
@@ -5645,7 +6128,7 @@ export class JarvisDatabase {
     const displayName =
       String(input.displayName || '').trim().slice(0, 80) ||
       cleanEmail.split('@')[0].slice(0, 40) ||
-      'JARVIS User';
+      'JEE JARVIS User';
     const nowIso = new Date().toISOString();
 
     this.db

@@ -52,6 +52,16 @@ import {
 } from '../src/services/calendarEdgeService';
 import { buildMasterSystemPrompt } from '../src/intelligence/masterSystemPrompt';
 import { DEFAULT_FREE_PRIMARY_MODEL, DEFAULT_USER_PREFERENCES } from '../src/config/modelConfig';
+import {
+  CAPABILITY_REGISTRY,
+  getCapabilityStats,
+  isCapabilityAvailable,
+  listCapabilities,
+  matchCapabilitiesForQuery,
+} from '../src/intelligence/capabilityRegistry';
+import { detectCrossChatRecallQuery } from '../src/intelligence/queryNormalizer';
+import { classifyQuestionDomain } from '../src/intelligence/questionClassifier';
+import { MemoryManager } from '../src/managers/memoryManager';
 
 // Valid 1x1 transparent PNG bytes in base64
 const VALID_PNG_BASE64 =
@@ -615,7 +625,7 @@ test('Intelligence Engine exposes all 8 modes, 15 specialist agents, and extract
   assert.ok(docPlan.suggestedWidgets.includes('document_viewer'));
 
   const artifacts = extractCodeArtifactsFromReply(
-    'Here is a widget:\n```html\n<div style="color:cyan">J.A.R.V.I.S. Ready</div>\n```\nAnd TS:\n```ts\nexport const answer = 42;\n```'
+    'Here is a widget:\n```html\n<div style="color:cyan">JEE JARVIS Ready</div>\n```\nAnd TS:\n```ts\nexport const answer = 42;\n```'
   );
   assert.equal(artifacts.length, 2);
   assert.equal(artifacts[0].language, 'html');
@@ -983,5 +993,131 @@ test('Hindi detection, Calendar scope helpers, Research history, Agent telemetry
   );
   assert.equal(imgHistRes.status, 200);
 });
+
+test('Capability Registry provides 1,050+ unique capabilities with honest runtime gating & query matching', () => {
+  assert.ok(CAPABILITY_REGISTRY.length >= 1000, `Expected >= 1000 capabilities, got ${CAPABILITY_REGISTRY.length}`);
+  const uniqueIds = new Set(CAPABILITY_REGISTRY.map((c) => c.id));
+  assert.equal(uniqueIds.size, CAPABILITY_REGISTRY.length);
+
+  const statsNoOAuth = getCapabilityStats({ llmAvailable: true, gmailConnected: false, calendarConnected: false });
+  const statsWithOAuth = getCapabilityStats({ llmAvailable: true, gmailConnected: true, calendarConnected: true });
+  assert.ok(statsWithOAuth.availableCount > statsNoOAuth.availableCount);
+
+  const gmailCap = CAPABILITY_REGISTRY.find((c) => c.requiredTools.includes('gmail'));
+  assert.ok(gmailCap);
+  assert.equal(isCapabilityAvailable(gmailCap!, { llmAvailable: true, gmailConnected: false }).available, false);
+  assert.equal(isCapabilityAvailable(gmailCap!, { llmAvailable: true, gmailConnected: true }).available, true);
+
+  const filtered = listCapabilities({ group: 'physics_electromagnetism', query: 'Gauss', limit: 20 });
+  assert.ok(filtered.total >= 1);
+
+  const matches = matchCapabilitiesForQuery('Derive Gauss law for electrostatics step by step', 3, { llmAvailable: true });
+  assert.ok(matches.length >= 1);
+  assert.match(matches[0].capability.group, /physics|conversation/);
+});
+
+test('Official JEE JARVIS branding is enforced across prompt, HTML entry, and Vite manifest', () => {
+  const prompt = buildMasterSystemPrompt({ effectiveLang: 'en', voiceMode: 'jee' });
+  assert.ok(prompt.includes('JEE JARVIS'));
+  assert.ok(!/J\.A\.R\.V\.I\.S\./.test(prompt));
+  assert.ok(!/Just A Rather Very Intelligent System/i.test(prompt));
+
+  const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('JEE JARVIS'));
+  assert.ok(!/J\.A\.R\.V\.I\.S\./.test(indexHtml));
+  assert.ok(!/Just A Rather Very Intelligent System/i.test(indexHtml));
+
+  const viteConfig = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+  assert.ok(viteConfig.includes("name: 'JEE JARVIS'"));
+  assert.ok(!/J\.A\.R\.V\.I\.S\./.test(viteConfig));
+});
+
+test('Ordinal follow-ups, cross-chat recall isolation, conversation CRUD/export & adaptive AI profile learning', () => {
+  const ordClass = classifyQuestionDomain(
+    'make the second one simpler',
+    [
+      { role: 'user', content: 'Explain three methods to solve quadratic equations' },
+      { role: 'assistant', content: '1. Factoring\n2. Completing the square\n3. Quadratic formula' },
+    ],
+    'Quadratic equations'
+  );
+  assert.equal(ordClass.isGenuineFollowUp, true);
+  assert.equal(ordClass.shouldIncludePriorContext, true);
+
+  const compareClass = classifyQuestionDomain(
+    'compare both',
+    [
+      { role: 'user', content: 'Explain SN1 vs SN2 reactions' },
+      { role: 'assistant', content: 'SN1 is unimolecular; SN2 is bimolecular.' },
+    ],
+    'SN1 and SN2'
+  );
+  assert.equal(compareClass.isGenuineFollowUp, true);
+
+  const recall = detectCrossChatRecallQuery('What did we discuss yesterday about Gauss law?');
+  assert.equal(recall.isRecallQuery, true);
+  assert.equal(recall.timeframe, 'yesterday');
+  assert.ok(recall.keywords.includes('gauss'));
+
+  const db = getJarvisDatabase();
+  db.appendMessage({
+    conversationId: 'sess_user_a_1',
+    userId: 'user_alpha',
+    role: 'user',
+    content: 'We solved a Gauss law spherical shell electric field derivation yesterday.',
+  });
+  db.appendMessage({
+    conversationId: 'sess_user_b_1',
+    userId: 'user_beta',
+    role: 'user',
+    content: 'Private secret Gauss law derivation for user beta only.',
+  });
+
+  const recallAlpha = MemoryManager.searchCrossConversationsSemantic({
+    userId: 'user_alpha',
+    query: 'What did we discuss earlier about Gauss law spherical shell?',
+    currentSessionId: 'sess_user_a_current',
+  });
+  assert.equal(recallAlpha.triggered, true);
+  assert.ok(recallAlpha.matches.some((m) => m.conversationId === 'sess_user_a_1'));
+  assert.ok(!recallAlpha.matches.some((m) => m.conversationId === 'sess_user_b_1'));
+
+  const recallMissing = MemoryManager.searchCrossConversationsSemantic({
+    userId: 'user_alpha',
+    query: 'What did we discuss earlier about quantum chromodynamics gluon jets?',
+    currentSessionId: 'sess_user_a_current',
+  });
+  assert.equal(recallMissing.triggered, true);
+  assert.equal(recallMissing.matches.length, 0);
+  assert.ok(recallMissing.contextBlock.includes('ZERO matching prior discussions'));
+
+  // Rename + paginated list + export + delete
+  assert.equal(MemoryManager.renameConversation('sess_user_a_1', 'Gauss Law Shell Practice', 'user_alpha'), true);
+  assert.equal(MemoryManager.renameConversation('sess_user_a_1', 'Hijack attempt', 'user_beta'), false);
+  const pagedAlpha = MemoryManager.listConversationsPaged({ userId: 'user_alpha', limit: 10, offset: 0 });
+  assert.ok(pagedAlpha.conversations.some((c) => c.id === 'sess_user_a_1' && c.title === 'Gauss Law Shell Practice'));
+
+  const exported = MemoryManager.exportWorkspaceData('user_alpha');
+  assert.equal(exported.userId, 'user_alpha');
+  assert.ok(exported.conversations.some((c: any) => c.id === 'sess_user_a_1'));
+  assert.ok(!exported.conversations.some((c: any) => c.id === 'sess_user_b_1'));
+
+  // Adaptive profile learning + reset
+  const learned = MemoryManager.learnAdaptiveSignals(
+    'user_alpha',
+    'Explain rotational dynamics step by step in simple terms with TypeScript simulation',
+    'en'
+  );
+  assert.equal(learned.technicalLevel, 'beginner');
+  assert.equal(learned.explanationStyle, 'step_by_step');
+  assert.ok(learned.commonSubjects.includes('Physics'));
+  assert.ok(learned.codingPreferences.includes('TypeScript'));
+  assert.ok(learned.signalCount >= 1);
+
+  const reset = MemoryManager.resetAdaptiveProfile('user_alpha');
+  assert.equal(reset.signalCount, 0);
+  assert.equal(reset.technicalLevel, 'intermediate');
+});
+
 
 

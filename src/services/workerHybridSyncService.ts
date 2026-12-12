@@ -88,7 +88,7 @@ function randomToken(prefix: string, bytesLen = 24): string {
   return `${prefix}${b64u}`;
 }
 
-async function ensureHybridTables(db: NonNullable<HybridWorkerEnv['DB']>): Promise<void> {
+export async function ensureHybridTables(db: NonNullable<HybridWorkerEnv['DB']>): Promise<void> {
   if (schemaBootstrapped) return;
   const statements = [
     `CREATE TABLE IF NOT EXISTS jarvis_accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, password_hash TEXT NOT NULL, password_salt TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
@@ -97,6 +97,7 @@ async function ensureHybridTables(db: NonNullable<HybridWorkerEnv['DB']>): Promi
     `CREATE TABLE IF NOT EXISTS notification_preferences (user_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, desktop_native INTEGER NOT NULL DEFAULT 1, push_enabled INTEGER NOT NULL DEFAULT 0, reminders_enabled INTEGER NOT NULL DEFAULT 1, sync_alerts_enabled INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS device_registrations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, device_name TEXT NOT NULL, platform TEXT NOT NULL, user_agent TEXT, push_subscription_json TEXT, last_sync_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS sync_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, action TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}', client_mutation_id TEXT, origin_device_id TEXT, updated_at TEXT NOT NULL, created_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS user_adaptive_profiles (user_id TEXT PRIMARY KEY, preferred_lang TEXT NOT NULL DEFAULT 'en', technical_level TEXT NOT NULL DEFAULT 'intermediate', preferred_length TEXT NOT NULL DEFAULT 'normal', explanation_style TEXT NOT NULL DEFAULT 'balanced', common_subjects_json TEXT NOT NULL DEFAULT '[]', coding_preferences_json TEXT NOT NULL DEFAULT '[]', signal_count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
   ];
   for (const sql of statements) {
     await db.prepare(sql).bind().run();
@@ -116,7 +117,7 @@ function extractWorkerAccountToken(request: Request): string | null {
   return null;
 }
 
-async function resolveWorkerSession(
+export async function resolveWorkerSession(
   request: Request,
   env: HybridWorkerEnv
 ): Promise<{ accountId: string; email: string; displayName: string; deviceId: string | null; rawToken: string } | null> {
@@ -184,7 +185,7 @@ export async function handleWorkerHybridRoutes(
     crypto.getRandomValues(saltBytes);
     const saltHex = toHex(saltBytes);
     const passwordHash = await hashPasswordWebCrypto(password, saltHex);
-    const displayName = String(body?.displayName || '').trim().slice(0, 80) || email.split('@')[0].slice(0, 40) || 'JARVIS User';
+    const displayName = String(body?.displayName || '').trim().slice(0, 80) || email.split('@')[0].slice(0, 40) || 'JEE JARVIS User';
     const nowIso = new Date().toISOString();
 
     await env.DB

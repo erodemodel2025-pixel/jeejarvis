@@ -1,4 +1,5 @@
 import {
+  AdaptiveProfile,
   ConversationSummaryRecord,
   ConversationThreadMeta,
   UserMemory,
@@ -372,6 +373,115 @@ class MemoryService {
       // ignore
     }
     return [];
+  }
+
+  public async listConversationsPaged(params?: {
+    limit?: number;
+    offset?: number;
+    q?: string;
+  }): Promise<{ conversations: ConversationThreadMeta[]; total: number; hasMore: boolean }> {
+    try {
+      const qs = new URLSearchParams();
+      if (params?.limit) qs.set('limit', String(params.limit));
+      if (params?.offset) qs.set('offset', String(params.offset));
+      if (params?.q?.trim()) qs.set('q', params.q.trim());
+      const res = await fetch(`/api/conversations?${qs.toString()}`, {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const conversations = Array.isArray(data?.conversations) ? data.conversations : [];
+        return {
+          conversations,
+          total: typeof data?.total === 'number' ? data.total : conversations.length,
+          hasMore: Boolean(data?.hasMore),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return { conversations: [], total: 0, hasMore: false };
+  }
+
+  public async renameConversation(sessionId: string, title: string): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/conversations/${encodeURIComponent(sessionId)}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: this.getScopedHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ title }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async deleteConversation(sessionId: string): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/conversations/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
+      if (res.ok) {
+        await indexedDbStore.deleteConversation(sessionId);
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  public async exportWorkspaceData(): Promise<Record<string, any> | null> {
+    try {
+      const res = await fetch('/api/memory/export', {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data?.exported || data;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  public async getAdaptiveProfile(): Promise<AdaptiveProfile | null> {
+    try {
+      const res = await fetch('/api/profile/adaptive', {
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data?.profile || null;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  public async resetAdaptiveProfile(): Promise<AdaptiveProfile | null> {
+    try {
+      const res = await fetch('/api/profile/adaptive', {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: this.getScopedHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data?.profile || null;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
   }
 
   public async getConversationSummary(sessionId: string): Promise<ConversationSummaryRecord | null> {

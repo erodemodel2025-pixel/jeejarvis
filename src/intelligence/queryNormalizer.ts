@@ -195,7 +195,50 @@ export function extractEntitiesFromText(text: string): string[] {
 }
 
 const FOLLOW_UP_PHRASE_RE =
-  /^(?:and\s+|what about\s+|how about\s+|tell me\s+)?(?:salary|package|scope|eligibility|cutoff|cutoffs|fees|duration|syllabus|pattern|exam pattern|exams|jobs|career|careers|colleges|top colleges|pros|cons|difficulty|formula|example|examples|application|applications|why|how|when|where|which|explain more|in detail|short|shorter|tamil|in tamil|tanglish|more|next)\??$/i;
+  /^(?:and\s+|what about\s+|how about\s+|tell me\s+|make\s+|now\s+)?(?:salary|package|scope|eligibility|cutoff|cutoffs|fees|duration|syllabus|pattern|exam pattern|exams|jobs|career|careers|colleges|top colleges|pros|cons|difficulty|formula|example|examples|application|applications|why|how|when|where|which|explain more|in detail|short|shorter|tamil|in tamil|tanglish|more|next|first one|second one|third one|last one|first method|second method|third method|first step|second step|third step|compare both|continue that|go back to the previous topic)\??$/i;
+
+const ORDINAL_FOLLOWUP_RE =
+  /\b(?:(?:first|second|third|fourth|last|previous)\s+(?:one|method|step|point|option|approach|example)|make\s+(?:the\s+)?(?:first|second|third|it|that)\s+(?:one\s+)?(?:simpler|shorter|easier|better|more detailed)|(?:now\s+)?give\s+me\s+(?:\w+\s+)?mcqs?|compare\s+both|go\s+back\s+to\s+(?:the\s+)?(?:previous|earlier)\s+(?:topic|question|point)|continue\s+(?:that|this|it|from there))\b/i;
+
+export interface CrossChatRecallDetection {
+  isRecallQuery: boolean;
+  keywords: string[];
+  timeframe: 'yesterday' | 'recent' | 'all';
+}
+
+const RECALL_STOPWORDS = new Set([
+  'what', 'did', 'we', 'discuss', 'discussed', 'talk', 'talked', 'about', 'yesterday',
+  'last', 'time', 'previous', 'earlier', 'conversation', 'conversations', 'chat', 'chats',
+  'continue', 'our', 'project', 'remember', 'the', 'code', 'created', 'made', 'wrote',
+  'before', 'ago', 'with', 'from', 'that', 'this', 'you', 'me', 'tell', 'remind', 'check', 'past',
+]);
+
+export function detectCrossChatRecallQuery(text: string): CrossChatRecallDetection {
+  const clean = (text || '').trim();
+  if (!clean) return { isRecallQuery: false, keywords: [], timeframe: 'all' };
+  const isRecallQuery =
+    /\b(?:what\s+did\s+we\s+(?:discuss|talk\s+about|work\s+on)|continue\s+(?:our|the)\s+(?:previous|last|earlier)\s+(?:project|topic|work|chat|session)|remember\s+(?:the\s+)?(?:code|project|notes?|formula|conversation)\s+we\s+(?:created|wrote|discussed|did)|last\s+time\s+we\s+(?:talked|discussed|worked)|(?:earlier|previous|past)\s+(?:chat|conversation|session)s?|what\s+did\s+i\s+(?:tell|ask)\s+you\s+(?:yesterday|earlier|last\s+time|before))\b/i.test(
+      clean
+    );
+  if (!isRecallQuery) {
+    return { isRecallQuery: false, keywords: [], timeframe: 'all' };
+  }
+  const timeframe: 'yesterday' | 'recent' | 'all' = /\byesterday\b/i.test(clean)
+    ? 'yesterday'
+    : /\b(?:last\s+time|earlier|previous|recent)\b/i.test(clean)
+    ? 'recent'
+    : 'all';
+  const keywords = Array.from(
+    new Set(
+      clean
+        .toLowerCase()
+        .replace(/[^a-z0-9\s_-]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !RECALL_STOPWORDS.has(w))
+    )
+  ).slice(0, 8);
+  return { isRecallQuery: true, keywords, timeframe };
+}
 
 export function normalizeUserQuery(
   rawQuery: string,
@@ -239,8 +282,9 @@ export function normalizeUserQuery(
 
   const hasFollowUpCue =
     FOLLOW_UP_PHRASE_RE.test(cleanedRaw.replace(/[?!.]+$/g, '').trim()) ||
+    ORDINAL_FOLLOWUP_RE.test(cleanedRaw) ||
     (words.length <= 5 &&
-      /\b(its|their|that|this|above|same|salary|eligibility|scope|cutoff|fees|example|why|how|formula|books|syllabus)\b/i.test(lower) &&
+      /\b(its|their|that|this|above|same|both|salary|eligibility|scope|cutoff|fees|example|why|how|formula|books|syllabus)\b/i.test(lower) &&
       extractedEntities.length === 0);
 
   let resolvedEntity: string | null = extractedEntities[0] || activeTopic || null;

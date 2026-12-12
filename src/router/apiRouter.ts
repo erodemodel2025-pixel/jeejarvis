@@ -91,6 +91,8 @@ export interface RouterChatRequest {
   conversationHistory?: Array<{ role: string; content: string }>;
   summaryContext?: string | null;
   userMemoryContext?: string;
+  adaptiveProfileSummary?: string;
+  crossChatContext?: string;
   imageAttachment?: { data: string; mimeType: string; name?: string; captureSource?: 'upload' | 'camera' | 'screen_capture' | 'paste' } | null;
   images?: Array<{ data: string; mimeType: string; name?: string; captureSource?: 'upload' | 'camera' | 'screen_capture' | 'paste' }> | null;
   documentAttachment?: DocumentAttachment | null;
@@ -1375,7 +1377,7 @@ export async function runProvidersHealthCheck(force: boolean = true): Promise<Ap
     const t0 = Date.now();
     try {
       const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&meta=siteinfo&format=json', {
-        headers: { 'User-Agent': 'JARVIS-ORB/1.0' },
+        headers: { 'User-Agent': 'JEE-JARVIS/2.0' },
         signal: AbortSignal.timeout(4000),
       });
       const elapsed = Date.now() - t0;
@@ -1470,7 +1472,7 @@ export async function fetchWeatherReport(opts: { city?: string; lat?: number; lo
     if (targetQuery) {
       const wttrRes = await fetch(`https://wttr.in/${encodeURIComponent(targetQuery)}?format=j1`, {
         signal: AbortSignal.timeout(4000),
-        headers: { 'User-Agent': 'JARVIS-ORB/1.0' },
+        headers: { 'User-Agent': 'JEE-JARVIS/2.0' },
       });
       if (wttrRes.ok) {
         const j: any = await wttrRes.json();
@@ -1933,7 +1935,7 @@ function buildCompactContextSummary(
   if (!shouldInclude || !conversationHistory || conversationHistory.length === 0) return '';
   const tail = conversationHistory.slice(-4);
   const formatted = tail
-    .map((m) => `${m.role === 'user' ? 'User' : 'JARVIS'}: ${m.content.trim().slice(0, 180)}`)
+    .map((m) => `${m.role === 'user' ? 'User' : 'JEE JARVIS'}: ${m.content.trim().slice(0, 180)}`)
     .join('\n');
   return formatted ? `\n[RECENT CONVERSATION]:\n${formatted}\n` : '';
 }
@@ -2074,7 +2076,8 @@ async function callClaudeLlm(params: {
     }
     let streamedAny = false;
     try {
-      const timeoutSignal = AbortSignal.timeout(14000);
+      const timeoutMs = params.maxTokens > 700 ? 15000 : 11500;
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const requestSignal = params.abortSignal
         ? AbortSignal.any([timeoutSignal, params.abortSignal])
         : timeoutSignal;
@@ -2276,7 +2279,8 @@ async function callOpenAiCompatibleLlm(params: {
     }
     let streamedAny = false;
     try {
-      const timeoutSignal = AbortSignal.timeout(14000);
+      const timeoutMs = params.maxTokens > 700 ? 15000 : 11500;
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const requestSignal = params.abortSignal
         ? AbortSignal.any([timeoutSignal, params.abortSignal])
         : timeoutSignal;
@@ -2287,7 +2291,7 @@ async function callOpenAiCompatibleLlm(params: {
       };
       if (providerId === 'openrouter') {
         reqHeaders['HTTP-Referer'] = normalizeEnvString(process.env.APP_URL) || 'https://jeejarvis.erodemodel2025.workers.dev';
-        reqHeaders['X-Title'] = 'J.A.R.V.I.S.';
+        reqHeaders['X-Title'] = 'JEE JARVIS';
       }
 
       const response = await fetch(endpoint, {
@@ -2472,18 +2476,19 @@ export async function callGeminiLlm(params: {
   const buildModelConfig = (modelName: string, callSignal?: AbortSignal) => {
     const isFlashLite = modelName === 'gemini-3.1-flash-lite';
     const isHydrogen = modelName === 'gemini-4-hydrogen';
-    const complexBoost = params.taskTier === 'complex' || params.taskTier === 'research' ? 320 : 0;
+    const complexBoost = params.taskTier === 'complex' || params.taskTier === 'research' ? 280 : 0;
     const safeMaxTokens = isFlashLite
       ? Math.max(180, Math.min(2048, params.maxTokens + complexBoost))
-      : Math.max(params.maxTokens + 512, 1024);
+      : Math.max(params.maxTokens + complexBoost, 320);
 
     let hydrogenThinking = ThinkingLevel.LOW;
-    if (params.taskTier === 'complex') {
-      hydrogenThinking =
-        params.answerDepth === 'detailed' || params.answerDepth === 'step_by_step'
-          ? ThinkingLevel.HIGH
-          : ThinkingLevel.MEDIUM;
-    } else if (params.answerDepth === 'detailed' || params.answerDepth === 'step_by_step') {
+    if (params.taskTier === 'complex' && params.answerDepth === 'detailed') {
+      hydrogenThinking = ThinkingLevel.HIGH;
+    } else if (
+      params.taskTier === 'complex' ||
+      params.answerDepth === 'detailed' ||
+      params.answerDepth === 'step_by_step'
+    ) {
       hydrogenThinking = ThinkingLevel.MEDIUM;
     }
 
@@ -2523,8 +2528,8 @@ export async function callGeminiLlm(params: {
     for (const mName of candidateModels) {
       const modelTimeoutMs =
         params.taskTier === 'complex' || params.taskTier === 'research'
-          ? 22000
-          : 15000;
+          ? 18000
+          : 12000;
       for (let attempt = 0; attempt < 2; attempt++) {
         if (params.abortSignal?.aborted) {
           return { ok: false, error: 'Request aborted', streamedToClient: streamedAny };
@@ -3067,7 +3072,8 @@ async function runLlmWithFailover(params: {
       continue;
     }
 
-    const canStreamLive = Boolean(params.onChunk) && !requiresBufferedQc;
+    const canStreamLive = Boolean(params.onChunk);
+    void requiresBufferedQc;
 
     const invokeOnce = async (extraSystemNote?: string, allowLiveStream: boolean = false) => {
       const sys = extraSystemNote
@@ -3234,11 +3240,167 @@ const MAX_STATIC_CHAT_CACHE = 120;
 const STATIC_CHAT_CACHE_TTL_MS = 15 * 60 * 1000;
 const inFlightRequests = new Map<string, Promise<RouterChatResult>>();
 
+interface RouterPerfState {
+  totalRequests: number;
+  streamedRequests: number;
+  cacheHits: number;
+  failedRequests: number;
+  ttftSamples: number;
+  totalTtftMs: number;
+  latencySamples: number;
+  totalLatencyMs: number;
+  lastTtftMs: number | null;
+  lastLatencyMs: number | null;
+  lastDbLatencyMs: number | null;
+  lastSearchLatencyMs: number | null;
+  lastProviderLatencyMs: number | null;
+  updatedAt: string;
+}
+
+const routerPerfTelemetry: RouterPerfState = {
+  totalRequests: 0,
+  streamedRequests: 0,
+  cacheHits: 0,
+  failedRequests: 0,
+  ttftSamples: 0,
+  totalTtftMs: 0,
+  latencySamples: 0,
+  totalLatencyMs: 0,
+  lastTtftMs: null,
+  lastLatencyMs: null,
+  lastDbLatencyMs: null,
+  lastSearchLatencyMs: null,
+  lastProviderLatencyMs: null,
+  updatedAt: new Date().toISOString(),
+};
+
+export function recordRouterPerformanceSample(sample: {
+  ttftMs?: number | null;
+  totalLatencyMs: number;
+  dbLatencyMs?: number | null;
+  searchLatencyMs?: number | null;
+  providerLatencyMs?: number | null;
+  cached?: boolean;
+  streamed?: boolean;
+  failed?: boolean;
+}): void {
+  routerPerfTelemetry.totalRequests += 1;
+  if (sample.streamed) routerPerfTelemetry.streamedRequests += 1;
+  if (sample.cached) routerPerfTelemetry.cacheHits += 1;
+  if (sample.failed) routerPerfTelemetry.failedRequests += 1;
+  if (typeof sample.ttftMs === 'number' && Number.isFinite(sample.ttftMs) && sample.ttftMs >= 0) {
+    routerPerfTelemetry.ttftSamples += 1;
+    routerPerfTelemetry.totalTtftMs += sample.ttftMs;
+    routerPerfTelemetry.lastTtftMs = Math.round(sample.ttftMs);
+  }
+  if (Number.isFinite(sample.totalLatencyMs) && sample.totalLatencyMs >= 0) {
+    routerPerfTelemetry.latencySamples += 1;
+    routerPerfTelemetry.totalLatencyMs += sample.totalLatencyMs;
+    routerPerfTelemetry.lastLatencyMs = Math.round(sample.totalLatencyMs);
+  }
+  if (typeof sample.dbLatencyMs === 'number' && Number.isFinite(sample.dbLatencyMs)) {
+    routerPerfTelemetry.lastDbLatencyMs = Math.round(sample.dbLatencyMs);
+  }
+  if (typeof sample.searchLatencyMs === 'number' && Number.isFinite(sample.searchLatencyMs)) {
+    routerPerfTelemetry.lastSearchLatencyMs = Math.round(sample.searchLatencyMs);
+  }
+  if (typeof sample.providerLatencyMs === 'number' && Number.isFinite(sample.providerLatencyMs)) {
+    routerPerfTelemetry.lastProviderLatencyMs = Math.round(sample.providerLatencyMs);
+  }
+  routerPerfTelemetry.updatedAt = new Date().toISOString();
+}
+
+export function getRouterPerformanceTelemetry() {
+  const activeCooldowns =
+    geminiModelCooldowns.size +
+    Object.values(metricsStore).filter((m) => m.cooldownUntil && m.cooldownUntil > Date.now()).length;
+  return {
+    runtime: 'node' as const,
+    totalRequests: routerPerfTelemetry.totalRequests,
+    streamedRequests: routerPerfTelemetry.streamedRequests,
+    cacheHits: routerPerfTelemetry.cacheHits,
+    failedRequests: routerPerfTelemetry.failedRequests,
+    avgTtftMs:
+      routerPerfTelemetry.ttftSamples > 0
+        ? Math.round(routerPerfTelemetry.totalTtftMs / routerPerfTelemetry.ttftSamples)
+        : null,
+    avgLatencyMs:
+      routerPerfTelemetry.latencySamples > 0
+        ? Math.round(routerPerfTelemetry.totalLatencyMs / routerPerfTelemetry.latencySamples)
+        : null,
+    lastTtftMs: routerPerfTelemetry.lastTtftMs,
+    lastLatencyMs: routerPerfTelemetry.lastLatencyMs,
+    dbLatencyMs: routerPerfTelemetry.lastDbLatencyMs,
+    searchLatencyMs: routerPerfTelemetry.lastSearchLatencyMs,
+    providerLatencyMs: routerPerfTelemetry.lastProviderLatencyMs,
+    cacheSize: STATIC_CHAT_CACHE.size,
+    activeCooldowns,
+    updatedAt: routerPerfTelemetry.updatedAt,
+  };
+}
+
+export function resetRouterRecoveryState(): { clearedCooldowns: number; clearedCacheEntries: number } {
+  let clearedCooldowns = geminiModelCooldowns.size;
+  geminiModelCooldowns.clear();
+  for (const id of Object.keys(metricsStore) as ApiProviderId[]) {
+    const m = metricsStore[id];
+    if (m.cooldownUntil || m.consecutiveFailures > 0) {
+      clearedCooldowns += 1;
+    }
+    m.cooldownUntil = null;
+    m.consecutiveFailures = 0;
+    m.lastError = PROVIDER_DEFINITIONS[id].checkConfigured() ? null : m.lastError;
+    m.status = PROVIDER_DEFINITIONS[id].checkConfigured() ? 'online' : 'unavailable';
+  }
+  const clearedCacheEntries = STATIC_CHAT_CACHE.size;
+  STATIC_CHAT_CACHE.clear();
+  hydratedUsageDate = null;
+  return { clearedCooldowns, clearedCacheEntries };
+}
+
 export async function routeAndExecuteChat(
   req: RouterChatRequest,
   onChunk?: (chunk: string) => void
 ): Promise<RouterChatResult> {
   const start = Date.now();
+  let firstChunkAt: number | null = null;
+  const wrappedOnChunk = onChunk
+    ? (chunk: string) => {
+        if (firstChunkAt === null && chunk) {
+          firstChunkAt = Date.now();
+        }
+        onChunk(chunk);
+      }
+    : undefined;
+  const runInner = async (): Promise<RouterChatResult> =>
+    executeRoutedChatCore(req, wrappedOnChunk, start);
+  const out = await runInner();
+  const totalLatencyMs = Date.now() - start;
+  const ttftMs = firstChunkAt !== null ? Math.max(1, firstChunkAt - start) : totalLatencyMs;
+  if (out.routing) {
+    out.routing = {
+      ...out.routing,
+      ttftMs,
+      providerLatencyMs: out.routing.providerLatencyMs ?? totalLatencyMs,
+    };
+  }
+  recordRouterPerformanceSample({
+    ttftMs,
+    totalLatencyMs,
+    providerLatencyMs: out.routing?.providerLatencyMs ?? totalLatencyMs,
+    searchLatencyMs: out.routing?.searchLatencyMs ?? null,
+    cached: Boolean(out.routing?.cached),
+    streamed: Boolean(onChunk),
+    failed: out.routing?.activeProviderName === 'AI Unavailable',
+  });
+  return out;
+}
+
+async function executeRoutedChatCore(
+  req: RouterChatRequest,
+  onChunk: ((chunk: string) => void) | undefined,
+  start: number
+): Promise<RouterChatResult> {
   const cfg = syncModelRouterConfig();
   const apiMode: ApiRoutingMode = req.apiMode === 'manual' ? 'manual' : 'auto';
   const analysis = analyzeUserQuery(
@@ -3298,7 +3460,7 @@ export async function routeAndExecuteChat(
       needsLocationPermission: false,
       routing: {
         activeProvider: 'knowledge',
-        activeProviderName: 'JARVIS Supportive Care',
+        activeProviderName: 'JEE JARVIS Supportive Care',
         routingMode: apiMode,
         intent: 'personal_social',
         answerDepth: 'basic',
@@ -3504,7 +3666,7 @@ export async function routeAndExecuteChat(
           {
             id: `TOOL-MATH-${(solvedMath.method || 'SOLVE').toUpperCase()}`,
             category: 'Verified Computation',
-            sourceName: `JARVIS Math Solver (${solvedMath.method || 'computation'})`,
+            sourceName: `JEE JARVIS Math Solver (${solvedMath.method || 'computation'})`,
             retrievalTimestamp: new Date().toISOString(),
             verificationStatus: solvedMath.verified ? 'verified' : 'unverified',
             freshness: 'fresh',
@@ -3534,7 +3696,7 @@ export async function routeAndExecuteChat(
         emitSentenceChunks(reply, onChunk);
         return {
           reply,
-          sources: [{ id: 'TOOL-MATH-01', category: 'Computation', sourceName: 'JARVIS Arithmetic Unit', verificationStatus: 'verified', freshness: 'fresh' }],
+          sources: [{ id: 'TOOL-MATH-01', category: 'Computation', sourceName: 'JEE JARVIS Arithmetic Unit', verificationStatus: 'verified', freshness: 'fresh' }],
           needsLocationPermission: false,
           routing: {
             activeProvider: 'calculator',
@@ -3775,6 +3937,8 @@ export async function routeAndExecuteChat(
       intelligenceMode: orchestration.intelligenceMode,
       personalityStyle: req.personalityStyle,
       jaceContextSummary: req.jaceContextSummary,
+      adaptiveProfileSummary: req.adaptiveProfileSummary,
+      crossChatContext: req.crossChatContext,
       specialistAgent: orchestration.agentId,
       specialistAgentHint: orchestration.reasoningHint,
       questionDomain: analysis.domain,
@@ -3960,12 +4124,14 @@ export async function routeAndExecuteChat(
   const hasRequestImages = Boolean(
     req.imageAttachment?.data || (Array.isArray(req.images) && req.images.some((im) => im?.data))
   );
-  const hasVolatileKeyword = /\b(today|latest|current|price|cost|gold|silver|weather|news|score|rank|2026|2027|deadline|compare)\b/i.test(
+  const hasVolatileKeyword = /\b(today|latest|current|price|cost|gold|silver|weather|news|score|rank|2026|2027|deadline|compare|yesterday|remember|previous)\b/i.test(
     req.userText
   );
   const isCacheEligible =
     !analysis.shouldIncludePriorContext &&
     !analysis.needsLiveWeb &&
+    !req.crossChatContext &&
+    !req.userMemoryContext &&
     !hasVolatileKeyword &&
     !hasRequestImages &&
     !overrides &&
@@ -4046,6 +4212,8 @@ export async function routeAndExecuteChat(
     intelligenceMode: orchestration.intelligenceMode,
     personalityStyle: req.personalityStyle,
     jaceContextSummary: req.jaceContextSummary,
+    adaptiveProfileSummary: req.adaptiveProfileSummary,
+    crossChatContext: req.crossChatContext,
     specialistAgent: orchestration.agentId,
     specialistAgentHint: orchestration.reasoningHint,
     questionDomain: analysis.domain,
@@ -4344,8 +4512,8 @@ export async function routeAndExecuteChat(
   ) {
     const creatorReply =
       req.effectiveLang === 'ta'
-        ? 'நான் SHARAN V (வகுப்பு 11-A1) உருவாக்கி மேம்படுத்திய J.A.R.V.I.S. என்ற AI உதவியாளர்.'
-        : 'I was created and developed by SHARAN V (Class 11-A1). SHARAN V is the creator and developer behind J.A.R.V.I.S.';
+        ? 'நான் SHARAN V (வகுப்பு 11-A1) உருவாக்கி மேம்படுத்திய JEE JARVIS என்ற அறிவார்ந்த தனிப்பட்ட AI உதவியாளர்.'
+        : 'I was created and developed by SHARAN V (Class 11-A1). SHARAN V is the creator and developer behind JEE JARVIS (THE INTELLIGENT PERSONAL AI ASSISTANT).';
     recordProviderSuccess('knowledge', Date.now() - start);
     emitSentenceChunks(creatorReply, onChunk);
     return {

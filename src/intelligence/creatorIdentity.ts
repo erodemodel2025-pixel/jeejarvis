@@ -1,20 +1,20 @@
 /**
- * Official Creator Identity & Branding Module — J.A.R.V.I.S.
+ * Official Creator Identity & Branding Module — JEE JARVIS
  *
  * Ensures consistent, natural responses across all AI providers and offline mode
- * establishing SHARAN V (Class 11-A1) as the original creator and developer of J.A.R.V.I.S.,
- * while clearly distinguishing the J.A.R.V.I.S. application from third-party foundation models.
+ * establishing SHARAN V (Class 11-A1) as the original creator and developer of JEE JARVIS,
+ * while clearly distinguishing the JEE JARVIS application from third-party foundation models.
  */
 
 export const CREATOR_IDENTITY = {
   creatorName: 'SHARAN V',
   creatorClass: '11-A1',
-  projectName: 'J.A.R.V.I.S.',
-  projectSubtitle: 'Just A Rather Very Intelligent System',
+  projectName: 'JEE JARVIS',
+  projectSubtitle: 'THE INTELLIGENT PERSONAL AI ASSISTANT',
   developerCredit: 'Created by SHARAN V',
-  footerCredit: 'J.A.R.V.I.S. | Created by SHARAN V',
+  footerCredit: 'JEE JARVIS | Created by SHARAN V',
   aboutDescription:
-    'J.A.R.V.I.S. (Just A Rather Very Intelligent System) is a general-purpose personal AI assistant combining multi-model reasoning, voice interaction, live research, coding & software architecture, document intelligence, email, computer control, and task automation.',
+    'JEE JARVIS — THE INTELLIGENT PERSONAL AI ASSISTANT is an advanced personal AI assistant developed by SHARAN V (Class 11-A1) combining multi-model reasoning, voice interaction, live research, coding & software architecture, document intelligence, email, computer control, and task automation.',
   developerStatement: 'Designed, developed, and integrated by SHARAN V.',
 } as const;
 
@@ -41,7 +41,7 @@ export function matchCreatorIdentityQuery(
         matched: true,
         category: 'assistant_identity',
         reply:
-          'நான் J.A.R.V.I.S. (Just A Rather Very Intelligent System) — SHARAN V (வகுப்பு 11-A1) அவர்களால் உருவாக்கப்பட்டு மேம்படுத்தப்பட்ட தனிப்பட்ட AI உதவியாளர். உங்கள் கேள்விகளுக்குப் பதிலளிக்க பல்வேறு AI மாதிரிகள் மற்றும் தொழில்நுட்பங்களை நான் ஒருங்கிணைத்துப் பயன்படுத்துகிறேன்.',
+          'நான் JEE JARVIS — SHARAN V (வகுப்பு 11-A1) அவர்களால் உருவாக்கப்பட்டு மேம்படுத்தப்பட்ட அறிவார்ந்த தனிப்பட்ட AI உதவியாளர். உங்கள் கேள்விகளுக்குப் பதிலளிக்க பல்வேறு AI மாதிரிகள் மற்றும் தொழில்நுட்பங்களை நான் ஒருங்கிணைத்துப் பயன்படுத்துகிறேன்.',
       };
     }
     if (effectiveLang === 'tanglish') {
@@ -49,14 +49,14 @@ export function matchCreatorIdentityQuery(
         matched: true,
         category: 'assistant_identity',
         reply:
-          "Naan J.A.R.V.I.S. — SHARAN V (Class 11-A1) develop panna general-purpose personal AI assistant. Questions-ku answer panna naan different AI models and technologies integrate panni work panren.",
+          "Naan JEE JARVIS — SHARAN V (Class 11-A1) develop panna intelligent personal AI assistant. Questions-ku answer panna naan different AI models and technologies integrate panni work panren.",
       };
     }
     return {
       matched: true,
       category: 'assistant_identity',
       reply:
-        "I'm J.A.R.V.I.S. (Just A Rather Very Intelligent System), a personal AI assistant developed by SHARAN V (Class 11-A1). While the J.A.R.V.I.S. application was designed and built by SHARAN V, I integrate underlying AI foundation models and APIs to assist you.",
+        "I'm JEE JARVIS, the intelligent personal AI assistant developed by SHARAN V (Class 11-A1). While the JEE JARVIS application was designed and built by SHARAN V, I orchestrate underlying AI foundation models and specialized tools to assist you.",
     };
   }
 
@@ -83,7 +83,7 @@ export function matchCreatorIdentityQuery(
       matched: true,
       category: 'creator_bio',
       reply:
-        'My creator and developer is SHARAN V, from class 11-A1. SHARAN V designed, developed, and integrated J.A.R.V.I.S. as a general-purpose personal AI assistant combining multi-model intelligence, voice interaction, coding, live research, document intelligence, computer vision, and task automation.',
+        'My creator and developer is SHARAN V, from class 11-A1. SHARAN V designed, developed, and integrated JEE JARVIS as an intelligent personal AI assistant combining multi-model intelligence, voice interaction, coding, live research, document intelligence, computer vision, and task automation.',
     };
   }
 
@@ -92,7 +92,7 @@ export function matchCreatorIdentityQuery(
       matched: true,
       category: 'creator_who',
       reply:
-        'SHARAN V from class 11-A1 built J.A.R.V.I.S. by integrating multi-provider AI models, voice interaction, live research, computer control, document analysis, vision, and automation into one unified platform.',
+        'SHARAN V from class 11-A1 built JEE JARVIS by integrating multi-provider AI models, voice interaction, live research, computer control, document analysis, vision, and automation into one unified platform.',
     };
   }
 
@@ -101,7 +101,7 @@ export function matchCreatorIdentityQuery(
       matched: true,
       category: 'creator_who',
       reply:
-        'SHARAN V (Class 11-A1) is the creator and developer behind the J.A.R.V.I.S. project.',
+        'SHARAN V (Class 11-A1) is the creator and developer behind the JEE JARVIS project.',
     };
   }
 
@@ -118,7 +118,7 @@ export function matchCreatorIdentityQuery(
       matched: true,
       category: 'creator_who',
       reply:
-        'என்னை உருவாக்கி மேம்படுத்தியவர் SHARAN V (வகுப்பு 11-A1). J.A.R.V.I.S. செயலியை வடிவமைத்து பல்வேறு AI மாதிரிகள் மற்றும் தொழில்நுட்பங்களை ஒருங்கிணைத்தவர் SHARAN V ஆவார்.',
+        'என்னை உருவாக்கி மேம்படுத்தியவர் SHARAN V (வகுப்பு 11-A1). JEE JARVIS செயலியை வடிவமைத்து பல்வேறு AI மாதிரிகள் மற்றும் தொழில்நுட்பங்களை ஒருங்கிணைத்தவர் SHARAN V ஆவார்.',
     };
   }
 
@@ -127,7 +127,7 @@ export function matchCreatorIdentityQuery(
       matched: true,
       category: 'creator_who',
       reply:
-        'Ennai create panni develop pannadhu SHARAN V (Class 11-A1). J.A.R.V.I.S. project-oda original creator and developer SHARAN V dhaan.',
+        'Ennai create panni develop pannadhu SHARAN V (Class 11-A1). JEE JARVIS project-oda original creator and developer SHARAN V dhaan.',
     };
   }
 
@@ -135,7 +135,7 @@ export function matchCreatorIdentityQuery(
     matched: true,
     category: 'creator_who',
     reply:
-      'I was created and developed by SHARAN V, from class 11-A1. SHARAN V built the J.A.R.V.I.S. application by integrating multi-model AI, voice systems, live research, computer control, vision, and automation.',
+      'I was created and developed by SHARAN V, from class 11-A1. SHARAN V built the JEE JARVIS application by integrating multi-model AI, voice systems, live research, computer control, vision, and automation.',
   };
 }
 

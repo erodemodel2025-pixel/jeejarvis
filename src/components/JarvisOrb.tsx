@@ -812,7 +812,7 @@ export const JarvisOrb: React.FC<JarvisOrbProps> = ({
       ? 'Action waiting for your confirmation'
       : orbMode === 'speaking' || orbMode === 'thinking' || orbMode === 'planning' || orbMode === 'searching' || orbMode === 'executing'
       ? 'Stop active assistant response'
-      : 'Activate J.A.R.V.I.S. voice input';
+      : 'Activate JEE JARVIS voice input';
 
   const orbSizeClass = smartBoardMode
     ? 'w-[clamp(250px,40vmin,420px)] h-[clamp(250px,40vmin,420px)]'

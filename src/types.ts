@@ -316,6 +316,13 @@ export interface ApiRoutingMetadata {
   modelId?: string;
   freeOnlyEnforced?: boolean;
   budgetBlocked?: boolean;
+  ttftMs?: number;
+  providerLatencyMs?: number;
+  dbLatencyMs?: number;
+  searchLatencyMs?: number;
+  capabilityId?: string;
+  capabilityName?: string;
+  capabilityGroup?: string;
 }
 
 export interface ChatMessage {
@@ -1688,4 +1695,33 @@ export interface SyncEventRecord {
   createdAt: string;
 }
 
+export interface AdaptiveProfile {
+  userId: string;
+  preferredLang: string;
+  technicalLevel: 'beginner' | 'intermediate' | 'advanced';
+  preferredLength: 'short' | 'normal' | 'detailed';
+  explanationStyle: 'direct' | 'step_by_step' | 'socratic' | 'example_driven';
+  commonSubjects: string[];
+  codingPreferences: string[];
+  signalCount: number;
+  updatedAt: string;
+}
+
+export interface SystemPerformanceSnapshot {
+  runtime: 'node' | 'cloudflare_worker';
+  totalRequests: number;
+  streamedRequests: number;
+  cacheHits: number;
+  failedRequests: number;
+  avgTtftMs: number | null;
+  avgLatencyMs: number | null;
+  lastTtftMs: number | null;
+  lastLatencyMs: number | null;
+  dbLatencyMs: number | null;
+  searchLatencyMs: number | null;
+  providerLatencyMs: number | null;
+  cacheSize: number;
+  activeCooldowns: number;
+  updatedAt: string;
+}
 

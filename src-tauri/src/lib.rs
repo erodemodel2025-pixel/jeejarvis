@@ -38,7 +38,7 @@ pub fn run() {
             }
         }))
         .setup(|app| {
-            let show_item = MenuItem::with_id(app, "show", "Open J.A.R.V.I.S.", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", "Open JEE JARVIS", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
 
@@ -80,5 +80,5 @@ pub fn run() {
             send_desktop_notification
         ])
         .run(tauri::generate_context!())
-        .expect("error while running J.A.R.V.I.S. desktop application");
+        .expect("error while running JEE JARVIS desktop application");
 }

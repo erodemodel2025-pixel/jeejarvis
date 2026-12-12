@@ -1,6 +1,6 @@
 {
-  "name": "J.A.R.V.I.S. — Personal Engineering Intelligence",
-  "description": "J.A.R.V.I.S. (Just A Rather Very Intelligent System) — An advanced general-purpose personal AI assistant developed by SHARAN V (Class 11-A1) with multi-model routing, voice interaction, live research, coding & document intelligence, vision, productivity tools, and Gmail automation.",
+  "name": "JEE JARVIS",
+  "description": "JEE JARVIS — THE INTELLIGENT PERSONAL AI ASSISTANT, developed by SHARAN V (Class 11-A1) with multi-model routing, voice interaction, live research, coding & document intelligence, vision, productivity tools, and Gmail automation.",
   "requestFramePermissions": [
     "microphone"
   ],

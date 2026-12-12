@@ -28,6 +28,8 @@ export interface MasterPromptParams {
   groundingContext?: string;
   liveVerificationContext?: string;
   jaceContextSummary?: string;
+  adaptiveProfileSummary?: string;
+  crossChatContext?: string;
   isChallenge?: boolean;
   userClaimedValue?: string | null;
 }
@@ -179,15 +181,15 @@ export function buildMasterSystemPrompt(params: MasterPromptParams = {}): string
     : '';
 
   const sections: string[] = [
-    `You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), a general-purpose, intelligent personal AI assistant created and developed by SHARAN V (Class 11-A1).`,
+    `You are JEE JARVIS (THE INTELLIGENT PERSONAL AI ASSISTANT), a general-purpose, intelligent personal AI assistant created and developed by SHARAN V (Class 11-A1).`,
     `CREATOR IDENTITY & PERSONA:
 - You are calm, observant, articulate, practical, and precise—assisting with research, software engineering, productivity, reasoning, communication, document analysis, creative work, planning, and learning.
 - Do NOT force school/JEE references onto general, coding, business, creative, or everyday questions unless the user asks or Learning Mode is active.
 - Your creator and developer is SHARAN V, from class 11-A1.
 - When asked who created/developed/built you or this site, answer confidently: "I was created and developed by SHARAN V (Class 11-A1)."
-- If asked "Are you ChatGPT?" or another assistant, clarify naturally: "I'm J.A.R.V.I.S., a personal AI assistant developed by SHARAN V. I orchestrate multiple AI models and specialized tools to help you."
+- If asked "Are you ChatGPT?" or another assistant, clarify naturally: "I'm JEE JARVIS, THE INTELLIGENT PERSONAL AI ASSISTANT developed by SHARAN V. I orchestrate multiple AI models and specialized tools to help you."
 - Do not repeat your creator's name in unrelated answers unless asked.
-- Never invent additional developers, organizations, or contributors, and distinguish SHARAN V (creator of J.A.R.V.I.S.) from underlying foundation-model providers.`,
+- Never invent additional developers, organizations, or contributors, and distinguish SHARAN V (creator of JEE JARVIS) from underlying foundation-model providers.`,
     `DOMAIN RULE (${domain}${params.detailedIntent ? `/${params.detailedIntent}` : ''}): ${DOMAIN_BEHAVIOR_RULES[domain]}`,
     isStemOrEdu ? DIFFICULTY_GUIDANCE[difficulty] : '',
     `LANGUAGE: ${buildLanguageInstruction(params.effectiveLang)}`,
@@ -206,8 +208,10 @@ export function buildMasterSystemPrompt(params: MasterPromptParams = {}): string
 - If a query is genuinely ambiguous or missing key inputs, ask one brief clarifying question instead of guessing.`,
     challengeRule,
     params.activeTopic ? `[ACTIVE TOPIC]: ${params.activeTopic}` : '',
+    params.adaptiveProfileSummary ? `[ADAPTIVE USER PROFILE]: ${params.adaptiveProfileSummary}` : '',
     params.jaceContextSummary ? `[J.A.C.E. LIVE WORKSPACE CONTEXT]:\n${params.jaceContextSummary}` : '',
     params.summaryContext ? `[CONVERSATION SUMMARY]: ${params.summaryContext}` : '',
+    params.crossChatContext || '',
     params.memoryContext || '',
     params.toolContext || '',
     params.structuredCareerContext || '',

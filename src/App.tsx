@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import {
   AlertCircle,
   BookOpen,
+  Check,
   Command,
   ImagePlus,
   LayoutGrid,
@@ -11,6 +12,7 @@ import {
   Monitor,
   Moon,
   OctagonX,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -19,6 +21,7 @@ import {
   Sparkles,
   Square,
   Sun,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -267,6 +270,8 @@ export default function App() {
   const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [backendState, setBackendState] = useState<BackendConnectionState>('connecting');
   const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
+  const [lastTtftMs, setLastTtftMs] = useState<number | null>(null);
+  const [activeCapability, setActiveCapability] = useState<{ id: string; name: string; group: string } | null>(null);
   const [connectionProblem, setConnectionProblem] = useState<boolean>(false);
   const [dismissedOfflineBanner, setDismissedOfflineBanner] = useState<boolean>(false);
 
@@ -341,6 +346,11 @@ export default function App() {
   const [showHistory, setShowHistory] = useState<boolean>(false);
   const [conversationTurns, setConversationTurns] = useState<ChatMessage[]>([]);
   const [conversationThreads, setConversationThreads] = useState<ConversationThreadMeta[]>([]);
+  const [threadsTotal, setThreadsTotal] = useState<number>(0);
+  const [threadsHasMore, setThreadsHasMore] = useState<boolean>(false);
+  const [loadingMoreThreads, setLoadingMoreThreads] = useState<boolean>(false);
+  const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
+  const [editingThreadTitle, setEditingThreadTitle] = useState<string>('');
   const [historySearchQuery, setHistorySearchQuery] = useState<string>('');
   const [historySearchResults, setHistorySearchResults] = useState<Array<{ sessionId: string; role: string; content: string; createdAt: string }>>([]);
   const [showDevDrawer, setShowDevDrawer] = useState<boolean>(() => {
@@ -485,7 +495,7 @@ export default function App() {
 
       if (hybridSyncClient.getState().notificationPreferences?.syncAlertsEnabled && typeof document !== 'undefined' && document.hidden) {
         void sendCrossPlatformNotification(
-          'J.A.R.V.I.S. Synced',
+          'JEE JARVIS Synced',
           `Updated ${ev.entityType} from another device.`
         );
       }
@@ -641,7 +651,10 @@ export default function App() {
       voiceEngine
         .getAvailableVoices()
         .then((list) => {
-          if (!cancelled && Array.isArray(list) && list.length > 0) setAvailableVoices(list);
+          if (!cancelled && Array.isArray(list) && list.length > 0) {
+            setAvailableVoices(list);
+            setSelectedVoiceId(voiceEngine.getSelectedVoiceId());
+          }
         })
         .catch(() => {});
       memoryService.syncFromServer().catch(() => {});
@@ -772,12 +785,18 @@ export default function App() {
       voiceEngine.unlockAudio();
       window.removeEventListener('click', unlock);
       window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('pointerdown', unlock);
     };
     window.addEventListener('click', unlock);
     window.addEventListener('keydown', unlock);
+    window.addEventListener('touchstart', unlock, { passive: true });
+    window.addEventListener('pointerdown', unlock, { passive: true });
     return () => {
       window.removeEventListener('click', unlock);
       window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('pointerdown', unlock);
     };
   }, []);
 
@@ -808,6 +827,7 @@ export default function App() {
   const speakResponse = useCallback(
     (text: string, lang = 'en') => {
       if (activeOverlay === 'mock' || showStartupIntro) return;
+      voiceEngine.unlockAudio();
       voiceEngine.speakAIResponse(text, lang);
     },
     [activeOverlay, showStartupIntro]
@@ -1014,13 +1034,24 @@ export default function App() {
   );
 
   // Sync threads & history search when History overlay opens
+  const refreshConversationThreads = useCallback(async (offset = 0, append = false) => {
+    const paged = await memoryService.listConversationsPaged({ limit: 20, offset });
+    setConversationThreads((prev) => (append ? [...prev, ...paged.conversations] : paged.conversations));
+    setThreadsTotal(paged.total);
+    setThreadsHasMore(paged.hasMore);
+  }, []);
+
   useEffect(() => {
     if (!showHistory) return;
     let cancelled = false;
     memoryService
-      .listConversations()
-      .then((threads) => {
-        if (!cancelled) setConversationThreads(threads);
+      .listConversationsPaged({ limit: 20, offset: 0 })
+      .then((paged) => {
+        if (!cancelled) {
+          setConversationThreads(paged.conversations);
+          setThreadsTotal(paged.total);
+          setThreadsHasMore(paged.hasMore);
+        }
       })
       .catch(() => {});
 
@@ -1031,7 +1062,10 @@ export default function App() {
     }
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(`/api/history/search?q=${encodeURIComponent(cleanQ)}`);
+        const res = await fetch(`/api/history/search?q=${encodeURIComponent(cleanQ)}`, {
+          credentials: 'include',
+          headers: getScopedAuthHeaders(),
+        });
         if (res.ok && !cancelled) {
           const data = await res.json();
           setHistorySearchResults(Array.isArray(data?.results) ? data.results : []);
@@ -1613,6 +1647,8 @@ export default function App() {
       setLastVisionAnalysis(null);
       setLastDocumentAnalysis(null);
       setSuggestedWidgets([]);
+      setActiveCapability(null);
+      setLastTtftMs(null);
       setLastAssistantReply('');
       if (attachedImages.length > 0) setAttachedImages([]);
       if (attachedDocument) setAttachedDocument(null);
@@ -1678,7 +1714,7 @@ export default function App() {
           const ollamaMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
             {
               role: 'system',
-              content: `You are J.A.R.V.I.S. running offline via local Ollama (${ollamaModel}). Creator: SHARAN V | 11-A1. Education Board: ${educationBoard}. Be accurate, concise, and never invent citations or live web facts when offline.`,
+              content: `You are JEE JARVIS running offline via local Ollama (${ollamaModel}). Creator: SHARAN V | 11-A1. Education Board: ${educationBoard}. Be accurate, concise, and never invent citations or live web facts when offline.`,
             },
             ...priorHistory.slice(-6).map((m) => ({
               role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
@@ -1824,6 +1860,9 @@ export default function App() {
             if (!line.startsWith('data: ')) continue;
             try {
               const data = JSON.parse(line.slice(6));
+              if (data.meta?.activeCapability) {
+                setActiveCapability(data.meta.activeCapability);
+              }
               if (data.chunk) {
                 const isFirst = !streamedAnyChunk;
                 accumulatedReply += data.chunk;
@@ -1846,7 +1885,20 @@ export default function App() {
                     voiceEngine.updateStreamingLanguage(streamUtteranceId, data.detectedLanguage);
                   }
                 }
-                if (data.routing) routingInfo = data.routing;
+                if (data.routing) {
+                  routingInfo = data.routing;
+                  if (data.routing.capabilityId && data.routing.capabilityName) {
+                    setActiveCapability({
+                      id: data.routing.capabilityId,
+                      name: data.routing.capabilityName,
+                      group: data.routing.capabilityGroup || '',
+                    });
+                  }
+                }
+                const ttftCandidate = data.telemetry?.ttftMs ?? data.routing?.ttftMs;
+                if (typeof ttftCandidate === 'number') {
+                  setLastTtftMs(Math.round(ttftCandidate));
+                }
                 if (typeof data.latencyMs === 'number') serverLatencyMs = Math.round(data.latencyMs);
                 if (data.needsLocationPermission) needsLoc = true;
                 if (data.needsScreenCaptureAuthorization) needsScreenAuth = true;
@@ -2012,7 +2064,7 @@ export default function App() {
         logClientIssue(`Chat error: ${errMsg}`);
 
         const friendlyError = isOnline
-          ? 'Unable to reach J.A.R.V.I.S. right now. Please retry or open Learning Tools.'
+          ? 'Unable to reach JEE JARVIS right now. Please retry or open Learning Tools.'
           : 'Currently offline. Open Menu to use Practice, PYQs, Formulas, and Focus Timer locally.';
         setRequestError(friendlyError);
         setLastAssistantReply(friendlyError);
@@ -2383,6 +2435,7 @@ export default function App() {
 
   const handleTextSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    voiceEngine.unlockAudio();
     if (!textInput.trim() && attachedImages.length === 0 && !attachedDocument) return;
     const query =
       textInput.trim() ||
@@ -2573,12 +2626,12 @@ export default function App() {
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={jarvisAngelLogo}
-            alt="J.A.R.V.I.S. Angel Logo"
+            alt="JEE JARVIS Guardian Angel Logo"
             referrerPolicy="no-referrer"
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-cyan-400/30 shadow-[0_0_14px_rgba(34,184,235,0.22)] shrink-0"
           />
           <span className="font-brand text-[14px] sm:text-[16px] tracking-[0.16em] text-slate-900 dark:text-white select-none whitespace-nowrap">
-            J.A.R.V.I.S.
+            JEE JARVIS
           </span>
           <span className="hidden md:inline font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
             {liveClock}
@@ -2594,7 +2647,7 @@ export default function App() {
               void memoryService.savePreferences({ intelligenceMode: next });
             }}
             aria-label="Intelligence Mode"
-            title="Select J.A.R.V.I.S. Intelligence Mode"
+            title="Select JEE JARVIS Intelligence Mode"
             className="hidden sm:inline-block h-8 px-2.5 rounded-full bg-white/85 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-cyan-200 focus:outline-none focus:ring-2 focus:ring-cyan-400 cursor-pointer"
           >
             {Object.values(INTELLIGENCE_MODES).map((m) => (
@@ -2812,7 +2865,7 @@ export default function App() {
         {/* Greeting & Primary Actions */}
         <div className="flex flex-col items-center gap-1.5 text-center shrink-0 px-2">
           <h1 className="font-display font-semibold tracking-[0.04em] text-[clamp(1.25rem,2.3vw,1.75rem)] leading-tight text-slate-900 dark:text-white select-none">
-            JARVIS{' '}
+            JEE JARVIS{' '}
             <span className={`transition-colors ${statusKeywordTone}`}>
               {statusKeyword}
             </span>
@@ -2821,7 +2874,7 @@ export default function App() {
           {!hasConversationCard && !isListeningVisual && (
             <>
               <p className="font-display font-light tracking-[0.015em] text-[clamp(0.875rem,1.2vw,1.05rem)] text-slate-600 dark:text-slate-400">
-                Hello. How can I help you today?
+                THE INTELLIGENT PERSONAL AI ASSISTANT — How can I help you today?
               </p>
 
               <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
@@ -2835,7 +2888,7 @@ export default function App() {
                   }}
                   className="min-h-[42px] px-5 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-sans font-semibold text-sm transition-colors whitespace-nowrap shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
-                  Ask JARVIS
+                  Ask JEE JARVIS
                 </button>
                 <button
                   type="button"
@@ -2948,6 +3001,19 @@ export default function App() {
             lastReplySources={lastReplySources}
             lastRouting={lastRouting}
             lastLatencyMs={lastLatencyMs}
+            lastTtftMs={lastTtftMs}
+            activeCapability={activeCapability}
+            onRegenerate={() => {
+              if (!isProcessing && lastUserPrompt.trim()) {
+                void processQuery(lastUserPrompt, { isVoiceQuery: false });
+              }
+            }}
+            onEditPrompt={() => {
+              if (!isProcessing && lastUserPrompt.trim()) {
+                setTextInput(lastUserPrompt);
+                window.setTimeout(() => textInputRef.current?.focus(), 20);
+              }
+            }}
             smartBoardMode={smartBoardMode}
             suggestedFollowUps={suggestedFollowUps}
             onSelectFollowUp={(q) => void processQuery(q, { isVoiceQuery: false })}
@@ -3168,13 +3234,13 @@ export default function App() {
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
             onPaste={handlePaste}
-            aria-label="Ask JARVIS anything"
+            aria-label="Ask JEE JARVIS anything"
             placeholder={
               isListeningVisual
                 ? voiceInputMode === 'push_to_talk'
                   ? 'Listening while held...'
                   : 'Listening...'
-                : 'Ask JARVIS anything...'
+                : 'Ask JEE JARVIS anything...'
             }
             className="flex-1 min-w-0 min-h-[40px] bg-transparent px-1.5 py-1.5 font-sans font-normal text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-400/75 focus:outline-none"
           />
@@ -3258,7 +3324,7 @@ export default function App() {
 
         {/* Permanent Subtle Website Developer Credit */}
         <p className="text-center font-mono text-[10.5px] sm:text-[11px] tracking-[0.06em] text-slate-500 dark:text-slate-400/80 select-none leading-tight">
-          J.A.R.V.I.S. · Web Developed by{' '}
+          JEE JARVIS · Web Developed by{' '}
           <span className="font-semibold text-sky-700 dark:text-cyan-300/95">SHARAN V</span>{' '}
           | 11-A1
         </p>
@@ -3497,26 +3563,132 @@ export default function App() {
               />
             </div>
 
-            {/* Session Thread Switcher */}
-            {conversationThreads.length > 1 && !historySearchQuery.trim() && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                {conversationThreads.slice(0, 8).map((th) => {
-                  const isCurrent = th.id === sessionIdRef.current;
-                  return (
-                    <button
-                      key={th.id}
-                      type="button"
-                      onClick={() => void handleSwitchSession(th.id)}
-                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] whitespace-nowrap shrink-0 transition-colors ${
-                        isCurrent
-                          ? 'bg-sky-500/15 border-sky-500/45 text-sky-800 dark:text-cyan-200 font-medium'
-                          : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
-                      }`}
-                    >
-                      {th.title.slice(0, 26)} ({th.messageCount})
-                    </button>
-                  );
-                })}
+            {/* Session Thread Manager (Switch, Rename, Delete, Paginate) */}
+            {conversationThreads.length > 0 && !historySearchQuery.trim() && (
+              <div className="space-y-1.5 border border-slate-200 dark:border-white/10 rounded-xl p-2.5 bg-slate-50/80 dark:bg-white/[0.02]">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="font-medium">
+                    Saved Conversations ({threadsTotal || conversationThreads.length})
+                  </span>
+                </div>
+                <div className="max-h-40 overflow-y-auto space-y-1">
+                  {conversationThreads.map((th) => {
+                    const isCurrent = th.id === sessionIdRef.current;
+                    const isEditing = editingThreadId === th.id;
+                    return (
+                      <div
+                        key={th.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors ${
+                          isCurrent
+                            ? 'bg-sky-500/12 border-sky-500/40 text-sky-900 dark:text-cyan-100'
+                            : 'bg-white dark:bg-black/25 border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {isEditing ? (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const trimmedTitle = editingThreadTitle.trim();
+                              if (trimmedTitle) {
+                                const ok = await memoryService.renameConversation(th.id, trimmedTitle);
+                                if (ok) {
+                                  setConversationThreads((prev) =>
+                                    prev.map((item) => (item.id === th.id ? { ...item, title: trimmedTitle } : item))
+                                  );
+                                }
+                              }
+                              setEditingThreadId(null);
+                            }}
+                            className="flex-1 min-w-0 flex items-center gap-1.5"
+                          >
+                            <input
+                              type="text"
+                              value={editingThreadTitle}
+                              onChange={(e) => setEditingThreadTitle(e.target.value)}
+                              autoFocus
+                              className="flex-1 min-w-0 px-2 py-0.5 rounded bg-white dark:bg-black/50 border border-sky-500/50 text-xs text-slate-900 dark:text-slate-100 focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              aria-label="Save thread title"
+                              className="p-1 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Cancel rename"
+                              onClick={() => setEditingThreadId(null)}
+                              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </form>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void handleSwitchSession(th.id)}
+                              className="flex-1 min-w-0 text-left truncate font-medium"
+                            >
+                              {th.title}{' '}
+                              <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                                ({th.messageCount})
+                              </span>
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                aria-label="Rename conversation"
+                                title="Rename conversation"
+                                onClick={() => {
+                                  setEditingThreadId(th.id);
+                                  setEditingThreadTitle(th.title);
+                                }}
+                                className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Delete conversation"
+                                title="Delete conversation"
+                                onClick={async () => {
+                                  const ok = await memoryService.deleteConversation(th.id);
+                                  if (ok) {
+                                    setConversationThreads((prev) => prev.filter((item) => item.id !== th.id));
+                                    setThreadsTotal((prev) => Math.max(0, prev - 1));
+                                    if (isCurrent) handleStartNewSession();
+                                  }
+                                }}
+                                className="p-1 rounded text-slate-400 hover:text-rose-500"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                {threadsHasMore && (
+                  <button
+                    type="button"
+                    disabled={loadingMoreThreads}
+                    onClick={async () => {
+                      setLoadingMoreThreads(true);
+                      try {
+                        await refreshConversationThreads(conversationThreads.length, true);
+                      } finally {
+                        setLoadingMoreThreads(false);
+                      }
+                    }}
+                    className="w-full py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-[11px] text-sky-700 dark:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                  >
+                    {loadingMoreThreads ? 'Loading...' : 'Load More Conversations'}
+                  </button>
+                )}
               </div>
             )}
 
@@ -3535,7 +3707,7 @@ export default function App() {
                 historySearchResults.map((resItem, idx) => (
                   <div key={idx} className="text-xs space-y-1 border-b border-slate-100 dark:border-white/5 pb-2.5">
                     <div className="flex items-center justify-between text-[10px] font-medium text-slate-500">
-                      <span>{resItem.role === 'user' ? 'You' : 'JARVIS'}</span>
+                      <span>{resItem.role === 'user' ? 'You' : 'JEE JARVIS'}</span>
                       <button
                         type="button"
                         onClick={() => void handleSwitchSession(resItem.sessionId)}
@@ -3555,7 +3727,7 @@ export default function App() {
                 <div key={i} className="text-xs space-y-1 border-b border-slate-100 dark:border-white/5 pb-2.5">
                   <div className="flex items-center justify-between text-[10px] font-medium text-slate-500">
                     <span>
-                      {t.role === 'user' ? 'You' : `JARVIS${t.routing?.activeProviderName ? ` · ${t.routing.activeProviderName}` : ''}`}
+                      {t.role === 'user' ? 'You' : `JEE JARVIS${t.routing?.activeProviderName ? ` · ${t.routing.activeProviderName}` : ''}`}
                     </span>
                     <div className="flex items-center gap-2">
                       {t.role === 'user' && (
@@ -3790,7 +3962,7 @@ export default function App() {
           <div
             onClick={(e) => e.stopPropagation()}
             role="dialog"
-            aria-label="J.A.R.V.I.S. Command Palette"
+            aria-label="JEE JARVIS Command Palette"
             className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-white/15 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
           >
             <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200 dark:border-white/10">

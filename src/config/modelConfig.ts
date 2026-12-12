@@ -9,7 +9,7 @@ import type {
 } from '../types';
 
 /**
- * J.A.R.V.I.S. — Multi-Model & Intelligence Mode Configuration
+ * JEE JARVIS — Multi-Model & Intelligence Mode Configuration
  *
  * Prioritizes verified free-tier Gemini models by default while supporting
  * Groq, Cerebras, OpenRouter (including `:free` models), and optional paid keys
@@ -260,7 +260,7 @@ export interface PersonalityStyleOption {
 export const PERSONALITY_STYLE_CATALOG: Record<PersonalityStyle, PersonalityStyleOption> = {
   professional: {
     id: 'professional',
-    label: 'Professional JARVIS',
+    label: 'Professional JEE JARVIS',
     description: 'Calm, sharp, polite, and decisive engineering clarity.',
     directive: 'PERSONALITY STYLE (PROFESSIONAL): Speak with calm, respectful, precise executive clarity like an authentic AI chief of staff.',
   },

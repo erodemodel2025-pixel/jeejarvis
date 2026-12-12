@@ -95,7 +95,7 @@ const CURRENT_INFO_REGEX =
   /\b(latest|breaking|news|headlines|today|right now|current|chief minister|prime minister|president|governor|who is|current affairs|2026|2027|recent update)\b/i;
 
 const GENUINE_FOLLOWUP_REGEX =
-  /^(?:why\??|how\??|example\??|give example|another example|explain more|tell me more|more details|in detail|elaborate|simplify|make it simpler|make it shorter|shorter|short answer|summarize|in tamil|in tanglish|tamil la sollu|tanglish la sollu|what about that|and what next|salary\??|eligibility\??|scope\??|cutoff\??|fees\??|what about|how about)\b/i;
+  /^(?:why\??|how\??|example\??|give example|another example|explain more|tell me more|more details|in detail|elaborate|simplify|make it simpler|make it shorter|shorter|short answer|summarize|in tamil|in tanglish|tamil la sollu|tanglish la sollu|what about that|and what next|salary\??|eligibility\??|scope\??|cutoff\??|fees\??|what about|how about|compare both|continue that|go back to|now give me|(?:the\s+)?(?:first|second|third|fourth|last)\s+(?:one|method|step|point|option))\b/i;
 
 export function classifyQuestionDomain(
   userText: string,

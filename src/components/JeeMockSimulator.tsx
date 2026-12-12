@@ -189,7 +189,7 @@ export const JeeMockSimulator: React.FC<JeeMockSimulatorProps> = ({
   // Visually distinct full-viewport NTA Exam Simulator Workspace
   return (
     <div className="fixed inset-0 z-50 bg-[#090d16] text-slate-100 flex flex-col overflow-hidden">
-      {/* Exam Simulator Top Header (Zero JARVIS AI hints allowed while active) */}
+      {/* Exam Simulator Top Header (Zero JEE JARVIS AI hints allowed while active) */}
       <header className="h-14 px-5 bg-[#0d1322] border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-4 min-w-0">
           <span className="font-['Chakra_Petch'] font-bold tracking-[0.14em] text-sm sm:text-base text-white uppercase whitespace-nowrap">
@@ -262,7 +262,7 @@ export const JeeMockSimulator: React.FC<JeeMockSimulatorProps> = ({
 
             <div className="rounded-lg bg-[#070b16] border border-slate-800 p-3.5 flex items-start gap-2.5 text-xs text-amber-200">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>Strict Exam Mode: JARVIS voice explanations and hints are disabled during the mock test until you submit or exit.</span>
+              <span>Strict Exam Mode: JEE JARVIS voice explanations and hints are disabled during the mock test until you submit or exit.</span>
             </div>
 
             <button

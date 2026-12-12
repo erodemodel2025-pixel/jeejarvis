@@ -1026,7 +1026,7 @@ const CodePreviewWidgetBody: React.FC<{
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-xs text-slate-400 space-y-2">
         <Code2 className="w-7 h-7 text-cyan-400/70" />
-        <p>Ask J.A.R.V.I.S. to write HTML, SVG, JavaScript, Python, or TypeScript and click Preview on any code block to inspect it here.</p>
+        <p>Ask JEE JARVIS to write HTML, SVG, JavaScript, Python, or TypeScript and click Preview on any code block to inspect it here.</p>
       </div>
     );
   }
@@ -1218,7 +1218,7 @@ const SystemStatusWidgetBody: React.FC<{
       <dl className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] p-3 space-y-2 font-mono text-[11px] tabular-nums">
         <div className="flex justify-between">
           <dt className="text-slate-500">SYSTEM CORE</dt>
-          <dd className="text-slate-900 dark:text-white font-medium">{health?.system || 'J.A.R.V.I.S. Core'}</dd>
+          <dd className="text-slate-900 dark:text-white font-medium">{health?.system || 'JEE JARVIS Core'}</dd>
         </div>
         <div className="flex justify-between">
           <dt className="text-slate-500">CONNECTION</dt>

@@ -26,10 +26,13 @@ import {
   FolderSearch,
   Play,
   ShieldAlert,
+  Activity,
   ChevronDown,
+  Download,
   Laptop,
   Mail,
   Cloud,
+  RotateCcw,
   Smartphone,
   LogIn,
   LogOut,
@@ -53,6 +56,7 @@ import {
 } from '../services/platformBridge';
 import type { GmailAuthState } from '../services/gmailAuthService';
 import type {
+  AdaptiveProfile,
   ApiProviderId,
   ApiProviderInfo,
   ApiRoutingMode,
@@ -73,6 +77,7 @@ import type {
   ReminderRecord,
   ResponseLengthPreference,
   SystemMetricsSnapshot,
+  SystemPerformanceSnapshot,
   ThemePreference,
   UserPreferences,
   VoiceInputMode,
@@ -198,7 +203,7 @@ const LANGUAGES: Array<{ id: LanguageMode; label: string }> = [
 const INPUT_MODES: Array<{ id: VoiceInputMode; label: string }> = [
   { id: 'push_to_talk', label: 'Hold Mic' },
   { id: 'tap_to_talk', label: 'Tap Mic' },
-  { id: 'wake_word', label: 'Hey JARVIS' },
+  { id: 'wake_word', label: 'Hey JEE JARVIS' },
 ];
 
 const LENGTH_OPTIONS: Array<{ id: ResponseLengthPreference; label: string }> = [
@@ -330,6 +335,17 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
     budgetExceeded: boolean;
   } | null>(null);
   const [savingPrefs, setSavingPrefs] = useState<boolean>(false);
+  const [adaptiveProfile, setAdaptiveProfile] = useState<AdaptiveProfile | null>(null);
+  const [resettingAdaptive, setResettingAdaptive] = useState<boolean>(false);
+  const [exportingData, setExportingData] = useState<boolean>(false);
+  const [performanceSnap, setPerformanceSnap] = useState<SystemPerformanceSnapshot | null>(null);
+  const [capabilitySummary, setCapabilitySummary] = useState<{
+    total: number;
+    availableCount: number;
+    groupsCount: number;
+  } | null>(null);
+  const [runningRecovery, setRunningRecovery] = useState<boolean>(false);
+  const [recoveryStatus, setRecoveryStatus] = useState<string | null>(null);
 
   const loadProviders = React.useCallback(async (forceHealth = false) => {
     setLoadingProviders(true);
@@ -407,12 +423,41 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
     }
   }, []);
 
+  const loadAdaptiveAndDiagnostics = React.useCallback(async () => {
+    try {
+      const hdrs = hybridSyncClient.getAuthHeaders();
+      const [prof, perfRes, capRes] = await Promise.all([
+        memoryService.getAdaptiveProfile(),
+        fetch('/api/system/performance', { credentials: 'include', headers: hdrs }),
+        fetch('/api/capabilities?limit=1', { credentials: 'include', headers: hdrs }),
+      ]);
+      if (prof) setAdaptiveProfile(prof);
+      if (perfRes.ok) {
+        const d = await perfRes.json();
+        if (d?.performance) setPerformanceSnap(d.performance);
+      }
+      if (capRes.ok) {
+        const d = await capRes.json();
+        if (d?.stats) {
+          setCapabilitySummary({
+            total: Number(d.stats.total || 0),
+            availableCount: Number(d.stats.availableCount || 0),
+            groupsCount: Number(d.stats.groupsCount || 0),
+          });
+        }
+      }
+    } catch {
+      // ignore offline
+    }
+  }, []);
+
   React.useEffect(() => {
     if (isOpen && showAdvanced) {
       void loadProviders(false);
       void loadMemories(memoryQuery);
       void loadModelsAndBudget();
       void loadToolsPanelData();
+      void loadAdaptiveAndDiagnostics();
     }
   }, [
     isOpen,
@@ -421,6 +466,7 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
     loadMemories,
     loadModelsAndBudget,
     loadToolsPanelData,
+    loadAdaptiveAndDiagnostics,
     memoryQuery,
   ]);
 
@@ -817,7 +863,7 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={jarvisAngelLogo}
-                  alt="J.A.R.V.I.S. Angel Logo"
+                  alt="JEE JARVIS Guardian Angel Logo"
                   referrerPolicy="no-referrer"
                   className="w-9 h-9 rounded-xl object-cover border border-cyan-400/30 shrink-0"
                 />
@@ -826,11 +872,11 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                 </span>
               </div>
               <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-                Core v3.0
+                2.0 Core
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Just A Rather Very Intelligent System — General-purpose personal AI assistant for reasoning, coding, live research, document & vision analysis, productivity, and optional STEM study.
+              THE INTELLIGENT PERSONAL AI ASSISTANT — Advanced personal AI operating system for reasoning, coding, live research, document &amp; vision analysis, productivity, and adaptive STEM learning.
             </p>
             <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>{CREATOR_IDENTITY.developerCredit}</span>
@@ -996,7 +1042,7 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                         type="button"
                         onClick={async () => {
                           const sent = await sendCrossPlatformNotification(
-                            'J.A.R.V.I.S. Sync Active',
+                            'JEE JARVIS Sync Active',
                             'Cross-device reminders and alerts are operational.'
                           );
                           setSyncNotice(
@@ -1170,7 +1216,7 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                     </div>
                   ) : (
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Connect with Google OAuth 2.0 so JARVIS can read, search, and summarize your emails. Read-only access is requested by default.
+                      Connect with Google OAuth 2.0 so JEE JARVIS can read, search, and summarize your emails. Read-only access is requested by default.
                     </p>
                   )}
                 </div>
@@ -1626,7 +1672,7 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                     type="text"
                     value={newNoteText}
                     onChange={(e) => setNewNoteText(e.target.value)}
-                    placeholder="Add a note for JARVIS to remember..."
+                    placeholder="Add a note for JEE JARVIS to remember..."
                     className="flex-1 min-w-0 bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
                   />
                   <button
@@ -1699,6 +1745,72 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                         </div>
                       </div>
                     ))
+                  )}
+                </div>
+
+                {/* Adaptive AI Profile & Data Export */}
+                <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                      Adaptive Personalization
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={exportingData}
+                        onClick={async () => {
+                          setExportingData(true);
+                          try {
+                            const exported = await memoryService.exportWorkspaceData();
+                            if (exported) {
+                              const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = 'jee-jarvis-export.json';
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            }
+                          } finally {
+                            setExportingData(false);
+                          }
+                        }}
+                        className="text-[11px] text-sky-700 dark:text-cyan-300 hover:underline inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <Download className="w-3 h-3" />
+                        {exportingData ? 'Exporting...' : 'Export JSON'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resettingAdaptive}
+                        onClick={async () => {
+                          setResettingAdaptive(true);
+                          try {
+                            const reset = await memoryService.resetAdaptiveProfile();
+                            if (reset) setAdaptiveProfile(reset);
+                          } finally {
+                            setResettingAdaptive(false);
+                          }
+                        }}
+                        className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+                  {adaptiveProfile && (
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                      <span>Level: {adaptiveProfile.technicalLevel}</span>
+                      <span>Length: {adaptiveProfile.preferredLength}</span>
+                      <span>Style: {adaptiveProfile.explanationStyle.replace(/_/g, ' ')}</span>
+                      <span>Signals: {adaptiveProfile.signalCount}</span>
+                      {adaptiveProfile.commonSubjects.length > 0 && (
+                        <span className="col-span-2 truncate text-slate-500 dark:text-slate-400">
+                          Focus: {adaptiveProfile.commonSubjects.slice(0, 4).join(', ')}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -2192,6 +2304,73 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                       })}
                   </div>
                 )}
+                {/* Performance, Capability Registry & Safe Recovery */}
+                <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+                      Performance & Capabilities
+                    </span>
+                    <button
+                      type="button"
+                      disabled={runningRecovery}
+                      onClick={async () => {
+                        setRunningRecovery(true);
+                        setRecoveryStatus(null);
+                        try {
+                          const res = await fetch('/api/diagnostics/recover', {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: hybridSyncClient.getAuthHeaders({ 'Content-Type': 'application/json' }),
+                          });
+                          const d = await res.json().catch(() => ({}));
+                          if (d?.performance) setPerformanceSnap(d.performance);
+                          setRecoveryStatus(
+                            d?.ok
+                              ? `Recovered (${d.clearedCooldowns ?? 0} cooldowns, ${d.clearedCacheEntries ?? 0} cache cleared)`
+                              : 'Recovery completed with warnings.'
+                          );
+                          await loadProviders(true);
+                        } catch {
+                          setRecoveryStatus('Unable to reach recovery endpoint.');
+                        } finally {
+                          setRunningRecovery(false);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-cyan-200 text-[10.5px] font-medium disabled:opacity-50"
+                    >
+                      {runningRecovery ? 'Recovering...' : 'Run Safe Recovery'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                    <span>
+                      Capabilities:{' '}
+                      {capabilitySummary
+                        ? `${capabilitySummary.availableCount}/${capabilitySummary.total}`
+                        : '1,050+'}
+                    </span>
+                    <span>
+                      Domains: {capabilitySummary ? capabilitySummary.groupsCount : '35+'}
+                    </span>
+                    <span>
+                      Avg TTFT: {performanceSnap?.avgTtftMs ? `${performanceSnap.avgTtftMs}ms` : '—'}
+                    </span>
+                    <span>
+                      Avg Total: {performanceSnap?.avgLatencyMs ? `${performanceSnap.avgLatencyMs}ms` : '—'}
+                    </span>
+                    <span>
+                      Cache Hits: {performanceSnap ? performanceSnap.cacheHits : 0}
+                    </span>
+                    <span>
+                      Requests: {performanceSnap ? performanceSnap.totalRequests : 0}
+                    </span>
+                  </div>
+                  {recoveryStatus && (
+                    <div className="text-[10.5px] text-emerald-700 dark:text-emerald-300">
+                      {recoveryStatus}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

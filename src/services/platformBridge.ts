@@ -53,7 +53,7 @@ export function getPersistentDeviceId(): string {
 }
 
 export function getDeviceDisplayName(): string {
-  if (typeof window === 'undefined') return 'J.A.R.V.I.S. Client';
+  if (typeof window === 'undefined') return 'JEE JARVIS Client';
   try {
     const custom = localStorage.getItem(DEVICE_NAME_STORAGE_KEY);
     if (custom && custom.trim()) return custom.trim().slice(0, 64);
@@ -116,7 +116,7 @@ export async function requestNotificationPermissionSafely(): Promise<'granted' |
 
 export async function sendCrossPlatformNotification(title: string, body: string): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  const cleanTitle = String(title || 'J.A.R.V.I.S.').slice(0, 100);
+  const cleanTitle = String(title || 'JEE JARVIS').slice(0, 100);
   const cleanBody = String(body || '').slice(0, 280);
 
   if (isTauriRuntime()) {

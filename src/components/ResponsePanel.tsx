@@ -13,6 +13,7 @@ import {
   Globe,
   Mail,
   Pause,
+  Pencil,
   Play,
   RefreshCw,
   ShieldAlert,
@@ -66,6 +67,10 @@ interface ResponsePanelProps {
   researchReport?: ResearchReport | null;
   visionAnalysis?: VisionAnalysisResult | null;
   transcriptCorrection?: TranscriptCorrectionMeta | null;
+  onRegenerate?: () => void;
+  onEditPrompt?: () => void;
+  activeCapability?: { id: string; name: string; group: string } | null;
+  lastTtftMs?: number | null;
 }
 
 function renderKatexMarkup(latex: string, displayMode: boolean): string {
@@ -371,6 +376,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
     onRetryConnection,
     lastReplySources,
     lastRouting,
+    lastLatencyMs,
     smartBoardMode,
     isSpeaking = false,
     isVoicePaused = false,
@@ -388,6 +394,10 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
     researchReport,
     visionAnalysis,
     transcriptCorrection,
+    onRegenerate,
+    onEditPrompt,
+    activeCapability,
+    lastTtftMs,
   }) => {
     const [showResearchDetails, setShowResearchDetails] = useState(false);
     const [showOcrText, setShowOcrText] = useState(false);
@@ -443,6 +453,30 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            {lastUserPrompt && !isProcessing && onEditPrompt && (
+              <button
+                type="button"
+                onClick={onEditPrompt}
+                aria-label="Edit prompt"
+                title="Edit prompt"
+                className="h-9 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline text-[11px]">Edit</span>
+              </button>
+            )}
+            {lastUserPrompt && !isProcessing && onRegenerate && (
+              <button
+                type="button"
+                onClick={onRegenerate}
+                aria-label="Regenerate response"
+                title="Regenerate response"
+                className="h-9 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline text-[11px]">Retry</span>
+              </button>
+            )}
             {lastAssistantReply && !isProcessing && (
               <button
                 type="button"
@@ -634,11 +668,19 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
 
             <div className="text-slate-900 dark:text-slate-100 max-h-[38dvh] sm:max-h-[44dvh] overflow-y-auto pr-1 select-text">
               {lastAssistantReply ? (
-                <FormattedReplyText
-                  text={lastAssistantReply}
-                  smartBoardMode={smartBoardMode}
-                  onOpenCodePreview={onOpenCodePreview}
-                />
+                <>
+                  <FormattedReplyText
+                    text={lastAssistantReply}
+                    smartBoardMode={smartBoardMode}
+                    onOpenCodePreview={onOpenCodePreview}
+                  />
+                  {isProcessing && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block w-1.5 h-4 align-text-bottom ml-1 bg-sky-600 dark:bg-cyan-400 animate-pulse"
+                    />
+                  )}
+                </>
               ) : isProcessing ? (
                 <p className="text-sm text-center text-slate-500 dark:text-slate-400 py-2">
                   Waiting for first response tokens...
@@ -782,6 +824,25 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
                     </a>
                   </React.Fragment>
                 ))}
+              </div>
+            )}
+            {(activeCapability?.name || lastRouting?.capabilityName || typeof lastTtftMs === 'number' || typeof lastLatencyMs === 'number') && (
+              <div className="pt-1.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span className="truncate">
+                  {activeCapability?.name || lastRouting?.capabilityName || 'Conversational Engine'}
+                </span>
+                <span className="shrink-0">
+                  {typeof (lastTtftMs ?? lastRouting?.ttftMs) === 'number'
+                    ? `${Math.round(lastTtftMs ?? lastRouting?.ttftMs ?? 0)}ms TTFT`
+                    : ''}
+                  {typeof (lastTtftMs ?? lastRouting?.ttftMs) === 'number' && typeof lastLatencyMs === 'number' ? ' · ' : ''}
+                  {typeof lastLatencyMs === 'number'
+                    ? lastLatencyMs >= 1000
+                      ? `${(lastLatencyMs / 1000).toFixed(2)}s total`
+                      : `${lastLatencyMs}ms total`
+                    : ''}
+                  {lastRouting?.cached ? ' · Cached' : ''}
+                </span>
               </div>
             )}
           </div>

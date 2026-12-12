@@ -915,7 +915,7 @@ export class PcControlEngine {
         ok: false,
         status: 'blocked',
         executor: 'server_sandbox',
-        message: 'Action blocked: raw shell syntax and command chaining are disallowed by the JARVIS security allowlist.',
+        message: 'Action blocked: raw shell syntax and command chaining are disallowed by the JEE JARVIS security allowlist.',
       };
     }
 
@@ -1368,7 +1368,7 @@ export class PcControlEngine {
             ok: false,
             status: 'blocked',
             executor: 'server_sandbox',
-            message: `Application "${appName}" is not in JARVIS's approved application allowlist.`,
+            message: `Application "${appName}" is not in JEE JARVIS's approved application allowlist.`,
           };
         }
         const companionEndpoint =
@@ -1637,7 +1637,7 @@ export class PcControlEngine {
           data: { ...softwareVolumeState, osSynced: compRes.ok },
           message: compRes.ok
             ? `System volume updated: ${softwareVolumeState.muted ? 'Muted' : `${softwareVolumeState.level}%`}.`
-            : `JARVIS audio preference set to ${softwareVolumeState.muted ? 'Muted' : `${softwareVolumeState.level}%`} (Windows system mixer updates when Local Companion is paired).`,
+            : `JEE JARVIS audio preference set to ${softwareVolumeState.muted ? 'Muted' : `${softwareVolumeState.level}%`} (Windows system mixer updates when Local Companion is paired).`,
         };
       }
 

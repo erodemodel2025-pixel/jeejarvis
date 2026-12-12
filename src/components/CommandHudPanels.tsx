@@ -43,7 +43,7 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
     <div
       onClick={onComplete}
       role="status"
-      aria-label="J.A.R.V.I.S. initialization sequence. Click or press Escape to skip."
+      aria-label="JEE JARVIS initialization sequence. Click or press Escape to skip."
       className="fixed inset-0 z-50 bg-[#03060d]/95 backdrop-blur-md flex flex-col items-center justify-center p-6 cursor-pointer select-none animate-fade-in"
     >
       <div className="w-full max-w-sm border border-cyan-500/25 bg-[#070d19]/90 rounded-2xl p-6 space-y-4 shadow-2xl">
@@ -51,12 +51,12 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
           <div className="flex items-center gap-2.5">
             <img
               src={jarvisAngelLogo}
-              alt="J.A.R.V.I.S. Angel Emblem"
+              alt="JEE JARVIS Emblem"
               referrerPolicy="no-referrer"
               className="w-7 h-7 rounded-lg object-cover border border-cyan-400/30 shrink-0"
             />
             <span className="font-['Chakra_Petch'] text-sm font-semibold tracking-[0.24em] text-white">
-              J.A.R.V.I.S. OS
+              JEE JARVIS
             </span>
           </div>
           <span className="font-mono text-[10px] tracking-[0.18em] text-cyan-400">
