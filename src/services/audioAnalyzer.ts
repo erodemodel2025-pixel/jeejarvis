@@ -129,12 +129,16 @@ class AudioAnalyzerService {
       try {
         await Promise.race([
           this.audioContext.resume(),
-          new Promise<void>((resolve) => setTimeout(resolve, 80)),
+          new Promise<void>((resolve) => setTimeout(resolve, 120)),
         ]);
       } catch {
         // ignore resume errors
       }
     }
+  }
+
+  public canPlayRoutedAudio(): boolean {
+    return Boolean(this.audioContext && this.audioContext.state === 'running');
   }
 
   private async ensureVadWorkletLoaded(): Promise<boolean> {

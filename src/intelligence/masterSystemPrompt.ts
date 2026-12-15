@@ -32,6 +32,7 @@ export interface MasterPromptParams {
   crossChatContext?: string;
   isChallenge?: boolean;
   userClaimedValue?: string | null;
+  emotionalGuidance?: string;
 }
 
 const DOMAIN_BEHAVIOR_RULES: Record<QuestionDomain, string> = {
@@ -198,6 +199,7 @@ export function buildMasterSystemPrompt(params: MasterPromptParams = {}): string
       ? PERSONALITY_STYLE_CATALOG[params.personalityStyle].directive
       : '',
     params.specialistAgentHint || '',
+    params.emotionalGuidance ? `[EMOTIONAL & COGNITIVE CONTEXT]: ${params.emotionalGuidance}` : '',
     `DELIVERY & LENGTH: ${lengthGuide} Give the direct answer first, use clear structured formatting without robotic filler ("Certainly!", "As an AI", "Great question!"), and avoid repeating the same conclusion twice.`,
     educationalStructure,
     `HONESTY & ANTI-HALLUCINATION PROTOCOL:

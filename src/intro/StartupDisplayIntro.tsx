@@ -1,10 +1,18 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import jarvisGuardianLogo from '../assets/images/jarvis_guardian_logo.png';
-
-export type StartupIntroStage = 'initializing' | 'ready' | 'fading';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Volume2, VolumeX, SkipForward } from 'lucide-react';
+import { DotTitleStage } from './DotTitleStage';
+import {
+  DISPLAY_INTRO_AUDIO_DURATION_SEC,
+  DISPLAY_INTRO_AUDIO_SRC,
+  DISPLAY_INTRO_TOTAL_END_SEC,
+  evaluateIntroVisualState,
+  type IntroVisualState,
+} from './displayIntroTimeline';
+import { markIntroPlayedThisSession } from './displayIntroPreference';
 
 interface StartupDisplayIntroProps {
   isMuted?: boolean;
+  onToggleMute?: () => void;
   reducedMotion?: boolean;
   onComplete: () => void;
 }
@@ -20,27 +28,27 @@ class IntroErrorBoundary extends React.Component<
   }
 
   public componentDidCatch() {
-    // Recover gracefully without trapping startup UI
+    // Recover cleanly without blocking user entry
   }
 
   public render() {
     if (this.state.hasError) {
       return (
         <div
-          className="fixed inset-0 z-[100] w-full h-[100dvh] bg-[#030712] flex flex-col items-center justify-center gap-4 p-6 select-none"
+          className="fixed inset-0 z-[100] w-full h-[100dvh] bg-black flex flex-col items-center justify-center gap-4 p-6 select-none"
           role="dialog"
           aria-modal="true"
           aria-label="JEE JARVIS Startup Recovery"
         >
           <p className="text-xs font-mono text-slate-400 text-center">
-            Startup animation skipped.
+            Startup intro skipped cleanly.
           </p>
           <button
             type="button"
             onClick={this.props.onRecover}
             className="min-h-[42px] px-5 py-2.5 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-xs font-mono text-cyan-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
-            Continue to JEE JARVIS
+            Enter JEE JARVIS
           </button>
         </div>
       );
@@ -50,37 +58,123 @@ class IntroErrorBoundary extends React.Component<
 }
 
 const StartupDisplayIntroInner: React.FC<StartupDisplayIntroProps> = ({
+  isMuted = false,
+  onToggleMute,
   reducedMotion = false,
   onComplete,
 }) => {
-  const [stage, setStage] = useState<StartupIntroStage>('initializing');
-  const [progress, setProgress] = useState<number>(reducedMotion ? 100 : 12);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rafRef = useRef<number | null>(null);
   const finishedRef = useRef<boolean>(false);
+  const currentTimeRef = useRef<number>(reducedMotion ? 16.5 : 0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+
+  const [localMuted, setLocalMuted] = useState<boolean>(isMuted);
+  const effectiveMuted = onToggleMute ? isMuted : localMuted;
+
+  const [currentTimeSec, setCurrentTimeSec] = useState<number>(() => (reducedMotion ? 16.5 : 0));
+  const [autoplayBlocked, setAutoplayBlocked] = useState<boolean>(false);
+  const [audioLoadError, setAudioLoadError] = useState<boolean>(false);
+
+  const visualState: IntroVisualState = useMemo(
+    () => evaluateIntroVisualState(currentTimeSec, reducedMotion),
+    [currentTimeSec, reducedMotion]
+  );
+
+  const stopAudio = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const audio = audioRef.current;
+    if (audio) {
+      try {
+        audio.pause();
+      } catch {
+        // ignore audio pause errors
+      }
+    }
+  }, []);
 
   const finishIntro = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    markIntroPlayedThisSession();
+    stopAudio();
     onCompleteRef.current?.();
-  }, []);
+  }, [stopAudio]);
 
+  // Sync mute state cleanly to <audio>
   useEffect(() => {
-    const readyMs = reducedMotion ? 120 : 850;
-    const fadeMs = reducedMotion ? 220 : 1550;
-    const doneMs = reducedMotion ? 320 : 1820;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.muted = effectiveMuted;
+    }
+  }, [effectiveMuted]);
 
-    const pTimer = window.setTimeout(() => setProgress(62), reducedMotion ? 40 : 280);
-    const readyTimer = window.setTimeout(() => {
-      setStage('ready');
-      setProgress(100);
-    }, readyMs);
-    const fadeTimer = window.setTimeout(() => {
-      setStage('fading');
-    }, fadeMs);
-    const doneTimer = window.setTimeout(() => {
-      finishIntro();
-    }, doneMs);
+  // Attempt BGM playback on mount + run audio-synced master RAF clock with performance.now() fallback
+  useEffect(() => {
+    const audio = audioRef.current;
+    let cancelled = false;
+
+    if (audio && !reducedMotion) {
+      audio.muted = effectiveMuted;
+      audio.volume = 1;
+      try {
+        audio.currentTime = currentTimeRef.current;
+      } catch {
+        // ignore seek before metadata loaded
+      }
+      audio.play().catch(() => {
+        if (!cancelled) {
+          setAutoplayBlocked(true);
+        }
+      });
+    }
+
+    let fallbackStartPerf: number | null = null;
+    let fallbackBaseSec = currentTimeRef.current;
+
+    const tick = (now: number) => {
+      if (cancelled || finishedRef.current) return;
+      const el = audioRef.current;
+      let t = currentTimeRef.current;
+
+      if (el && !el.ended && !el.paused && !reducedMotion) {
+        t = el.currentTime;
+        fallbackStartPerf = null;
+        if (!effectiveMuted) {
+          try {
+            const st = evaluateIntroVisualState(t, reducedMotion);
+            el.volume = st.audioFadeMultiplier;
+          } catch {
+            // ignore volume adjustment errors
+          }
+        }
+      } else {
+        if (fallbackStartPerf === null) {
+          fallbackStartPerf = now;
+          fallbackBaseSec =
+            el && el.ended
+              ? Math.max(currentTimeRef.current, el.duration || DISPLAY_INTRO_AUDIO_DURATION_SEC)
+              : currentTimeRef.current;
+        }
+        t = fallbackBaseSec + (now - fallbackStartPerf) / 1000;
+      }
+
+      currentTimeRef.current = t;
+      setCurrentTimeSec(t);
+
+      if (t >= DISPLAY_INTRO_TOTAL_END_SEC) {
+        finishIntro();
+        return;
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
@@ -91,106 +185,93 @@ const StartupDisplayIntroInner: React.FC<StartupDisplayIntroProps> = ({
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      clearTimeout(pTimer);
-      clearTimeout(readyTimer);
-      clearTimeout(fadeTimer);
-      clearTimeout(doneTimer);
+      cancelled = true;
       window.removeEventListener('keydown', onKeyDown);
+      stopAudio();
     };
-  }, [finishIntro, reducedMotion]);
+    // Run clock once per mount; mute updates flow through audio.muted effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishIntro, reducedMotion, stopAudio]);
 
-  const greetingText =
-    stage === 'initializing'
-      ? 'Initializing JEE JARVIS...'
-      : 'Your intelligent assistant is ready.';
+  const handleEnableAudio = useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      if (onToggleMute && isMuted) {
+        onToggleMute();
+      } else if (!onToggleMute && localMuted) {
+        setLocalMuted(false);
+      }
+      audio.muted = false;
+      audio.currentTime = Math.min(currentTimeRef.current, DISPLAY_INTRO_AUDIO_DURATION_SEC - 0.5);
+      await audio.play();
+      setAutoplayBlocked(false);
+    } catch {
+      setAutoplayBlocked(true);
+    }
+  }, [isMuted, localMuted, onToggleMute]);
+
+  const handleMuteClick = useCallback(() => {
+    if (onToggleMute) {
+      onToggleMute();
+    } else {
+      setLocalMuted((prev) => !prev);
+    }
+  }, [onToggleMute]);
+
+  // Smooth crossfade out into main JEE JARVIS orb between 18.5s and 20.0s
+  const overlayOpacity = Math.max(0, Math.min(1, 1 - visualState.orbOpacity));
 
   return (
     <div
-      onClick={finishIntro}
       role="dialog"
       aria-modal="true"
-      aria-label="JEE JARVIS Startup Introduction"
-      className={`fixed inset-0 z-[100] w-full h-[100dvh] bg-[#030712] text-slate-100 flex flex-col items-center justify-center p-6 overflow-hidden select-none cursor-pointer transition-all duration-300 ${
-        stage === 'fading' ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'
-      }`}
+      aria-label="JEE JARVIS Cinematic Intro"
+      style={{ opacity: overlayOpacity }}
+      className="fixed inset-0 z-[100] w-full h-[100dvh] bg-black overflow-hidden select-none transition-opacity duration-150"
     >
-      {/* Subtle Blue & Cyan Ambient Lighting */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(14,165,233,0.20)_0%,rgba(29,78,216,0.10)_32%,rgba(3,7,18,0)_68%)]"
+      <audio
+        ref={audioRef}
+        src={DISPLAY_INTRO_AUDIO_SRC}
+        preload="auto"
+        onError={() => setAudioLoadError(true)}
       />
 
-      {/* Instant Skip Button */}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          finishIntro();
-        }}
-        className="absolute top-4 right-4 z-20 min-h-[42px] px-4 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.12] text-xs font-mono text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-      >
-        Skip
-      </button>
+      {/* Restored Rajini-style glowing blue LED dot-matrix stage */}
+      <DotTitleStage visualState={visualState} className="w-full h-full" />
 
-      <div className="relative z-10 w-full max-w-md flex flex-col items-center text-center gap-6">
-        {/* Glowing Futuristic AI Orb + Guardian Emblem */}
-        <div className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center">
-          {!reducedMotion && (
-            <>
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full border border-cyan-400/35 animate-[spin_10s_linear_infinite] shadow-[0_0_50px_rgba(34,211,238,0.22)]"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-3 rounded-full border border-blue-400/30 border-dashed animate-[spin_14s_linear_infinite_reverse]"
-              />
-            </>
-          )}
-          <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(56,189,248,0.35),rgba(15,23,42,0.92)_72%)] border border-cyan-300/45 shadow-[0_0_42px_rgba(56,189,248,0.38)] flex items-center justify-center overflow-hidden">
-            <img
-              src={jarvisGuardianLogo}
-              alt="JEE JARVIS Emblem"
-              referrerPolicy="no-referrer"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover"
-            />
-          </div>
-        </div>
-
-        {/* Official Brand Title & Subtitle */}
-        <div className="space-y-2">
-          <h1 className="font-brand text-3xl sm:text-4xl font-bold tracking-[0.22em] text-white">
-            JEE JARVIS
-          </h1>
-          <p className="font-mono text-[11px] sm:text-xs tracking-[0.24em] text-cyan-300/90 uppercase">
-            THE INTELLIGENT PERSONAL AI ASSISTANT
-          </p>
-        </div>
-
-        {/* Dynamic Initialization Sequence */}
-        <div className="w-full max-w-xs space-y-2.5">
-          <p
-            aria-live="polite"
-            className={`text-sm font-medium transition-colors duration-200 ${
-              stage === 'ready' ? 'text-cyan-200' : 'text-slate-300'
-            }`}
+      {/* Minimal unobtrusive controls (Mute / Unmute + Enable Audio if blocked + Skip Intro) */}
+      <div className="fixed top-4 right-4 z-20 flex items-center gap-2">
+        {autoplayBlocked && !audioLoadError && !reducedMotion && !effectiveMuted && (
+          <button
+            type="button"
+            onClick={() => void handleEnableAudio()}
+            className="min-h-[38px] px-3.5 rounded-full border border-cyan-400/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-xs font-medium text-cyan-200 inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap"
           >
-            {greetingText}
-          </p>
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Enable Audio</span>
+          </button>
+        )}
 
-          <div className="w-full h-1 rounded-full bg-slate-800/90 overflow-hidden">
-            <div
-              style={{ width: `${progress}%` }}
-              className="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-sky-300 transition-all duration-500 ease-out"
-            />
-          </div>
+        <button
+          type="button"
+          onClick={handleMuteClick}
+          aria-label={effectiveMuted ? 'Unmute intro music' : 'Mute intro music'}
+          title={effectiveMuted ? 'Unmute intro music' : 'Mute intro music'}
+          className="min-h-[38px] px-3 rounded-full border border-white/15 bg-black/60 hover:bg-white/10 text-xs text-slate-300 hover:text-white inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap"
+        >
+          {effectiveMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          <span className="hidden sm:inline">{effectiveMuted ? 'Unmute' : 'Mute'}</span>
+        </button>
 
-          <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-slate-500 tabular-nums">
-            <span>{stage === 'initializing' ? 'Core Sync' : 'Systems Ready'}</span>
-            <span aria-hidden="true">·</span>
-            <span>Tap anywhere to enter</span>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={finishIntro}
+          className="min-h-[38px] px-3.5 rounded-full border border-white/15 bg-black/60 hover:bg-white/15 text-xs font-medium text-slate-200 hover:text-white inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap"
+        >
+          <span>Skip Intro</span>
+          <SkipForward className="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   );
@@ -198,7 +279,10 @@ const StartupDisplayIntroInner: React.FC<StartupDisplayIntroProps> = ({
 
 export const StartupDisplayIntro: React.FC<StartupDisplayIntroProps> = (props) => {
   return (
-    <IntroErrorBoundary onRecover={props.onComplete}>
+    <IntroErrorBoundary onRecover={() => {
+      markIntroPlayedThisSession();
+      props.onComplete();
+    }}>
       <StartupDisplayIntroInner {...props} />
     </IntroErrorBoundary>
   );

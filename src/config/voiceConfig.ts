@@ -51,3 +51,44 @@ export function normalizeFishVoiceId(raw?: string | null): string {
   if (queryMatch?.[1]) return queryMatch[1];
   return trimmed.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128);
 }
+
+export function isValidFishVoiceId(raw?: string | null): boolean {
+  const normalized = normalizeFishVoiceId(raw);
+  if (!normalized) return false;
+  if (REMOVED_LEGACY_FISH_VOICE_IDS.has(normalized)) return false;
+  return /^[A-Za-z0-9_-]{8,128}$/.test(normalized);
+}
+
+export const VALID_FISH_MODELS = new Set([
+  's3-pro',
+  's3-pro-free',
+  's2.1-pro',
+  's2.1-pro-free',
+  's2-pro',
+  's2-standard',
+  'drama-3',
+  's1',
+  'speech-1.6',
+  'speech-1.5',
+]);
+
+export function normalizeFishModel(raw?: string | null): string {
+  const cleaned = (raw || '').trim().toLowerCase();
+  if (VALID_FISH_MODELS.has(cleaned)) {
+    return cleaned === 's2-standard' ? 's2-pro' : cleaned;
+  }
+  return 's2-pro';
+}
+
+export function getFishVoiceDisplayName(
+  voiceId?: string | null,
+  extraVoices?: FishVoiceOption[]
+): string {
+  const normalized = normalizeFishVoiceId(voiceId);
+  if (!normalized) return 'Unselected';
+  const match =
+    FISH_VOICE_PRESETS.find((v) => v.id === normalized) ||
+    extraVoices?.find((v) => v.id === normalized);
+  return match?.name || `Custom (${normalized.slice(0, 8)}...)`;
+}
+

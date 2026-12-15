@@ -60,8 +60,17 @@ import { VoiceManager } from './managers/voiceManager';
 import { detectQueryLanguage } from './intelligence/queryNormalizer';
 import { correctTamilTranscript } from './intelligence/tamilTextCorrector';
 import { buildDailyJeeMission, detectJeeCommand, DailyMissionPlan } from './jee/jeeIntelligenceEngine';
-import { readDisplayIntroPreference, writeDisplayIntroPreference } from './intro/displayIntroPreference';
+import {
+  clearIntroPlayedThisSession,
+  hasCompletedFirstRunOnboarding,
+  hasIntroPlayedThisSession,
+  markIntroPlayedThisSession,
+  readDisplayIntroPreference,
+  writeDisplayIntroPreference,
+} from './intro/displayIntroPreference';
 import { StartupDisplayIntro } from './intro/StartupDisplayIntro';
+import { REMOVED_LEGACY_FISH_VOICE_IDS, normalizeFishVoiceId } from './config/voiceConfig';
+import { checkForNewGmailMessages, readGmailNotificationSettings } from './services/gmailNotificationService';
 import {
   AnswerCardData,
   ApiProviderId,
@@ -77,6 +86,7 @@ import {
   DocumentAttachment,
   EducationBoard,
   EmailComposePreview,
+  FishTtsDiagnostics,
   FishVoiceOption,
   HudIntensity,
   ImageAttachmentInput,
@@ -142,6 +152,9 @@ const JeeAnalyticsProfileView = lazy(() =>
 );
 const FocusTimerView = lazy(() =>
   import('./components/FocusTimerView').then((m) => ({ default: m.FocusTimerView }))
+);
+const FirstRunOnboardingModal = lazy(() =>
+  import('./components/FirstRunOnboardingModal').then((m) => ({ default: m.FirstRunOnboardingModal }))
 );
 
 const EMAIL_WORKSPACE_WIDGET_DEFS: WidgetDefinition[] = [
@@ -249,7 +262,12 @@ export default function App() {
     }
   });
   const [displayIntro, setDisplayIntro] = useState<boolean>(() => readDisplayIntroPreference());
-  const [showStartupIntro, setShowStartupIntro] = useState<boolean>(() => readDisplayIntroPreference());
+  const [showStartupIntro, setShowStartupIntro] = useState<boolean>(
+    () => readDisplayIntroPreference() && !hasIntroPlayedThisSession()
+  );
+  const [showOnboardingModal, setShowOnboardingModal] = useState<boolean>(
+    () => !readDisplayIntroPreference() && !hasCompletedFirstRunOnboarding()
+  );
 
   const [lastUserPrompt, setLastUserPrompt] = useState<string>('');
   const [lastTranscriptCorrection, setLastTranscriptCorrection] = useState<TranscriptCorrectionMeta | null>(null);
@@ -361,6 +379,7 @@ export default function App() {
 
   const [availableVoices, setAvailableVoices] = useState<FishVoiceOption[]>([]);
   const [selectedVoiceId, setSelectedVoiceId] = useState<string>(() => voiceEngine.getSelectedVoiceId());
+  const [ttsDiagnostics, setTtsDiagnostics] = useState<FishTtsDiagnostics>(() => voiceEngine.getDiagnostics());
 
   const inputFormRef = useRef<HTMLFormElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
@@ -573,6 +592,10 @@ export default function App() {
     voiceController.setOverlayLocked(activeOverlay === 'mock' || showStartupIntro);
   }, [activeOverlay, showStartupIntro]);
 
+  useEffect(() => {
+    return voiceEngine.subscribeDiagnostics(setTtsDiagnostics);
+  }, []);
+
   const refreshJeeData = useCallback(async () => {
     try {
       const [profRes, anaRes, revRes] = await Promise.all([
@@ -664,6 +687,20 @@ export default function App() {
           if (cancelled) return;
           if (prefs.preferredLanguage) setLanguageMode(prefs.preferredLanguage);
           if (prefs.voiceMode && prefs.voiceMode !== 'mock') setVoiceMode(prefs.voiceMode);
+          if (prefs.selectedVoiceId) {
+            const hasLocalVoice = (() => {
+              try {
+                return Boolean(localStorage.getItem('jeejarvis_fish_voice_id'));
+              } catch {
+                return false;
+              }
+            })();
+            const normPrefVoice = normalizeFishVoiceId(prefs.selectedVoiceId);
+            if (!hasLocalVoice && normPrefVoice && !REMOVED_LEGACY_FISH_VOICE_IDS.has(normPrefVoice)) {
+              const applied = voiceEngine.setSelectedVoiceId(normPrefVoice);
+              setSelectedVoiceId(applied);
+            }
+          }
           if (prefs.intelligenceMode && prefs.intelligenceMode in INTELLIGENCE_MODES) {
             setIntelligenceMode(prefs.intelligenceMode);
           }
@@ -2178,13 +2215,25 @@ export default function App() {
   }, [activeOverlay, isMuted, showDevDrawer, showHistory, showHub, stopInteraction]);
 
   const handleSelectVoice = (voiceId: string, voiceName?: string) => {
+    voiceEngine.stopSpeaking();
     voiceEngine.unlockAudio();
     const applied = voiceEngine.setSelectedVoiceId(voiceId);
     setSelectedVoiceId(applied);
+    void memoryService.savePreferences({ selectedVoiceId: applied });
     const label = voiceName || availableVoices.find((v) => v.id === applied)?.name || `${applied.slice(0, 8)}...`;
-    setNoticeMessage(`Voice: ${label}`);
+    setNoticeMessage(`Voice selected: ${label}`);
     if (!isMuted && activeOverlay !== 'mock') {
-      voiceEngine.speakAIResponse(`Voice switched to ${label}.`, 'en');
+      void voiceEngine.speakAIResponse(`Voice switched to ${label}.`, 'en');
+    }
+  };
+
+  const handleTestVoice = async (voiceId: string, voiceName?: string, sampleText?: string) => {
+    const label = voiceName || availableVoices.find((v) => v.id === voiceId)?.name || `${voiceId.slice(0, 8)}...`;
+    const result = await voiceEngine.testVoiceSample(voiceId, label, sampleText);
+    if (!result.ok) {
+      setNoticeMessage(result.error || `Could not play Fish Audio sample for ${label}.`);
+    } else {
+      setNoticeMessage(`Tested Fish Audio voice: ${label} (${voiceId.slice(0, 8)}...)`);
     }
   };
 
@@ -2419,6 +2468,31 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [activeOverlay, isMuted, isOnline, showStartupIntro, speakResponse]);
 
+  // Opt-in Gmail unread email notification polling (silent baseline first, never auto-prompts OS notification)
+  useEffect(() => {
+    if (!isOnline || showStartupIntro || !gmailState.connected) return;
+    const notifSettings = readGmailNotificationSettings();
+    if (!notifSettings.enabled) return;
+
+    const runCheck = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (!readGmailNotificationSettings().enabled) return;
+      void checkForNewGmailMessages({
+        gmailConnected: gmailState.connected,
+        onAlert: (info) => {
+          setNoticeMessage(`${info.title}: ${info.body}`);
+        },
+      });
+    };
+
+    void checkForNewGmailMessages({
+      gmailConnected: gmailState.connected,
+      forceSeedOnly: true,
+    });
+    const timer = window.setInterval(runCheck, Math.max(15_000, notifSettings.pollIntervalMs || 45_000));
+    return () => window.clearInterval(timer);
+  }, [gmailState.connected, isOnline, showStartupIntro]);
+
   const handlePaste = (e: React.ClipboardEvent) => {
     const fileItems = Array.from(e.clipboardData.items).filter((it) => it.kind === 'file');
     fileItems.slice(0, 4).forEach((item) => {
@@ -2616,8 +2690,19 @@ export default function App() {
       {showStartupIntro && (
         <StartupDisplayIntro
           isMuted={isMuted}
+          onToggleMute={() => {
+            const next = !isMuted;
+            setIsMuted(next);
+            voiceEngine.setMuted(next);
+          }}
           reducedMotion={reducedMotion}
-          onComplete={() => setShowStartupIntro(false)}
+          onComplete={() => {
+            markIntroPlayedThisSession();
+            setShowStartupIntro(false);
+            if (!hasCompletedFirstRunOnboarding()) {
+              setShowOnboardingModal(true);
+            }
+          }}
         />
       )}
 
@@ -3425,6 +3510,8 @@ export default function App() {
             availableVoices={availableVoices}
             selectedVoiceId={selectedVoiceId}
             onSelectVoice={handleSelectVoice}
+            onTestVoice={handleTestVoice}
+            ttsDiagnostics={ttsDiagnostics}
             onAddCustomVoice={handleAddCustomVoice}
             isMuted={isMuted}
             onToggleMute={() => {
@@ -3453,6 +3540,13 @@ export default function App() {
               const next = !displayIntro;
               setDisplayIntro(next);
               writeDisplayIntroPreference(next);
+            }}
+            onReplayIntro={() => {
+              clearIntroPlayedThisSession();
+              setShowStartupIntro(true);
+            }}
+            onOpenOnboarding={() => {
+              setShowOnboardingModal(true);
             }}
             analytics={jeeAnalytics}
             mission={dailyMission}
@@ -3490,9 +3584,17 @@ export default function App() {
               companionClientService.disconnect();
               setNoticeMessage('Windows companion unpaired.');
             }}
+            onNotice={setNoticeMessage}
             onPreferencesSynced={(prefs: UserPreferences) => {
               if (prefs.preferredLanguage) setLanguageMode(prefs.preferredLanguage);
               if (prefs.voiceMode && prefs.voiceMode !== 'mock') setVoiceMode(prefs.voiceMode);
+              if (prefs.selectedVoiceId) {
+                const normPrefVoice = normalizeFishVoiceId(prefs.selectedVoiceId);
+                if (normPrefVoice && !REMOVED_LEGACY_FISH_VOICE_IDS.has(normPrefVoice)) {
+                  const applied = voiceEngine.setSelectedVoiceId(normPrefVoice);
+                  setSelectedVoiceId(applied);
+                }
+              }
               if (prefs.intelligenceMode && prefs.intelligenceMode in INTELLIGENCE_MODES) {
                 setIntelligenceMode(prefs.intelligenceMode);
               }
@@ -3507,6 +3609,14 @@ export default function App() {
               if (typeof prefs.offlineOllamaEnabled === 'boolean') setOfflineOllamaEnabled(prefs.offlineOllamaEnabled);
               if (prefs.ollamaModel) setOllamaModel(prefs.ollamaModel);
             }}
+          />
+        )}
+        {showOnboardingModal && !showStartupIntro && (
+          <FirstRunOnboardingModal
+            isOpen
+            onClose={() => setShowOnboardingModal(false)}
+            onConnectGmail={(includeSend, includeCalendar) => void handleConnectGmailInline(includeSend, includeCalendar)}
+            onNotice={setNoticeMessage}
           />
         )}
       </Suspense>

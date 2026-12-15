@@ -1,5 +1,5 @@
-import { VoiceState, FishVoiceOption } from '../types';
-import { fishAudioService, DEFAULT_FISH_VOICE_ID } from './fishAudioService';
+import type { FishTtsDiagnostics, FishVoiceOption, VoiceState } from '../types';
+import { fishAudioService, DEFAULT_FISH_VOICE_ID, type FishDiagnosticsListener } from './fishAudioService';
 import { audioAnalyzer } from './audioAnalyzer';
 import { speechSynthesisService } from './speechSynthesisService';
 import { SpeechFormatter } from '../engine/speechFormatter';
@@ -235,6 +235,51 @@ class JEEJARVISVoiceEngine {
     const voices = await fishAudioService.getAvailableVoices();
     this.primaryVoiceId = fishAudioService.getSelectedVoiceId();
     return voices;
+  }
+
+  public getDiagnostics(): FishTtsDiagnostics {
+    return fishAudioService.getDiagnostics();
+  }
+
+  public subscribeDiagnostics(listener: FishDiagnosticsListener): () => void {
+    return fishAudioService.subscribeDiagnostics(listener);
+  }
+
+  public async testVoiceSample(
+    voiceId: string,
+    voiceName?: string,
+    sampleText?: string
+  ): Promise<{ ok: boolean; usedFallback: boolean; error?: string; diagnostics: FishTtsDiagnostics }> {
+    this.stopSpeaking();
+    this.unlockAudio();
+    const utteranceId = ++this.currentUtteranceId;
+    this.setState('generating_voice', `Testing ${voiceName || voiceId.slice(0, 8)}...`);
+    const result = await fishAudioService.testVoiceSample(voiceId, voiceName, sampleText, {
+      onStart: () => {
+        if (utteranceId === this.currentUtteranceId) {
+          this.setState('speaking');
+        }
+      },
+      onEnd: () => {
+        if (utteranceId === this.currentUtteranceId) {
+          this.setState('idle');
+        }
+      },
+      onError: () => {
+        if (utteranceId === this.currentUtteranceId) {
+          this.setState('idle');
+        }
+      },
+      onInterrupted: () => {
+        if (utteranceId === this.currentUtteranceId) {
+          this.setState('idle');
+        }
+      },
+    });
+    if (!result.ok && utteranceId === this.currentUtteranceId) {
+      this.setState('idle');
+    }
+    return result;
   }
 
   public unlockAudio() {
@@ -682,6 +727,7 @@ class JEEJARVISVoiceEngine {
     if (utteranceId !== this.currentUtteranceId) return;
 
     this.setState('speaking', 'Voice service temporarily unavailable • Fallback active');
+    fishAudioService.reportBrowserFallbackPlayback(this.fallbackNotice || undefined);
 
     try {
       await speechSynthesisService.speak(

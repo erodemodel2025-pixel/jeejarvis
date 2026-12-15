@@ -61,6 +61,8 @@ import {
   detectProductResearchQuery,
   fetchAndBuildPreciousMetalResponse,
 } from '../tools/liveCommerceEngine';
+import { analyzeEmotionalContext } from '../intelligence/emotionalIntelligence';
+import { routeAndFetchUniversalApi } from '../intelligence/universalApiRegistry';
 
 export interface RouterTestOverrides {
   simulateGptUnavailable?: boolean;
@@ -3420,6 +3422,7 @@ async function executeRoutedChatCore(
     isChallenge: analysis.isChallenge,
   });
   const overrides = req.testOverrides;
+  const emotionalCtx = analyzeEmotionalContext(req.userText, req.conversationHistory || []);
 
   // 0. Unclear / too-short non-follow-up input
   if (analysis.detailedIntent === 'unclear_query') {
@@ -3626,6 +3629,53 @@ async function executeRoutedChatCore(
         verifiedAt: retrievedIso,
       },
     };
+  }
+
+  // 2B. UNIVERSAL KEYLESS PUBLIC API ROUTER (FX, Dictionary, npm Registry, GitHub Stats)
+  const hasRequestImageAttachment = Boolean(
+    req.imageAttachment?.data || (Array.isArray(req.images) && req.images.some((im) => im?.data))
+  );
+  if (!hasRequestImageAttachment) {
+    const apiRes = await routeAndFetchUniversalApi(req.userText, {
+      disableNetwork: Boolean(overrides?.simulateWebSearchFailure),
+    });
+    if (apiRes.matched && apiRes.reply) {
+      if (apiRes.ok) {
+        recordProviderSuccess('knowledge', Date.now() - start);
+      }
+      const normalizedFreshness = apiRes.freshness === 'cached' ? 'recent' : apiRes.freshness || 'fresh';
+      emitSentenceChunks(apiRes.reply, onChunk);
+      return {
+        reply: apiRes.reply,
+        sources: apiRes.sourceUrl
+          ? [
+              {
+                id: `API-${apiRes.providerId || 'PUBLIC'}`,
+                category: 'Live Public API',
+                sourceName: apiRes.providerName || 'Public API',
+                sourceUrl: apiRes.sourceUrl,
+                retrievalTimestamp: apiRes.retrievedAt,
+                verificationStatus: apiRes.verificationStatus || (apiRes.ok ? 'verified' : 'unverified'),
+                freshness: normalizedFreshness,
+              },
+            ]
+          : [],
+        needsLocationPermission: false,
+        routing: {
+          activeProvider: apiRes.providerId === 'free_dictionary' ? 'dictionary' : 'knowledge',
+          activeProviderName: apiRes.providerName || 'Universal API Router',
+          routingMode: apiMode,
+          intent: apiRes.providerId === 'free_dictionary' ? 'dictionary' : analysis.intent,
+          answerDepth: 'simple',
+          fallbackUsed: !apiRes.ok,
+          attemptedProviders: [apiRes.providerId === 'free_dictionary' ? 'dictionary' : 'knowledge'],
+          verificationStatus: apiRes.verificationStatus || (apiRes.ok ? 'verified' : 'unverified'),
+          freshness: normalizedFreshness,
+          verifiedAt: apiRes.retrievedAt,
+          cached: Boolean(apiRes.cached),
+        },
+      };
+    }
   }
 
   // 3. DETERMINISTIC CALCULATOR, EQUATIONS, CALCULUS, VECTORS & TNEA CUTOFF
@@ -3953,6 +4003,7 @@ async function executeRoutedChatCore(
       liveVerificationContext: liveContextBlock,
       isChallenge: analysis.isChallenge,
       userClaimedValue: analysis.userClaimedValue,
+      emotionalGuidance: emotionalCtx.toneGuidance,
     });
 
     const hasRequestImages = Boolean(
@@ -4232,6 +4283,7 @@ async function executeRoutedChatCore(
     summaryContext: req.summaryContext || undefined,
     memoryContext: req.userMemoryContext ? `\n[USER MEMORY]:\n${req.userMemoryContext.slice(0, 1200)}\n` : '',
     groundingContext,
+    emotionalGuidance: emotionalCtx.toneGuidance,
   });
 
   const visionDirective = hasRequestImages

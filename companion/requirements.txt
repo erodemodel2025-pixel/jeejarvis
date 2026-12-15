@@ -9,3 +9,4 @@ pycaw>=20240210; sys_platform == 'win32'
 comtypes>=1.4.0; sys_platform == 'win32'
 pyautogui>=0.9.54
 SpeechRecognition>=3.10.4
+pynput>=1.7.7

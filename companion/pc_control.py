@@ -5,6 +5,10 @@ Enforces strict allowlists, shell=False execution, and directory confinement.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import io
+import json
 import os
 import platform
 import re
@@ -25,6 +29,7 @@ from companion.config import (
     APPROVED_KEY_SHORTCUTS,
     APPROVED_WEBSITE_PREFIXES,
     BLOCKED_SEGMENTS,
+    READABLE_TEXT_EXTENSIONS,
     SUPPORTED_FILE_EXTENSIONS,
     get_allowed_directories,
     has_shell_injection_risk,
@@ -823,3 +828,287 @@ def collect_system_metrics() -> Dict[str, Any]:
         "arch": platform.machine(),
         "note": "Install psutil for detailed desktop telemetry.",
     }
+
+
+def get_active_window() -> Dict[str, Any]:
+    pkey = _platform_key()
+    if pkey == "win32":
+        script = (
+            "Add-Type -Name WinFg -Namespace Jarvis -MemberDefinition '"
+            "[DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();"
+            "[DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);"
+            "[DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);"
+            "'; "
+            "$h = [Jarvis.WinFg]::GetForegroundWindow(); "
+            "if ($h -eq [IntPtr]::Zero) { exit 2 }; "
+            "$sb = New-Object System.Text.StringBuilder 512; "
+            "[Jarvis.WinFg]::GetWindowText($h, $sb, 512) | Out-Null; "
+            "[uint32]$pidOut = 0; "
+            "[Jarvis.WinFg]::GetWindowThreadProcessId($h, [ref]$pidOut) | Out-Null; "
+            "$proc = Get-Process -Id $pidOut -ErrorAction SilentlyContinue; "
+            "@{ title = $sb.ToString(); pid = [int]$pidOut; processName = if ($proc) { $proc.ProcessName } else { '' } } | ConvertTo-Json -Compress"
+        )
+        try:
+            res = subprocess.run(["powershell", "-NoProfile", "-Command", script], shell=False, capture_output=True, text=True, timeout=4)
+            if res.returncode == 0 and res.stdout.strip():
+                parsed = json.loads(res.stdout.strip())
+                return {
+                    "ok": True,
+                    "status": "executed",
+                    "platform": "win32",
+                    "title": str(parsed.get("title") or ""),
+                    "processName": str(parsed.get("processName") or ""),
+                    "pid": parsed.get("pid"),
+                }
+        except Exception as exc:
+            return {"ok": False, "status": "failed", "error": f"Active window inspection failed: {exc}"}
+        return {"ok": False, "status": "failed", "error": "No foreground window detected."}
+
+    if pkey == "linux":
+        xdotool = shutil.which("xdotool")
+        if xdotool:
+            try:
+                title_res = subprocess.run([xdotool, "getactivewindow", "getwindowname"], shell=False, capture_output=True, text=True, timeout=2)
+                pid_res = subprocess.run([xdotool, "getactivewindow", "getwindowpid"], shell=False, capture_output=True, text=True, timeout=2)
+                if title_res.returncode == 0:
+                    return {
+                        "ok": True,
+                        "status": "executed",
+                        "platform": "linux",
+                        "title": title_res.stdout.strip(),
+                        "pid": int(pid_res.stdout.strip()) if pid_res.stdout.strip().isdigit() else None,
+                        "processName": "",
+                    }
+            except Exception as exc:
+                return {"ok": False, "status": "failed", "error": str(exc)}
+
+    return {
+        "ok": False,
+        "status": "unavailable",
+        "platform": pkey,
+        "error": f"Active window inspection requires Windows desktop or xdotool on {pkey}.",
+    }
+
+
+def inspect_active_ui_controls(limit: int = 15) -> Dict[str, Any]:
+    pkey = _platform_key()
+    safe_limit = max(1, min(30, int(limit)))
+    if pkey != "win32":
+        return {
+            "ok": False,
+            "status": "unavailable",
+            "platform": pkey,
+            "controls": [],
+            "error": "UI Automation element inspection requires a Windows desktop session.",
+        }
+
+    script = (
+        "Add-Type -AssemblyName UIAutomationClient; "
+        "Add-Type -AssemblyName UIAutomationTypes; "
+        "$focused = [System.Windows.Automation.AutomationElement]::FocusedElement; "
+        "if (-not $focused) { exit 2 }; "
+        "$win = $focused; "
+        "$walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker; "
+        "for ($i = 0; $i -lt 8; $i++) { "
+        "  $parent = $walker.GetParent($win); "
+        "  if (-not $parent -or $parent.Current.ControlType.ProgrammaticName -eq 'ControlType.Window') { if ($parent) { $win = $parent }; break }; "
+        "  $win = $parent; "
+        "}; "
+        "$children = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition); "
+        "$items = @(); "
+        f"for ($j = 0; $j -lt [Math]::Min({safe_limit}, $children.Count); $j++) {{ "
+        "  $el = $children.Item($j); "
+        "  $items += @{ name = $el.Current.Name; controlType = $el.Current.ControlType.ProgrammaticName; automationId = $el.Current.AutomationId }; "
+        "}; "
+        "@{ focused = @{ name = $focused.Current.Name; controlType = $focused.Current.ControlType.ProgrammaticName }; controls = $items } | ConvertTo-Json -Compress -Depth 4"
+    )
+    try:
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", script], shell=False, capture_output=True, text=True, timeout=6)
+        if res.returncode == 0 and res.stdout.strip():
+            parsed = json.loads(res.stdout.strip())
+            controls = parsed.get("controls") or []
+            if isinstance(controls, dict):
+                controls = [controls]
+            return {
+                "ok": True,
+                "status": "executed",
+                "platform": "win32",
+                "focused": parsed.get("focused") or {},
+                "controls": controls,
+            }
+        return {"ok": False, "status": "failed", "controls": [], "error": "Unable to read UI Automation tree from active window."}
+    except Exception as exc:
+        return {"ok": False, "status": "failed", "controls": [], "error": f"UI inspection error: {exc}"}
+
+
+def read_confined_file(
+    file_path: str,
+    max_chars: int = 8000,
+    allowed_roots: List[Path] | None = None,
+) -> Dict[str, Any]:
+    clean = (file_path or "").strip()
+    if not clean or has_shell_injection_risk(clean) or not is_path_confined(clean, allowed_roots):
+        return {"ok": False, "status": "blocked", "error": "Access denied: file path must remain inside approved directories."}
+
+    resolved = Path(clean).resolve()
+    if not resolved.exists() or not resolved.is_file():
+        return {"ok": False, "status": "failed", "error": "Requested file does not exist."}
+
+    ext = resolved.suffix.lstrip(".").lower()
+    if ext not in READABLE_TEXT_EXTENSIONS:
+        return {"ok": False, "status": "blocked", "error": f"Reading '.{ext or 'binary'}' files directly is disabled; only plain text/code files are readable."}
+
+    try:
+        st = resolved.stat()
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+    if st.st_size > 1_048_576:
+        return {"ok": False, "status": "blocked", "error": "File exceeds 1 MB safe read limit."}
+
+    safe_chars = max(100, min(25_000, int(max_chars)))
+    try:
+        text = resolved.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return {"ok": False, "status": "failed", "error": str(exc)}
+
+    truncated = len(text) > safe_chars
+    return {
+        "ok": True,
+        "status": "executed",
+        "path": str(resolved),
+        "name": resolved.name,
+        "extension": ext,
+        "sizeBytes": st.st_size,
+        "truncated": truncated,
+        "content": text[:safe_chars],
+    }
+
+
+def find_duplicate_files(
+    directory: str = "",
+    max_files: int = 300,
+    allowed_roots: List[Path] | None = None,
+) -> Dict[str, Any]:
+    roots = allowed_roots if allowed_roots is not None else get_allowed_directories()
+    if not roots:
+        return {"ok": False, "status": "failed", "error": "No approved directories configured."}
+
+    target = Path(directory).resolve() if (directory or "").strip() else roots[0]
+    if has_shell_injection_risk(str(target)) or not is_path_confined(str(target), roots):
+        return {"ok": False, "status": "blocked", "error": "Access denied: directory must remain inside approved roots."}
+    if not target.exists() or not target.is_dir():
+        return {"ok": False, "status": "failed", "error": "Target directory does not exist."}
+
+    safe_cap = max(10, min(1000, int(max_files)))
+    by_size: Dict[int, List[Path]] = {}
+    scanned = 0
+
+    for current_root, dirs, files in os.walk(target):
+        dirs[:] = [d for d in dirs if d not in BLOCKED_SEGMENTS and not d.startswith(".env")]
+        for fname in files:
+            full = Path(current_root) / fname
+            if not is_path_confined(str(full), roots):
+                continue
+            try:
+                st = full.stat()
+            except OSError:
+                continue
+            if st.st_size <= 0 or st.st_size > 25 * 1024 * 1024:
+                continue
+            by_size.setdefault(st.st_size, []).append(full.resolve())
+            scanned += 1
+            if scanned >= safe_cap:
+                break
+        if scanned >= safe_cap:
+            break
+
+    duplicate_groups: List[Dict[str, Any]] = []
+    total_duplicate_copies = 0
+    reclaimable_bytes = 0
+
+    for size_bytes, paths in by_size.items():
+        if len(paths) < 2:
+            continue
+        by_hash: Dict[str, List[str]] = {}
+        for p in paths:
+            try:
+                h = hashlib.sha256()
+                with p.open("rb") as fh:
+                    while True:
+                        chunk = fh.read(65536)
+                        if not chunk:
+                            break
+                        h.update(chunk)
+                digest = h.hexdigest()
+                by_hash.setdefault(digest, []).append(str(p))
+            except OSError:
+                continue
+
+        for digest, group_paths in by_hash.items():
+            if len(group_paths) >= 2:
+                extra = len(group_paths) - 1
+                total_duplicate_copies += extra
+                reclaimable_bytes += extra * size_bytes
+                duplicate_groups.append(
+                    {
+                        "sha256": digest,
+                        "sizeBytes": size_bytes,
+                        "count": len(group_paths),
+                        "files": sorted(group_paths),
+                    }
+                )
+
+    duplicate_groups.sort(key=lambda g: g["sizeBytes"] * (g["count"] - 1), reverse=True)
+    return {
+        "ok": True,
+        "status": "executed",
+        "directory": str(target),
+        "scannedFiles": scanned,
+        "duplicateGroups": duplicate_groups[:50],
+        "totalDuplicateCopies": total_duplicate_copies,
+        "reclaimableBytes": reclaimable_bytes,
+    }
+
+
+def capture_permitted_screen(permitted: bool = False, max_width: int = 1280) -> Dict[str, Any]:
+    if permitted is not True:
+        return {
+            "ok": False,
+            "status": "blocked",
+            "error": "Explicit user permission (permitted=true) is required before capturing the screen.",
+        }
+
+    try:
+        import mss  # type: ignore
+        from PIL import Image  # type: ignore
+    except ImportError:
+        return {
+            "ok": False,
+            "status": "unavailable",
+            "error": "Screen capture requires mss and pillow installed on the companion.",
+        }
+
+    try:
+        with mss.mss() as sct:
+            monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+            shot = sct.grab(monitor)
+            img = Image.frombytes("RGB", shot.size, shot.rgb)
+            safe_max_w = max(320, min(1920, int(max_width)))
+            if img.width > safe_max_w:
+                ratio = safe_max_w / float(img.width)
+                img = img.resize((safe_max_w, max(1, int(img.height * ratio))), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=True)
+            encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+            return {
+                "ok": True,
+                "status": "executed",
+                "mimeType": "image/png",
+                "width": img.width,
+                "height": img.height,
+                "imageBase64": encoded,
+            }
+    except Exception as exc:
+        return {"ok": False, "status": "failed", "error": f"Screen capture failed: {exc}"}
+

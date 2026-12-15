@@ -25,6 +25,7 @@ from companion.config import (
 )
 from companion.ocr_engine import extract_text_from_base64
 from companion.pc_control import (
+    capture_permitted_screen,
     check_approved_app_status,
     close_approved_app,
     collect_system_metrics,
@@ -32,6 +33,9 @@ from companion.pc_control import (
     copy_confined_file,
     create_confined_file,
     create_confined_folder,
+    find_duplicate_files,
+    get_active_window,
+    inspect_active_ui_controls,
     list_confined_directory,
     list_running_apps,
     move_confined_file,
@@ -40,6 +44,7 @@ from companion.pc_control import (
     open_confined_file,
     open_confined_folder,
     perform_input_action,
+    read_confined_file,
     rename_confined_path,
     run_confined_project,
     scan_confined_projects,
@@ -53,16 +58,19 @@ from companion.wake_listener import CompanionWakeListener
 CAPABILITIES = [
     "app_control",
     "window_control",
+    "ui_inspection",
     "website_open",
     "file_ops",
     "project_runner",
     "volume_control",
     "brightness_control",
     "controlled_input",
+    "screen_capture",
     "system_metrics",
     "ocr",
     "reminders",
     "wake_listener",
+    "desktop_hud",
     "ollama_offline",
 ]
 
@@ -164,6 +172,14 @@ def dispatch_request(
     if method == "GET" and path == "/pc/running-apps":
         return 200, list_running_apps(int(body.get("limit", 16) or 16))
 
+    if method == "GET" and path == "/pc/active-window":
+        res = get_active_window()
+        return (200 if res.get("ok") else 503 if res.get("status") == "unavailable" else 400), res
+
+    if method == "GET" and path == "/pc/ui/inspect":
+        res = inspect_active_ui_controls(int(body.get("limit", 15) or 15))
+        return (200 if res.get("ok") else 503 if res.get("status") == "unavailable" else 400), res
+
     if method == "POST" and path == "/pc/open-app":
         res = open_approved_app(str(body.get("appId", "")))
         return (200 if res.get("ok") else 400), res
@@ -232,6 +248,18 @@ def dispatch_request(
     if method == "POST" and path == "/pc/files/move":
         res = move_confined_file(str(body.get("sourcePath", "")), str(body.get("destPath", "")), bool(body.get("overwrite", False)))
         return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 400), res
+
+    if method == "POST" and path == "/pc/files/read":
+        res = read_confined_file(str(body.get("path", "")), int(body.get("maxChars", 8000) or 8000))
+        return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 400), res
+
+    if method == "POST" and path == "/pc/files/duplicates":
+        res = find_duplicate_files(str(body.get("directory", "")), int(body.get("maxFiles", 300) or 300))
+        return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 400), res
+
+    if method == "POST" and path == "/pc/screen/capture":
+        res = capture_permitted_screen(bool(body.get("permitted", False)), int(body.get("maxWidth", 1280) or 1280))
+        return (200 if res.get("ok") else 403 if res.get("status") == "blocked" else 503 if res.get("status") == "unavailable" else 400), res
 
     if method == "POST" and path == "/pc/projects":
         res = scan_confined_projects(str(body.get("query", "")))

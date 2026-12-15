@@ -282,7 +282,7 @@ function startOAuthStatusPolling() {
   }, 1500);
 }
 
-export async function connectGmail(includeSend: boolean = true, includeCalendar: boolean = false): Promise<GmailAuthState> {
+export async function connectGmail(includeSend: boolean = false, includeCalendar: boolean = false): Promise<GmailAuthState> {
   state = {
     ...state,
     isSigningIn: true,

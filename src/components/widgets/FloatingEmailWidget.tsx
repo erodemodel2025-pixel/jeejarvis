@@ -7,11 +7,13 @@ import {
   Forward,
   Inbox,
   Mail,
+  MailOpen,
   Paperclip,
   PenSquare,
   RefreshCw,
   Reply,
   ReplyAll,
+  RotateCcw,
   Search,
   Send,
   ShieldAlert,
@@ -25,7 +27,15 @@ import type { EmailAttachmentInput, EmailComposePreview, GmailMessageDetail, Gma
 import { FloatingWidgetWindow } from './FloatingWidgetWindow';
 import type { WidgetBounds, WidgetWindowState } from './widgetTypes';
 
-export type EmailWorkspaceTab = 'compose' | 'inbox' | 'sent' | 'drafts';
+export type EmailWorkspaceTab =
+  | 'compose'
+  | 'inbox'
+  | 'unread'
+  | 'sent'
+  | 'drafts'
+  | 'starred'
+  | 'important'
+  | 'trash';
 
 interface FloatingEmailWidgetProps {
   windowState: WidgetWindowState;
@@ -74,6 +84,8 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
   // Folder state
   const [searchInput, setSearchInput] = useState('');
   const [messages, setMessages] = useState<GmailMessageSummary[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [drafts, setDrafts] = useState<DraftSummaryItem[]>([]);
   const [selectedMessage, setSelectedMessage] = useState<GmailMessageDetail & { attachments?: any[] } | null>(null);
   const [loadingFolder, setLoadingFolder] = useState(false);
@@ -166,12 +178,17 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
   };
 
   const loadFolder = useCallback(
-    async (tab: EmailWorkspaceTab, queryOverride?: string) => {
+    async (tab: EmailWorkspaceTab, queryOverride?: string, pageToken?: string | null) => {
       if (!gmailState.connected || tab === 'compose') return;
-      setLoadingFolder(true);
+      const isAppending = Boolean(pageToken);
+      if (isAppending) {
+        setLoadingMore(true);
+      } else {
+        setLoadingFolder(true);
+        setSelectedMessage(null);
+        setConfirmTrashId(null);
+      }
       setFolderError(null);
-      setSelectedMessage(null);
-      setConfirmTrashId(null);
       const q = (queryOverride !== undefined ? queryOverride : searchInput).trim();
 
       try {
@@ -181,44 +198,87 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
           if (!res.ok || data?.ok === false) {
             setFolderError(data?.error || 'Could not load Gmail drafts.');
             setDrafts([]);
+            setNextPageToken(null);
             return;
           }
           const rawList = Array.isArray(data.drafts) ? data.drafts : [];
           setDrafts(
             rawList.map((d: any) => ({
               id: String(d.id || d.draftId || ''),
-              messageId: d.messageId,
-              subject: String(d.subject || '(No subject)'),
-              to: String(d.to || ''),
-              snippet: String(d.snippet || ''),
+              messageId: d.messageId || d.message?.id,
+              subject: String(d.subject || d.message?.subject || '(No subject)'),
+              to: String(d.to || d.message?.to || ''),
+              snippet: String(d.snippet || d.message?.snippet || ''),
               bodyText: d.bodyText,
             }))
           );
+          setNextPageToken(null);
           return;
         }
 
         const params = new URLSearchParams({ maxResults: '15' });
-        if (tab === 'sent') {
+        const folderLabelMap: Record<Exclude<EmailWorkspaceTab, 'compose' | 'drafts'>, string> = {
+          inbox: 'INBOX',
+          unread: 'UNREAD',
+          sent: 'SENT',
+          starred: 'STARRED',
+          important: 'IMPORTANT',
+          trash: 'TRASH',
+        };
+        const label = folderLabelMap[tab];
+        if (tab === 'trash') {
+          params.set('label', 'TRASH');
+        } else if (tab === 'sent') {
           params.set('label', 'SENT');
         } else if (!q) {
-          params.set('label', 'INBOX');
+          params.set('label', label);
+        } else if (tab !== 'inbox') {
+          params.set('label', label);
         }
         if (q) {
-          params.set('q', tab === 'sent' ? `in:sent ${q}` : q);
+          const queryPrefix =
+            tab === 'sent'
+              ? 'in:sent '
+              : tab === 'trash'
+              ? 'in:trash '
+              : tab === 'unread'
+              ? 'is:unread '
+              : tab === 'starred'
+              ? 'is:starred '
+              : tab === 'important'
+              ? 'is:important '
+              : '';
+          params.set('q', `${queryPrefix}${q}`);
+        }
+        if (pageToken) {
+          params.set('pageToken', pageToken);
         }
 
         const res = await gmailApiFetch(`/api/gmail/messages?${params.toString()}`);
         const data: any = await res.json().catch(() => ({}));
         if (!res.ok || data?.ok === false) {
           setFolderError(data?.error || 'Could not load emails.');
-          setMessages([]);
+          if (!isAppending) {
+            setMessages([]);
+            setNextPageToken(null);
+          }
           return;
         }
-        setMessages(Array.isArray(data.messages) ? data.messages : []);
+        const incoming = Array.isArray(data.messages) ? data.messages : [];
+        if (isAppending) {
+          setMessages((prev) => {
+            const seen = new Set(prev.map((m) => m.id));
+            return [...prev, ...incoming.filter((m: GmailMessageSummary) => !seen.has(m.id))];
+          });
+        } else {
+          setMessages(incoming);
+        }
+        setNextPageToken(typeof data.nextPageToken === 'string' && data.nextPageToken ? data.nextPageToken : null);
       } catch {
         setFolderError('Network error while loading Gmail.');
       } finally {
         setLoadingFolder(false);
+        setLoadingMore(false);
       }
     },
     [gmailState.connected, searchInput]
@@ -254,18 +314,41 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
     msg: GmailMessageSummary,
     addLabelIds: string[],
     removeLabelIds: string[]
-  ) => {
+  ): Promise<boolean> => {
     try {
       const res = await gmailApiFetch(`/api/gmail/messages/${encodeURIComponent(msg.id)}/modify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ addLabelIds, removeLabelIds }),
       });
-      if (res.ok) {
-        void loadFolder(activeTab);
+      const data: any = await res.json().catch(() => ({}));
+      if (res.status === 403 || data?.needsScopeUpgrade) {
+        setFolderError('Modify permission required. Click "Enable Modify / Send Permission" to mark, star, archive, or trash messages.');
+        return false;
       }
+      if (!res.ok || data?.ok === false) {
+        setFolderError(data?.error || 'Could not update message labels.');
+        return false;
+      }
+      if (selectedMessage && selectedMessage.id === msg.id) {
+        const nextLabels = new Set(selectedMessage.labelIds || []);
+        removeLabelIds.forEach((l) => nextLabels.delete(l));
+        addLabelIds.forEach((l) => nextLabels.add(l));
+        const labelArr = Array.from(nextLabels);
+        setSelectedMessage({
+          ...selectedMessage,
+          labelIds: labelArr,
+          unread: labelArr.includes('UNREAD'),
+          isUnread: labelArr.includes('UNREAD'),
+          starred: labelArr.includes('STARRED'),
+          isStarred: labelArr.includes('STARRED'),
+        });
+      }
+      void loadFolder(activeTab);
+      return true;
     } catch {
       setFolderError('Could not update message labels.');
+      return false;
     }
   };
 
@@ -277,6 +360,10 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
         body: JSON.stringify({ confirmed: true }),
       });
       const data: any = await res.json().catch(() => ({}));
+      if (res.status === 403 || data?.needsScopeUpgrade) {
+        setFolderError('Modify permission required to move emails to Trash.');
+        return;
+      }
       if (!res.ok || data?.ok === false) {
         setFolderError(data?.error || 'Failed to move message to Trash.');
         return;
@@ -289,17 +376,55 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
     }
   };
 
+  const handleUntrashMessage = async (msgId: string) => {
+    try {
+      const res = await gmailApiFetch(`/api/gmail/messages/${encodeURIComponent(msgId)}/untrash`, {
+        method: 'POST',
+      });
+      const data: any = await res.json().catch(() => ({}));
+      if (res.status === 403 || data?.needsScopeUpgrade) {
+        setFolderError('Modify permission required to restore emails from Trash.');
+        return;
+      }
+      if (!res.ok || data?.ok === false) {
+        setFolderError(data?.error || 'Failed to restore message from Trash.');
+        return;
+      }
+      setSelectedMessage(null);
+      void loadFolder(activeTab);
+    } catch {
+      setFolderError('Network error while restoring message from Trash.');
+    }
+  };
+
+  const handleDeleteDraft = async (targetDraftId: string) => {
+    try {
+      const res = await gmailApiFetch(`/api/gmail/drafts/${encodeURIComponent(targetDraftId)}`, {
+        method: 'DELETE',
+      });
+      const data: any = await res.json().catch(() => ({}));
+      if (!res.ok || data?.ok === false) {
+        setFolderError(data?.error || 'Failed to delete draft.');
+        return;
+      }
+      setDrafts((prev) => prev.filter((d) => d.id !== targetDraftId));
+    } catch {
+      setFolderError('Network error while deleting draft.');
+    }
+  };
+
   const handleDownloadAttachment = async (messageId: string, att: { attachmentId: string; filename: string; mimeType: string }) => {
     try {
       const res = await gmailApiFetch(
         `/api/gmail/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(att.attachmentId)}`
       );
       const data: any = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.dataBase64) {
+      const rawB64 = data?.dataBase64Url || data?.dataBase64;
+      if (!res.ok || !rawB64) {
         setFolderError(data?.error || 'Could not download attachment.');
         return;
       }
-      const b64 = String(data.dataBase64).replace(/-/g, '+').replace(/_/g, '/');
+      const b64 = String(rawB64).replace(/-/g, '+').replace(/_/g, '/');
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -546,13 +671,17 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
     >
       {/* Navigation Tabs & Refresh */}
       <div className="px-3 py-2 border-b border-slate-200/80 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 bg-slate-50/60 dark:bg-white/[0.02] shrink-0">
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {(
             [
               { id: 'compose', label: 'Compose', icon: PenSquare },
               { id: 'inbox', label: 'Inbox', icon: Inbox },
+              { id: 'unread', label: 'Unread', icon: Mail },
+              { id: 'starred', label: 'Starred', icon: Star },
+              { id: 'important', label: 'Important', icon: ShieldAlert },
               { id: 'sent', label: 'Sent', icon: Send },
               { id: 'drafts', label: 'Drafts', icon: FileText },
+              { id: 'trash', label: 'Trash', icon: Trash2 },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -562,7 +691,7 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => onChangeTab(t.id)}
-                className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-sky-600 text-white dark:bg-cyan-500 dark:text-slate-950'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.07]'
@@ -865,8 +994,17 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
         ) : (
           <div className="space-y-2.5">
             {folderError && (
-              <div className="p-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300">
-                {folderError}
+              <div className="p-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
+                <span>{folderError}</span>
+                {/modify permission/i.test(folderError) && (
+                  <button
+                    type="button"
+                    onClick={() => onConnectGmail(true)}
+                    className="h-7 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-[11px] shrink-0"
+                  >
+                    Enable Modify / Send Permission
+                  </button>
+                )}
               </div>
             )}
 
@@ -876,28 +1014,41 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
               ) : (
                 <div className="space-y-1.5">
                   {drafts.map((d) => (
-                    <button
+                    <div
                       key={d.id}
-                      type="button"
-                      onClick={() => {
-                        setDraftId(createIsolatedDraftId());
-                        setComposeMode('compose');
-                        setToField(d.to);
-                        setSubjectField(d.subject);
-                        setBodyField(d.bodyText || d.snippet || '');
-                        setConfirmationState('draft');
-                        setApprovedDraftHash(null);
-                        onChangeTab('compose');
-                      }}
-                      className="w-full text-left p-2.5 rounded-xl border border-slate-200/80 dark:border-white/[0.08] hover:border-sky-400/50 dark:hover:border-cyan-400/40 bg-slate-50/70 dark:bg-white/[0.02] transition-colors space-y-0.5"
+                      className="p-2.5 rounded-xl border border-slate-200/80 dark:border-white/[0.08] hover:border-sky-400/50 dark:hover:border-cyan-400/40 bg-slate-50/70 dark:bg-white/[0.02] transition-colors flex items-start justify-between gap-2"
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs font-medium">
-                        <span className="truncate">{d.subject}</span>
-                        <span className="text-[10px] font-mono text-slate-400 shrink-0">Draft</span>
-                      </div>
-                      {d.to && <div className="text-[11px] text-slate-500 truncate">To: {d.to}</div>}
-                      {d.snippet && <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{d.snippet}</p>}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftId(createIsolatedDraftId());
+                          setComposeMode('compose');
+                          setToField(d.to);
+                          setSubjectField(d.subject);
+                          setBodyField(d.bodyText || d.snippet || '');
+                          setConfirmationState('draft');
+                          setApprovedDraftHash(null);
+                          onChangeTab('compose');
+                        }}
+                        className="flex-1 min-w-0 text-left space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                          <span className="truncate">{d.subject}</span>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">Draft</span>
+                        </div>
+                        {d.to && <div className="text-[11px] text-slate-500 truncate">To: {d.to}</div>}
+                        {d.snippet && <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{d.snippet}</p>}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteDraft(d.id)}
+                        title="Delete draft"
+                        aria-label={`Delete draft ${d.subject}`}
+                        className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 inline-flex items-center justify-center shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               )
@@ -909,7 +1060,7 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
                     onClick={() => setSelectedMessage(null)}
                     className="text-xs font-medium text-sky-600 dark:text-cyan-300 hover:underline"
                   >
-                    ← Back to {activeTab === 'sent' ? 'Sent' : 'Inbox'}
+                    ← Back to {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
                   </button>
                   <div className="flex flex-wrap items-center gap-1">
                     <button
@@ -933,6 +1084,53 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
                     >
                       <Forward className="w-3 h-3" /> Forward
                     </button>
+                    {(() => {
+                      const isUnreadDetail =
+                        selectedMessage.unread ??
+                        selectedMessage.isUnread ??
+                        selectedMessage.labelIds?.includes('UNREAD');
+                      const isStarredDetail =
+                        selectedMessage.starred ??
+                        selectedMessage.isStarred ??
+                        selectedMessage.labelIds?.includes('STARRED');
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleMessageLabelAction(
+                                selectedMessage,
+                                isUnreadDetail ? [] : ['UNREAD'],
+                                isUnreadDetail ? ['UNREAD'] : []
+                              )
+                            }
+                            title={isUnreadDetail ? 'Mark as Read' : 'Mark as Unread'}
+                            aria-label={isUnreadDetail ? 'Mark email as read' : 'Mark email as unread'}
+                            className="h-7 px-2 rounded-lg border border-slate-200 dark:border-white/10 text-[11px] inline-flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-white/10"
+                          >
+                            {isUnreadDetail ? <MailOpen className="w-3 h-3" /> : <Mail className="w-3 h-3" />}
+                            <span className="hidden sm:inline">{isUnreadDetail ? 'Read' : 'Unread'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleMessageLabelAction(
+                                selectedMessage,
+                                isStarredDetail ? [] : ['STARRED'],
+                                isStarredDetail ? ['STARRED'] : []
+                              )
+                            }
+                            title={isStarredDetail ? 'Unstar' : 'Star'}
+                            aria-label={isStarredDetail ? 'Unstar email' : 'Star email'}
+                            className={`h-7 w-7 rounded-lg border border-slate-200 dark:border-white/10 inline-flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 ${
+                              isStarredDetail ? 'text-amber-500' : ''
+                            }`}
+                          >
+                            <Star className={`w-3 h-3 ${isStarredDetail ? 'fill-current' : ''}`} />
+                          </button>
+                        </>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() =>
@@ -940,7 +1138,9 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
                           selectedMessage,
                           [],
                           ['INBOX']
-                        ).then(() => setSelectedMessage(null))
+                        ).then((ok) => {
+                          if (ok) setSelectedMessage(null);
+                        })
                       }
                       title="Archive"
                       aria-label="Archive email"
@@ -948,15 +1148,28 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
                     >
                       <Archive className="w-3 h-3" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmTrashId(selectedMessage.id)}
-                      title="Move to Trash"
-                      aria-label="Move email to Trash"
-                      className="h-7 w-7 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-300 inline-flex items-center justify-center hover:bg-rose-500/15"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    {activeTab === 'trash' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleUntrashMessage(selectedMessage.id)}
+                        title="Restore from Trash"
+                        aria-label="Restore email from Trash"
+                        className="h-7 px-2 rounded-lg border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] inline-flex items-center gap-1 hover:bg-emerald-500/15"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Restore</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmTrashId(selectedMessage.id)}
+                        title="Move to Trash"
+                        aria-label="Move email to Trash"
+                        className="h-7 w-7 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-300 inline-flex items-center justify-center hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1045,6 +1258,22 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
 
                       <button
                         type="button"
+                        onClick={() =>
+                          void handleMessageLabelAction(
+                            m,
+                            isUnread ? [] : ['UNREAD'],
+                            isUnread ? ['UNREAD'] : []
+                          )
+                        }
+                        title={isUnread ? 'Mark as read' : 'Mark as unread'}
+                        aria-label={isUnread ? 'Mark email as read' : 'Mark email as unread'}
+                        className={`mt-0.5 shrink-0 ${isUnread ? 'text-sky-600 dark:text-cyan-400' : 'text-slate-400 hover:text-sky-500'}`}
+                      >
+                        {isUnread ? <Mail className="w-3.5 h-3.5" /> : <MailOpen className="w-3.5 h-3.5" />}
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => void openMessageDetail(m.id)}
                         className="flex-1 min-w-0 text-left space-y-0.5"
                       >
@@ -1064,6 +1293,18 @@ export const FloatingEmailWidget: React.FC<FloatingEmailWidgetProps> = ({
                     </div>
                   );
                 })}
+                {nextPageToken && (
+                  <div className="pt-2 flex justify-center">
+                    <button
+                      type="button"
+                      disabled={loadingMore}
+                      onClick={() => void loadFolder(activeTab, undefined, nextPageToken)}
+                      className="h-8 px-4 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/[0.08] text-xs font-medium disabled:opacity-50"
+                    >
+                      {loadingMore ? 'Loading more...' : 'Load more emails'}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -37,9 +37,22 @@ import { EmailConfirmationManager } from '../src/services/emailConfirmationManag
 import {
   buildSetCookieHeader,
   createOAuthAuthorizationRequest,
+  ensureFreshGmailToken,
+  mergeRefreshedCredentialBundle,
   resolveGoogleOAuthConfig,
   validateOAuthCallbackState,
 } from '../src/services/googleOAuthEdgeService';
+import { classifyGmailError } from '../src/services/gmailErrorHandler';
+import {
+  deleteEdgeGmailDraft,
+  listEdgeGmailMessages,
+  untrashEdgeGmailMessage,
+} from '../src/services/gmailEdgeClient';
+import { analyzeEmotionalContext } from '../src/intelligence/emotionalIntelligence';
+import {
+  getUniversalApiTechnicalHealthReport,
+  routeAndFetchUniversalApi,
+} from '../src/intelligence/universalApiRegistry';
 import { computeLocalSemanticVector, cosineSimilarity, EmbeddingService } from '../src/services/embeddingService';
 import { KnowledgeBaseService } from '../src/services/knowledgeBaseService';
 import { generateImageNode } from '../src/services/imageGenerationService';
@@ -62,6 +75,20 @@ import {
 import { detectCrossChatRecallQuery } from '../src/intelligence/queryNormalizer';
 import { classifyQuestionDomain } from '../src/intelligence/questionClassifier';
 import { MemoryManager } from '../src/managers/memoryManager';
+import {
+  DISPLAY_INTRO_AUDIO_SRC,
+  evaluateIntroVisualState,
+} from '../src/intro/displayIntroTimeline';
+import { buildJeeJarvisDotLayout } from '../src/intro/dotTitleGlyphs';
+import {
+  buildFishTtsCacheKey,
+  validateAndResolveFishVoiceId,
+} from '../src/services/fishTtsServerHelper';
+import {
+  DEFAULT_GMAIL_NOTIFICATION_SETTINGS,
+  filterGmailNotificationCandidates,
+  formatGmailAlertPayload,
+} from '../src/services/gmailNotificationService';
 
 // Valid 1x1 transparent PNG bytes in base64
 const VALID_PNG_BASE64 =
@@ -1118,6 +1145,430 @@ test('Ordinal follow-ups, cross-chat recall isolation, conversation CRUD/export 
   assert.equal(reset.signalCount, 0);
   assert.equal(reset.technicalLevel, 'intermediate');
 });
+
+test('Rajini-style dot-matrix intro timeline, orb handoff & BGM asset are intact', () => {
+  const s1 = evaluateIntroVisualState(1.2);
+  assert.equal(s1.phase, 'row1_reveal');
+  assert.ok(s1.row1Progress > 0 && s1.row1Progress < 1);
+  assert.equal(s1.row2Progress, 0);
+
+  const s2 = evaluateIntroVisualState(5.5);
+  assert.equal(s2.phase, 'row2_reveal');
+  assert.equal(s2.row1Progress, 1);
+  assert.ok(s2.row2Progress > 0 && s2.row2Progress < 1);
+
+  const sGlow = evaluateIntroVisualState(9.5);
+  assert.equal(sGlow.phase, 'glow_surge_1');
+  assert.ok(sGlow.glowSurge > 0.8);
+
+  const sSub = evaluateIntroVisualState(12.5);
+  assert.equal(sSub.phase, 'subtitle_reveal');
+  assert.ok(sSub.subtitleOpacity > 0.1);
+
+  const sOrb = evaluateIntroVisualState(19.25);
+  assert.equal(sOrb.phase, 'orb_transition');
+  assert.ok(sOrb.orbOpacity > 0 && sOrb.orbOpacity < 1);
+
+  const sDone = evaluateIntroVisualState(20.1);
+  assert.equal(sDone.phase, 'complete');
+  assert.equal(sDone.orbOpacity, 1);
+
+  const layout = buildJeeJarvisDotLayout(1280, 720);
+  assert.ok(layout.row1Dots.length > 25, 'Expected JEE dot glyphs');
+  assert.ok(layout.row2Dots.length > 50, 'Expected JARVIS dot glyphs');
+
+  const relAudio = DISPLAY_INTRO_AUDIO_SRC.replace(/^\/+/, '');
+  const audioFilePath = path.resolve(process.cwd(), 'public', relAudio);
+  assert.ok(fs.existsSync(audioFilePath), `Expected intro BGM asset at ${audioFilePath}`);
+});
+
+test('Fish Audio strict voice validation, Worker acceptance tests (Voice A -> Voice B -> Voice A) & SQLite persistence', async () => {
+  const voiceA = '76de3cc618454f5a9bb50863db63e409';
+  const voiceB = '0585ed24e8aa4074ab462a1ad78751e5';
+  const legacyRemoved = '933563129e564b19a115bedd57b7406a';
+
+  // Strict resolution must never silently override explicit voiceId with env fallback
+  const resA = validateAndResolveFishVoiceId(voiceA, voiceB);
+  assert.equal(resA.ok, true);
+  if (resA.ok) {
+    assert.equal(resA.voiceId, voiceA);
+    assert.equal(resA.wasExplicit, true);
+  }
+
+  const resB = validateAndResolveFishVoiceId(voiceB, voiceA);
+  assert.equal(resB.ok, true);
+  if (resB.ok) {
+    assert.equal(resB.voiceId, voiceB);
+    assert.equal(resB.wasExplicit, true);
+  }
+
+  const resInvalid = validateAndResolveFishVoiceId('abc', voiceA);
+  assert.equal(resInvalid.ok, false);
+  if (!resInvalid.ok) {
+    assert.equal(resInvalid.status, 400);
+    assert.equal(resInvalid.error, 'INVALID_FISH_VOICE_ID');
+  }
+
+  const resLegacy = validateAndResolveFishVoiceId(legacyRemoved, voiceA);
+  assert.equal(resLegacy.ok, false);
+  if (!resLegacy.ok) {
+    assert.equal(resLegacy.status, 400);
+    assert.equal(resLegacy.error, 'INVALID_FISH_VOICE_ID');
+  }
+
+  // Client cache keys must be scoped by voiceId
+  const keyA = buildFishTtsCacheKey({ voiceId: voiceA, model: 's2-pro', format: 'mp3', text: 'Hello JEE JARVIS' });
+  const keyB = buildFishTtsCacheKey({ voiceId: voiceB, model: 's2-pro', format: 'mp3', text: 'Hello JEE JARVIS' });
+  assert.notEqual(keyA, keyB);
+
+  // Worker /api/tts acceptance suite with mocked upstream Fish Audio endpoint
+  const sentReferenceIds: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: any, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    sentReferenceIds.push(String(body.reference_id || ''));
+    return new Response(new Uint8Array(256).fill(0x49), {
+      status: 200,
+      headers: { 'Content-Type': 'audio/mpeg' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const workerEnv: WorkerEnv = {
+      FISH_API_KEY: 'test_fish_api_key_valid_123456',
+      FISH_VOICE_ID: voiceA, // Deliberately set env default to Voice A to verify Voice B is NOT overridden
+      FISH_MODEL: 's2-pro',
+    };
+
+    // 1. Select Voice A
+    const rA = await worker.fetch(
+      new Request('https://jeejarvis.example.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Voice A check', voiceId: voiceA }),
+      }),
+      workerEnv
+    );
+    assert.equal(rA.status, 200);
+    assert.equal(rA.headers.get('X-Fish-Voice-Id'), voiceA);
+    assert.equal(rA.headers.get('Cache-Control'), 'no-store');
+
+    // 2. Select Voice B (even though env.FISH_VOICE_ID === Voice A!)
+    const rB = await worker.fetch(
+      new Request('https://jeejarvis.example.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Voice B check', voiceId: voiceB }),
+      }),
+      workerEnv
+    );
+    assert.equal(rB.status, 200);
+    assert.equal(rB.headers.get('X-Fish-Voice-Id'), voiceB);
+    assert.equal(rB.headers.get('Cache-Control'), 'no-store');
+
+    // 3. Switch back to Voice A
+    const rA2 = await worker.fetch(
+      new Request('https://jeejarvis.example.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Back to Voice A', voiceId: voiceA }),
+      }),
+      workerEnv
+    );
+    assert.equal(rA2.status, 200);
+    assert.equal(rA2.headers.get('X-Fish-Voice-Id'), voiceA);
+
+    assert.deepEqual(sentReferenceIds, [voiceA, voiceB, voiceA]);
+
+    // 4. Invalid/legacy voice ID returns 400
+    const rBad = await worker.fetch(
+      new Request('https://jeejarvis.example.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Invalid voice check', voiceId: legacyRemoved }),
+      }),
+      workerEnv
+    );
+    assert.equal(rBad.status, 400);
+
+    // 5. Missing API key returns 503 FISH_API_KEY_MISSING
+    const rNoKey = await worker.fetch(
+      new Request('https://jeejarvis.example.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Missing key check', voiceId: voiceB }),
+      }),
+      {}
+    );
+    assert.equal(rNoKey.status, 503);
+    const noKeyBody: any = await rNoKey.json();
+    assert.equal(noKeyBody.error, 'FISH_API_KEY_MISSING');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // Persist selectedVoiceId via MemoryManager -> SQLite round-trip
+  const savedB = MemoryManager.updatePreferences({ selectedVoiceId: voiceB }, 'voice_test_user');
+  assert.equal(savedB.selectedVoiceId, voiceB);
+  const readBackB = MemoryManager.getPreferences('voice_test_user');
+  assert.equal(readBackB.selectedVoiceId, voiceB);
+
+  const savedA = MemoryManager.updatePreferences({ selectedVoiceId: voiceA }, 'voice_test_user');
+  assert.equal(savedA.selectedVoiceId, voiceA);
+});
+
+test('Gmail notification candidate filtering & privacy hidePreview formatting', () => {
+  const seen = new Set<string>(['m_seen']);
+  const msgs = [
+    { id: 'm_seen', from: 'NTA <alerts@nta.ac.in>', subject: 'Already seen', unread: true },
+    { id: 'm_read', from: 'NTA <alerts@nta.ac.in>', subject: 'Already read', unread: false },
+    { id: 'm_other', from: 'Newsletter <news@example.com>', subject: 'Weekly digest', unread: true },
+    { id: 'm_match', from: 'NTA <alerts@nta.ac.in>', subject: 'Admit Card Released', snippet: 'Download now', unread: true },
+  ];
+  const settings = {
+    ...DEFAULT_GMAIL_NOTIFICATION_SETTINGS,
+    enabled: true,
+    unreadOnly: true,
+    senderFilter: 'nta.ac.in',
+  };
+
+  const candidates = filterGmailNotificationCandidates(msgs, settings, seen);
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].id, 'm_match');
+
+  const visiblePayload = formatGmailAlertPayload(candidates[0], false);
+  assert.ok(visiblePayload.title.includes('NTA'));
+  assert.ok(visiblePayload.body.includes('Admit Card Released'));
+
+  const hiddenPayload = formatGmailAlertPayload(candidates[0], true);
+  assert.equal(hiddenPayload.title, 'New Gmail Message');
+  assert.ok(!hiddenPayload.body.includes('Admit Card Released'));
+});
+
+test('Gmail error classifier handles OAuth config, auth expiry, permissions, quota, 404, 429, 503, and network failures', () => {
+  assert.equal(classifyGmailError({ missingOAuthConfig: true }).code, 'MISSING_OAUTH_CONFIG');
+  assert.equal(classifyGmailError({ isNetworkError: true }).retryable, true);
+  assert.equal(classifyGmailError({ status: 400, rawMessage: 'invalid query' }).code, 'BAD_REQUEST');
+
+  const expired = classifyGmailError({ status: 401, expired: true });
+  assert.equal(expired.code, 'SESSION_EXPIRED');
+  assert.equal(expired.needsReconnect, true);
+
+  const revoked = classifyGmailError({ status: 401, rawMessage: 'invalid_grant' });
+  assert.equal(revoked.code, 'SESSION_REVOKED');
+  assert.equal(revoked.needsReconnect, true);
+
+  const scopeErr = classifyGmailError({ status: 403, reason: 'insufficientPermissions' });
+  assert.equal(scopeErr.code, 'INSUFFICIENT_SCOPE');
+  assert.equal(scopeErr.needsScopeUpgrade, true);
+
+  const quotaErr = classifyGmailError({ status: 403, reason: 'userRateLimitExceeded' });
+  assert.equal(quotaErr.code, 'QUOTA_EXCEEDED');
+  assert.equal(quotaErr.retryable, true);
+
+  assert.equal(classifyGmailError({ status: 404 }).code, 'NOT_FOUND');
+  assert.equal(classifyGmailError({ status: 429 }).code, 'RATE_LIMITED');
+  assert.equal(classifyGmailError({ status: 503 }).retryable, true);
+});
+
+test('Google OAuth reverse-proxy redirect resolution, refresh_token merge, concurrent refresh dedup, and Worker trailing-slash callback', async () => {
+  const cfgProxied = resolveGoogleOAuthConfig(
+    {
+      GOOGLE_CLIENT_ID: 'client-123',
+      GOOGLE_CLIENT_SECRET: 'secret-xyz',
+      APP_URL: 'https://jeejarvis.erodemodel2025.workers.dev',
+    },
+    'http://127.0.0.1:8787/api/auth/google/start',
+    {
+      'x-forwarded-host': 'ais-dev-test.asia-east1.run.app',
+      'x-forwarded-proto': 'https',
+    }
+  );
+  assert.equal(cfgProxied.configured, true);
+  assert.equal(cfgProxied.redirectUri, 'https://ais-dev-test.asia-east1.run.app/api/auth/google/callback');
+
+  const merged = mergeRefreshedCredentialBundle(
+    {
+      sessionId: 's2',
+      jarvisUserKey: 'default',
+      email: 'student@gmail.com',
+      displayName: 'Student',
+      accessToken: 'new-access',
+      refreshToken: null,
+      expiresAt: Date.now() + 3600_000,
+      scopes: ['https://www.googleapis.com/auth/gmail.send'],
+      connectedAt: Date.now(),
+    },
+    {
+      sessionId: 's1',
+      jarvisUserKey: 'default',
+      email: 'student@gmail.com',
+      displayName: 'Student',
+      accessToken: 'old-access',
+      refreshToken: 'keep-this-refresh-token',
+      expiresAt: Date.now() - 1000,
+      scopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      connectedAt: Date.now() - 50_000,
+    }
+  );
+  assert.equal(merged.refreshToken, 'keep-this-refresh-token');
+  assert.ok(merged.scopes.includes('https://www.googleapis.com/auth/gmail.readonly'));
+  assert.ok(merged.scopes.includes('https://www.googleapis.com/auth/gmail.send'));
+
+  // Concurrent refresh deduplication + Edge pagination/draft/untrash mocks
+  const originalFetch = globalThis.fetch;
+  let tokenPostCount = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === 'https://oauth2.googleapis.com/token') {
+      tokenPostCount += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return new Response(
+        JSON.stringify({ access_token: 'fresh-tok-1', expires_in: 3600 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.includes('/messages?') && url.includes('pageToken=p2')) {
+      return new Response(
+        JSON.stringify({ messages: [{ id: 'm99', threadId: 't99' }], nextPageToken: 'p3', resultSizeEstimate: 42 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.includes('/messages/m99?format=metadata')) {
+      return new Response(
+        JSON.stringify({
+          id: 'm99',
+          threadId: 't99',
+          snippet: 'Page 2 preview',
+          labelIds: ['INBOX', 'UNREAD'],
+          payload: { headers: [{ name: 'Subject', value: 'Exam Update' }, { name: 'From', value: 'alerts@nta.ac.in' }] },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.endsWith('/drafts/d123') && init?.method === 'DELETE') {
+      return new Response(null, { status: 204 });
+    }
+    if (url.endsWith('/messages/m99/untrash') && init?.method === 'POST') {
+      return new Response(JSON.stringify({ id: 'm99' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ error: 'unexpected url' }), { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const expiredSess = {
+      sessionId: 'dedup-sess',
+      jarvisUserKey: 'default',
+      email: 'student@gmail.com',
+      displayName: 'Student',
+      accessToken: 'stale',
+      refreshToken: 'rtok-1234567890',
+      expiresAt: Date.now() - 10_000,
+      scopes: ['openid'],
+      connectedAt: Date.now() - 100_000,
+    };
+    const [r1, r2] = await Promise.all([
+      ensureFreshGmailToken(expiredSess, cfgProxied),
+      ensureFreshGmailToken(expiredSess, cfgProxied),
+    ]);
+    assert.equal(r1.ok, true);
+    assert.equal(r2.ok, true);
+    assert.equal(tokenPostCount, 1);
+
+    const pageRes = await listEdgeGmailMessages('fresh-tok-1', { pageToken: 'p2', maxResults: 5 });
+    assert.equal(pageRes.ok, true);
+    assert.equal(pageRes.nextPageToken, 'p3');
+    assert.equal(pageRes.messages[0]?.subject, 'Exam Update');
+
+    const delDraft = await deleteEdgeGmailDraft('fresh-tok-1', 'd123');
+    assert.equal(delDraft.ok, true);
+
+    const restored = await untrashEdgeGmailMessage('fresh-tok-1', 'm99');
+    assert.equal(restored.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // Worker trailing-slash callback parity (/api/auth/google/callback/ cancels cleanly on access_denied)
+  const workerEnv: WorkerEnv = {
+    GOOGLE_CLIENT_ID: 'client-123',
+    GOOGLE_CLIENT_SECRET: 'secret-xyz',
+  };
+  const cbRes = await worker.fetch(
+    new Request('https://jeejarvis.erodemodel2025.workers.dev/api/auth/google/callback/?error=access_denied'),
+    workerEnv
+  );
+  assert.equal(cbRes.status, 302);
+  const location = cbRes.headers.get('location') || '';
+  assert.ok(location.includes('gmail_auth=error'));
+  assert.ok(decodeURIComponent(location.replace(/\+/g, ' ')).includes('Google sign-in was cancelled'));
+});
+
+test('Emotional Intelligence context detection and Universal Keyless API Router (FX, npm, GitHub, offline honesty)', async () => {
+  const frust = analyzeEmotionalContext('ugh why won\'t this code work, stuck again');
+  assert.equal(frust.primaryState, 'frustrated');
+  assert.ok(frust.toneGuidance.length > 20);
+
+  const confusedFollowUp = analyzeEmotionalContext('huh?', [{ role: 'user', content: 'Explain Gauss law' }]);
+  assert.equal(confusedFollowUp.primaryState, 'confused');
+
+  const neutral = analyzeEmotionalContext('What is the atomic mass of carbon?');
+  assert.equal(neutral.primaryState, 'neutral');
+
+  const offlineFx = await routeAndFetchUniversalApi('convert 100 USD to INR', { disableNetwork: true });
+  assert.equal(offlineFx.matched, true);
+  assert.equal(offlineFx.ok, false);
+  assert.equal(offlineFx.verificationStatus, 'unverified');
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.startsWith('https://api.frankfurter.app/latest')) {
+      return new Response(JSON.stringify({ amount: 50, base: 'USD', date: '2026-12-15', rates: { INR: 4215.5 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.startsWith('https://registry.npmjs.org/vite/latest')) {
+      return new Response(JSON.stringify({ name: 'vite', version: '6.2.0', description: 'Next generation frontend tooling' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.startsWith('https://api.github.com/repos/vitejs/vite')) {
+      return new Response(JSON.stringify({ full_name: 'vitejs/vite', stargazers_count: 72000, language: 'TypeScript', html_url: 'https://github.com/vitejs/vite' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const fxOk = await routeAndFetchUniversalApi('convert 50 USD to INR');
+    assert.equal(fxOk.matched, true);
+    assert.equal(fxOk.ok, true);
+    assert.ok(fxOk.reply?.includes('4,215.5'));
+
+    const npmOk = await routeAndFetchUniversalApi('latest version of npm package vite');
+    assert.equal(npmOk.matched, true);
+    assert.equal(npmOk.ok, true);
+    assert.ok(npmOk.reply?.includes('v6.2.0'));
+
+    const ghOk = await routeAndFetchUniversalApi('github repo vitejs/vite');
+    assert.equal(ghOk.matched, true);
+    assert.equal(ghOk.ok, true);
+    assert.ok(ghOk.reply?.includes('vitejs/vite'));
+
+    const health = getUniversalApiTechnicalHealthReport();
+    assert.ok(health.registryCount >= 8);
+    assert.ok(health.apis.some((a) => a.id === 'frankfurter_fx' && a.calls >= 1));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
 
 
 

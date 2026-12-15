@@ -324,6 +324,76 @@ test('Cloudflare Worker exposes /api/capabilities (>= 1000), /api/system/perform
   assert.ok(sseText.includes('"done":true'));
 });
 
+test('Cloudflare Worker /api/tts strictly forwards selected voiceId and isolates cache across voices', async () => {
+  const originalFetch = globalThis.fetch;
+  const upstreamRefs: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr === 'https://api.fish.audio/v1/tts') {
+      const payload = JSON.parse(String(init?.body || '{}'));
+      upstreamRefs.push(payload.reference_id);
+      return new Response(Buffer.from(`WORKER_MP3_${payload.reference_id}_`.repeat(20)), {
+        status: 200,
+        headers: { 'Content-Type': 'audio/mpeg' },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  const fishEnv: WorkerEnv = {
+    ...WORKER_TEST_ENV,
+    FISH_API_KEY: 'fish_test_worker_secret_key_123456',
+    FISH_AUDIO_MODEL: 's3-pro',
+  };
+
+  try {
+    // Reject default/empty voiceId with 400
+    const badRes = await worker.fetch(
+      new Request('https://jeejarvis.erodemodel2025.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Test phrase', voiceId: 'default' }),
+      }),
+      fishEnv
+    );
+    assert.equal(badRes.status, 400);
+
+    const voiceA = '76de3cc618454f5a9bb50863db63e409';
+    const voiceB = '0585ed24e8aa4074ab462a1ad78751e5';
+    const text = 'Unique worker cache test phrase';
+
+    const resA = await worker.fetch(
+      new Request('https://jeejarvis.erodemodel2025.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voiceId: voiceA }),
+      }),
+      fishEnv
+    );
+    assert.equal(resA.status, 200);
+    assert.equal(resA.headers.get('X-Fish-Voice-Id'), voiceA);
+    assert.equal(resA.headers.get('Cache-Control'), 'no-store');
+    assert.match(await resA.text(), new RegExp(`WORKER_MP3_${voiceA}`));
+
+    const resB = await worker.fetch(
+      new Request('https://jeejarvis.erodemodel2025.workers.dev/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voiceId: voiceB }),
+      }),
+      fishEnv
+    );
+    assert.equal(resB.status, 200);
+    assert.equal(resB.headers.get('X-Fish-Voice-Id'), voiceB);
+    assert.match(await resB.text(), new RegExp(`WORKER_MP3_${voiceB}`));
+
+    assert.deepEqual(upstreamRefs, [voiceA, voiceB]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test.after(() => {
   try {
     getJarvisDatabase().close();

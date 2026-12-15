@@ -138,10 +138,29 @@ SUPPORTED_FILE_EXTENSIONS = {
     "css",
 }
 
+READABLE_TEXT_EXTENSIONS = {
+    "txt",
+    "md",
+    "csv",
+    "json",
+    "ts",
+    "tsx",
+    "js",
+    "py",
+    "html",
+    "css",
+    "xml",
+    "yaml",
+    "yml",
+    "log",
+    "ini",
+}
+
 ALLOWED_CORS_PREFIXES = (
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     "https://jeejarvis.ai.studio",
+    "https://jeejarvis.erodemodel2025.workers.dev",
 )
 
 APPROVED_WEBSITE_PREFIXES: List[str] = [

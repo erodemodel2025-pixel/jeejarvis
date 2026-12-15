@@ -277,6 +277,41 @@ export const companionClientService = {
     }
   },
 
+  async getActiveWindow(): Promise<{ ok: boolean; title?: string; processName?: string; pid?: number; error?: string }> {
+    const res = await this.call<{ ok: boolean; title?: string; processName?: string; pid?: number; error?: string }>('/pc/active-window');
+    return res.ok && res.data ? { ...res.data, ok: true } : { ok: false, error: res.error };
+  },
+
+  async inspectUi(limit = 15): Promise<{ ok: boolean; focused?: any; controls?: any[]; error?: string }> {
+    const res = await this.call<{ ok: boolean; focused?: any; controls?: any[]; error?: string }>(`/pc/ui/inspect?limit=${limit}`);
+    return res.ok && res.data ? { ok: true, focused: res.data.focused, controls: res.data.controls || [] } : { ok: false, error: res.error };
+  },
+
+  async readConfinedFile(path: string, maxChars = 8000): Promise<{ ok: boolean; content?: string; name?: string; truncated?: boolean; error?: string }> {
+    const res = await this.call<{ ok: boolean; content?: string; name?: string; truncated?: boolean; error?: string }>('/pc/files/read', {
+      path,
+      maxChars,
+    });
+    return res.ok && res.data ? { ok: true, content: res.data.content, name: res.data.name, truncated: res.data.truncated } : { ok: false, error: res.error };
+  },
+
+  async findDuplicateFiles(directory = ''): Promise<{ ok: boolean; duplicateGroups?: any[]; reclaimableBytes?: number; error?: string }> {
+    const res = await this.call<{ ok: boolean; duplicateGroups?: any[]; reclaimableBytes?: number; error?: string }>('/pc/files/duplicates', {
+      directory,
+    });
+    return res.ok && res.data ? { ok: true, duplicateGroups: res.data.duplicateGroups || [], reclaimableBytes: res.data.reclaimableBytes || 0 } : { ok: false, error: res.error };
+  },
+
+  async capturePermittedScreen(permitted: boolean): Promise<{ ok: boolean; mimeType?: string; imageBase64?: string; width?: number; height?: number; error?: string }> {
+    if (!permitted) {
+      return { ok: false, error: 'Explicit user permission is required before capturing the screen.' };
+    }
+    const res = await this.call<{ ok: boolean; mimeType?: string; imageBase64?: string; width?: number; height?: number; error?: string }>('/pc/screen/capture', {
+      permitted: true,
+    });
+    return res.ok && res.data ? { ...res.data, ok: true } : { ok: false, error: res.error };
+  },
+
   async checkOllamaStatus(): Promise<{ ok: boolean; running: boolean; models: string[]; error?: string }> {
     if (memoryPairingToken && bridgeState.online) {
       const res = await this.call<{ ok: boolean; running: boolean; models: string[]; error?: string }>('/ollama/status');

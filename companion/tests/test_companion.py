@@ -9,17 +9,21 @@ import unittest
 from pathlib import Path
 
 from companion.config import has_shell_injection_risk, is_path_confined
+from companion.desktop_hud import load_hud_position, save_hud_position
 from companion.jarvis_companion import dispatch_request, resolve_cors_origin, verify_bearer_token
 from companion.ocr_engine import extract_text_from_base64
 from companion.pc_control import (
+    capture_permitted_screen,
     copy_confined_file,
     create_confined_folder,
+    find_duplicate_files,
     list_running_apps,
     move_confined_file,
     open_approved_app,
     open_approved_website,
     open_confined_file,
     perform_input_action,
+    read_confined_file,
     rename_confined_path,
     scan_confined_projects,
 )
@@ -156,6 +160,44 @@ class CompanionSecurityAndFunctionalTests(unittest.TestCase):
             self.assertEqual(code_st, 200)
             self.assertTrue(st["ok"])
             self.assertIn("running", st)
+
+    def test_v4_confined_read_duplicates_screen_gate_and_hud_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            note = root / "optics.md"
+            note.write_text("# Lens Formula\n1/f = 1/v - 1/u", encoding="utf-8")
+            dup_a = root / "copy1.txt"
+            dup_b = root / "copy2.txt"
+            dup_a.write_text("identical study content", encoding="utf-8")
+            dup_b.write_text("identical study content", encoding="utf-8")
+            secret_env = root / ".env"
+            secret_env.write_text("API_KEY=do_not_read", encoding="utf-8")
+
+            read_ok = read_confined_file(str(note), 500, [root])
+            self.assertTrue(read_ok["ok"])
+            self.assertIn("Lens Formula", read_ok["content"])
+
+            read_blocked = read_confined_file(str(secret_env), 500, [root])
+            self.assertFalse(read_blocked["ok"])
+            self.assertEqual(read_blocked["status"], "blocked")
+
+            dups = find_duplicate_files(str(root), 100, [root])
+            self.assertTrue(dups["ok"])
+            self.assertEqual(dups["totalDuplicateCopies"], 1)
+            self.assertEqual(len(dups["duplicateGroups"]), 1)
+
+            screen_denied = capture_permitted_screen(permitted=False)
+            self.assertFalse(screen_denied["ok"])
+            self.assertEqual(screen_denied["status"], "blocked")
+
+            sched = CompanionSchedulerService(root / "sched.sqlite")
+            code_scr, scr_body = dispatch_request("POST", "/pc/screen/capture", {"permitted": False}, sched)
+            self.assertEqual(code_scr, 403)
+            self.assertEqual(scr_body["status"], "blocked")
+
+            hud_file = root / "hud_state.json"
+            save_hud_position(240, 180, hud_file)
+            self.assertEqual(load_hud_position(hud_file), (240, 180))
 
 
 if __name__ == "__main__":

@@ -10,6 +10,11 @@
  */
 
 import { buildRfc2822RawEmail, isValidEmailAddressListStrict } from './emailDraftEngine';
+import {
+  classifyGmailError,
+  fetchWithGmailRetry,
+  type GmailErrorCode,
+} from './gmailErrorHandler';
 import type { EmailAttachmentInput } from '../types';
 
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -180,73 +185,93 @@ export function buildGmailSearchFromNaturalQuery(rawText: string): string {
 }
 
 export function mapGmailApiError(status: number, rawMessage?: string): string {
-  const msg = String(rawMessage || '').toLowerCase();
-  if (status === 401) {
-    return 'Your Gmail session expired or was revoked. Please reconnect Gmail.';
-  }
-  if (status === 403) {
-    if (msg.includes('insufficient') || msg.includes('permission') || msg.includes('scope')) {
-      return 'Insufficient Gmail permissions for this action. Please reconnect Gmail with the required permission.';
-    }
-    if (msg.includes('rate') || msg.includes('quota')) {
-      return 'Gmail API rate limit reached temporarily. Please wait a moment and try again.';
-    }
-    return 'Gmail access denied for this request. Please verify permissions and try again.';
-  }
-  if (status === 429) {
-    return 'Gmail API rate limit reached. Please retry in a few seconds.';
-  }
-  if (status === 400) {
-    return 'Invalid Gmail search or message request. Please rephrase your query.';
-  }
-  if (status >= 500) {
-    return 'Gmail service is temporarily unavailable. Please try again shortly.';
-  }
-  return 'Unable to complete the Gmail request right now.';
+  return classifyGmailError({ status, rawMessage }).userMessage;
 }
 
 async function fetchGmailJson(
   accessToken: string,
   path: string,
   init: RequestInit = {}
-): Promise<{ ok: boolean; status: number; data?: any; error?: string }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  data?: any;
+  error?: string;
+  errorCode?: GmailErrorCode;
+  developerDetail?: string;
+  needsReconnect?: boolean;
+  needsScopeUpgrade?: boolean;
+  retryable?: boolean;
+}> {
   try {
-    const res = await fetch(`${GMAIL_API_BASE}${path}`, {
+    const res = await fetchWithGmailRetry(`${GMAIL_API_BASE}${path}`, {
       ...init,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers || {}),
       },
-      signal: AbortSignal.timeout(12000),
     });
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const reason = data?.error?.errors?.[0]?.reason || data?.error?.status;
+      const classified = classifyGmailError({
+        status: res.status,
+        rawMessage: data?.error?.message,
+        reason,
+      });
       return {
         ok: false,
-        status: res.status,
-        error: mapGmailApiError(res.status, data?.error?.message),
+        status: classified.status,
+        error: classified.userMessage,
+        errorCode: classified.code,
+        developerDetail: classified.developerDetail,
+        needsReconnect: classified.needsReconnect,
+        needsScopeUpgrade: classified.needsScopeUpgrade,
+        retryable: classified.retryable,
         data,
       };
     }
     return { ok: true, status: res.status, data };
-  } catch {
+  } catch (err: any) {
+    const classified = classifyGmailError({
+      isNetworkError: true,
+      rawMessage: err?.message,
+    });
     return {
       ok: false,
-      status: 502,
-      error: 'Network error while reaching the Gmail API. Please check connectivity and try again.',
+      status: classified.status,
+      error: classified.userMessage,
+      errorCode: classified.code,
+      developerDetail: classified.developerDetail,
+      needsReconnect: false,
+      needsScopeUpgrade: false,
+      retryable: true,
     };
   }
 }
 
 export async function listEdgeGmailMessages(
   accessToken: string,
-  opts: { q?: string; labelIds?: string[]; maxResults?: number } = {}
-): Promise<{ ok: boolean; status: number; messages: EdgeGmailSummary[]; error?: string }> {
-  const maxResults = Math.max(1, Math.min(20, opts.maxResults || 8));
+  opts: { q?: string; labelIds?: string[]; maxResults?: number; pageToken?: string } = {}
+): Promise<{
+  ok: boolean;
+  status: number;
+  messages: EdgeGmailSummary[];
+  nextPageToken?: string | null;
+  resultSizeEstimate?: number;
+  error?: string;
+  errorCode?: GmailErrorCode;
+  needsReconnect?: boolean;
+  needsScopeUpgrade?: boolean;
+}> {
+  const maxResults = Math.max(1, Math.min(25, opts.maxResults || 15));
   const params = new URLSearchParams({ maxResults: String(maxResults) });
   const sanitizedQ = sanitizeGmailSearchQuery(opts.q);
   if (sanitizedQ) params.set('q', sanitizedQ);
+  if (opts.pageToken && /^[A-Za-z0-9_-]{1,240}$/.test(opts.pageToken.trim())) {
+    params.set('pageToken', opts.pageToken.trim());
+  }
   if (Array.isArray(opts.labelIds)) {
     for (const lbl of opts.labelIds) {
       if (lbl) params.append('labelIds', lbl);
@@ -255,7 +280,16 @@ export async function listEdgeGmailMessages(
 
   const listRes = await fetchGmailJson(accessToken, `/messages?${params.toString()}`);
   if (!listRes.ok) {
-    return { ok: false, status: listRes.status, messages: [], error: listRes.error };
+    return {
+      ok: false,
+      status: listRes.status,
+      messages: [],
+      nextPageToken: null,
+      error: listRes.error,
+      errorCode: listRes.errorCode,
+      needsReconnect: listRes.needsReconnect,
+      needsScopeUpgrade: listRes.needsScopeUpgrade,
+    };
   }
 
   const refs: Array<{ id: string; threadId: string }> = Array.isArray(listRes.data?.messages)
@@ -294,6 +328,9 @@ export async function listEdgeGmailMessages(
     ok: true,
     status: 200,
     messages: summaries.filter((s): s is EdgeGmailSummary => s !== null),
+    nextPageToken: typeof listRes.data?.nextPageToken === 'string' ? listRes.data.nextPageToken : null,
+    resultSizeEstimate:
+      typeof listRes.data?.resultSizeEstimate === 'number' ? listRes.data.resultSizeEstimate : undefined,
   };
 }
 
@@ -560,13 +597,44 @@ export async function listEdgeGmailDrafts(
   };
 }
 
+export async function deleteEdgeGmailDraft(
+  accessToken: string,
+  draftId: string
+): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  errorCode?: GmailErrorCode;
+  needsScopeUpgrade?: boolean;
+}> {
+  const cleanId = draftId.replace(/[^A-Za-z0-9_-]/g, '');
+  if (!cleanId) return { ok: false, status: 400, error: 'Invalid draft ID.', errorCode: 'BAD_REQUEST' };
+  const res = await fetchGmailJson(accessToken, `/drafts/${encodeURIComponent(cleanId)}`, {
+    method: 'DELETE',
+  });
+  return {
+    ok: res.ok,
+    status: res.ok ? 200 : res.status,
+    error: res.error,
+    errorCode: res.errorCode,
+    needsScopeUpgrade: res.needsScopeUpgrade,
+  };
+}
+
 export async function modifyEdgeGmailLabels(
   accessToken: string,
   messageId: string,
   patch: { addLabelIds?: string[]; removeLabelIds?: string[] }
-): Promise<{ ok: boolean; status: number; error?: string }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  errorCode?: GmailErrorCode;
+  needsScopeUpgrade?: boolean;
+  needsReconnect?: boolean;
+}> {
   const cleanId = messageId.replace(/[^A-Za-z0-9_-]/g, '');
-  if (!cleanId) return { ok: false, status: 400, error: 'Invalid message ID.' };
+  if (!cleanId) return { ok: false, status: 400, error: 'Invalid message ID.', errorCode: 'BAD_REQUEST' };
   const res = await fetchGmailJson(accessToken, `/messages/${encodeURIComponent(cleanId)}/modify`, {
     method: 'POST',
     body: JSON.stringify({
@@ -574,7 +642,62 @@ export async function modifyEdgeGmailLabels(
       removeLabelIds: patch.removeLabelIds || [],
     }),
   });
-  return { ok: res.ok, status: res.status, error: res.error };
+  return {
+    ok: res.ok,
+    status: res.status,
+    error: res.error,
+    errorCode: res.errorCode,
+    needsScopeUpgrade: res.needsScopeUpgrade,
+    needsReconnect: res.needsReconnect,
+  };
+}
+
+export async function trashEdgeGmailMessage(
+  accessToken: string,
+  messageId: string
+): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  errorCode?: GmailErrorCode;
+  needsScopeUpgrade?: boolean;
+}> {
+  const cleanId = messageId.replace(/[^A-Za-z0-9_-]/g, '');
+  if (!cleanId) return { ok: false, status: 400, error: 'Invalid message ID.', errorCode: 'BAD_REQUEST' };
+  const res = await fetchGmailJson(accessToken, `/messages/${encodeURIComponent(cleanId)}/trash`, {
+    method: 'POST',
+  });
+  return {
+    ok: res.ok,
+    status: res.status,
+    error: res.error,
+    errorCode: res.errorCode,
+    needsScopeUpgrade: res.needsScopeUpgrade,
+  };
+}
+
+export async function untrashEdgeGmailMessage(
+  accessToken: string,
+  messageId: string
+): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  errorCode?: GmailErrorCode;
+  needsScopeUpgrade?: boolean;
+}> {
+  const cleanId = messageId.replace(/[^A-Za-z0-9_-]/g, '');
+  if (!cleanId) return { ok: false, status: 400, error: 'Invalid message ID.', errorCode: 'BAD_REQUEST' };
+  const res = await fetchGmailJson(accessToken, `/messages/${encodeURIComponent(cleanId)}/untrash`, {
+    method: 'POST',
+  });
+  return {
+    ok: res.ok,
+    status: res.status,
+    error: res.error,
+    errorCode: res.errorCode,
+    needsScopeUpgrade: res.needsScopeUpgrade,
+  };
 }
 
 export function sanitizeEmailTextForAi(raw: string, maxChars = 900): string {

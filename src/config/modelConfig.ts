@@ -7,6 +7,7 @@ import type {
   UserPreferences,
   VoiceMode,
 } from '../types';
+import { DEFAULT_FISH_VOICE_ID } from './voiceConfig';
 
 /**
  * JEE JARVIS — Multi-Model & Intelligence Mode Configuration
@@ -311,6 +312,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   selectedApiProvider: null,
   preferredLanguage: 'auto',
   voiceMode: 'jee',
+  selectedVoiceId: DEFAULT_FISH_VOICE_ID,
   intelligenceMode: 'fast',
   personalityStyle: 'professional',
   disabledProactiveCategories: [],

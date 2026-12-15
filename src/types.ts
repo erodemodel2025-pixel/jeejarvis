@@ -648,6 +648,7 @@ export interface UserPreferences {
   selectedApiProvider?: ApiProviderId | null;
   preferredLanguage: LanguageMode;
   voiceMode: VoiceMode;
+  selectedVoiceId?: string;
   intelligenceMode?: IntelligenceMode;
   personalityStyle?: PersonalityStyle;
   disabledProactiveCategories?: string[];
@@ -1723,5 +1724,76 @@ export interface SystemPerformanceSnapshot {
   cacheSize: number;
   activeCooldowns: number;
   updatedAt: string;
+  apiRegistryHealth?: {
+    generatedAt: string;
+    registryCount: number;
+    cacheEntries: number;
+    apis: Array<{
+      id: string;
+      name: string;
+      category: string;
+      authRequired: boolean;
+      rateLimitNote: string;
+      status: string;
+      calls: number;
+      successRatePct: number;
+      cacheHits: number;
+      avgLatencyMs: number | null;
+      lastError: string | null;
+      lastSuccessAt: string | null;
+    }>;
+  };
+}
+
+export interface FishTtsDiagnostics {
+  selectedVoiceName: string;
+  selectedVoiceId: string;
+  lastVoiceIdSentToBackend: string | null;
+  lastVoiceIdReturnedByBackend: string | null;
+  apiRequestStatus: 'idle' | 'requesting' | 'success' | 'fallback' | 'error';
+  generationStatus: 'idle' | 'generating' | 'cached' | 'generated' | 'unavailable' | 'error';
+  playbackStatus: 'idle' | 'playing' | 'paused' | 'stopped' | 'fallback_browser' | 'error';
+  lastHttpStatus: number | null;
+  lastModel: string | null;
+  cacheHit: boolean;
+  lastError: string | null;
+  updatedAt: string;
+}
+
+export interface GmailNotificationSettings {
+  enabled: boolean;
+  unreadOnly: boolean;
+  senderFilter: string;
+  soundEnabled: boolean;
+  hidePreview: boolean;
+  pollIntervalMs: number;
+}
+
+export type PermissionId =
+  | 'notifications'
+  | 'microphone'
+  | 'directory'
+  | 'storage'
+  | 'gmail'
+  | 'companion';
+
+export type PermissionStatusKind =
+  | 'granted'
+  | 'denied'
+  | 'prompt'
+  | 'connected'
+  | 'unavailable'
+  | 'not_configured';
+
+export interface PermissionItemState {
+  id: PermissionId;
+  title: string;
+  status: PermissionStatusKind;
+  statusLabel: string;
+  purpose: string;
+  limitationNote: string;
+  revokeInstructions: string;
+  lastCheckedAt: string;
+  detail?: string;
 }
 

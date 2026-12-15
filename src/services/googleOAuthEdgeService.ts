@@ -264,6 +264,23 @@ function cleanSecret(raw?: string | null): string {
   return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
 }
 
+function getHeaderValueFromAny(
+  headers: { get?(k: string): string | null } | Record<string, any> | undefined,
+  key: string
+): string {
+  if (!headers) return '';
+  if (typeof (headers as any).get === 'function') {
+    return String((headers as any).get(key) || '').trim();
+  }
+  const lower = key.toLowerCase();
+  for (const [k, v] of Object.entries(headers as Record<string, any>)) {
+    if (k.toLowerCase() === lower) {
+      return Array.isArray(v) ? String(v[0] || '') : String(v || '');
+    }
+  }
+  return '';
+}
+
 export function resolveGoogleOAuthConfig(
   env: {
     GOOGLE_CLIENT_ID?: string;
@@ -286,7 +303,7 @@ export function resolveGoogleOAuthConfig(
       const parsed = new URL(envRedirect);
       const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
       if (parsed.protocol === 'https:' || (isLocal && parsed.protocol === 'http:')) {
-        redirectUri = parsed.toString();
+        redirectUri = parsed.toString().replace(/\/$/, '');
       }
     } catch {
       redirectUri = '';
@@ -296,17 +313,26 @@ export function resolveGoogleOAuthConfig(
   if (!redirectUri) {
     try {
       const reqUrl = new URL(requestUrl);
-      const isLocal = reqUrl.hostname === 'localhost' || reqUrl.hostname === '127.0.0.1';
-      if (https && !isLocal) {
-        redirectUri = `https://${reqUrl.host}/api/auth/google/callback`;
-      } else if (isLocal) {
-        redirectUri = `${reqUrl.protocol}//${reqUrl.host}/api/auth/google/callback`;
-      } else {
-        const appUrl = cleanSecret(env.APP_URL);
-        if (appUrl) {
-          const parsedApp = new URL(appUrl);
+      const xfHost = getHeaderValueFromAny(requestHeaders, 'x-forwarded-host').split(',')[0].trim();
+      const effectiveHost = xfHost || reqUrl.host;
+      const effectiveHostname = effectiveHost.split(':')[0].toLowerCase();
+      const isEffectiveLocal = effectiveHostname === 'localhost' || effectiveHostname === '127.0.0.1';
+      const appUrlRaw = cleanSecret(env.APP_URL);
+
+      if (https && !isEffectiveLocal) {
+        redirectUri = `https://${effectiveHost}/api/auth/google/callback`;
+      } else if (appUrlRaw && isEffectiveLocal) {
+        try {
+          const parsedApp = new URL(appUrlRaw);
           redirectUri = `${parsedApp.origin}/api/auth/google/callback`;
+        } catch {
+          redirectUri = `${reqUrl.protocol}//${effectiveHost}/api/auth/google/callback`;
         }
+      } else if (isEffectiveLocal) {
+        redirectUri = `${reqUrl.protocol}//${effectiveHost}/api/auth/google/callback`;
+      } else if (appUrlRaw) {
+        const parsedApp = new URL(appUrlRaw);
+        redirectUri = `${parsedApp.origin}/api/auth/google/callback`;
       }
     } catch {
       redirectUri = '';
@@ -624,9 +650,40 @@ export async function fetchGoogleAccountProfile(accessToken: string): Promise<{
   }
 }
 
+export function mergeRefreshedCredentialBundle(
+  nextBundle: StoredGmailTokenBundle,
+  previousSession?: StoredGmailTokenBundle | null
+): StoredGmailTokenBundle {
+  if (!previousSession) return nextBundle;
+  const sameAccount =
+    !nextBundle.email ||
+    !previousSession.email ||
+    nextBundle.email.toLowerCase() === previousSession.email.toLowerCase();
+  return {
+    ...nextBundle,
+    refreshToken: nextBundle.refreshToken || (sameAccount ? previousSession.refreshToken : null) || null,
+    scopes:
+      nextBundle.scopes && nextBundle.scopes.length > 0
+        ? Array.from(new Set([...(sameAccount ? previousSession.scopes || [] : []), ...nextBundle.scopes]))
+        : previousSession.scopes || [],
+  };
+}
+
+const refreshInFlightMap = new Map<
+  string,
+  Promise<{
+    ok: boolean;
+    session?: StoredGmailTokenBundle;
+    refreshed: boolean;
+    revoked?: boolean;
+    error?: string;
+  }>
+>();
+
 export async function ensureFreshGmailToken(
   session: StoredGmailTokenBundle,
-  config: GoogleOAuthConfigResult
+  config: GoogleOAuthConfigResult,
+  opts: { forceRefresh?: boolean } = {}
 ): Promise<{
   ok: boolean;
   session?: StoredGmailTokenBundle;
@@ -634,7 +691,7 @@ export async function ensureFreshGmailToken(
   revoked?: boolean;
   error?: string;
 }> {
-  if (session.accessToken && session.expiresAt > Date.now() + 30_000) {
+  if (!opts.forceRefresh && session.accessToken && session.expiresAt > Date.now() + 30_000) {
     return { ok: true, session, refreshed: false };
   }
   if (!session.refreshToken) {
@@ -653,29 +710,44 @@ export async function ensureFreshGmailToken(
     };
   }
 
-  const refreshRes = await refreshGoogleOAuthToken({
-    clientId: config.clientId,
-    clientSecret: config.clientSecret,
-    refreshToken: session.refreshToken,
-  });
-
-  if (!refreshRes.ok || !refreshRes.accessToken) {
-    return {
-      ok: false,
-      refreshed: false,
-      revoked: refreshRes.revoked,
-      error: refreshRes.error || 'Failed to refresh Gmail access token.',
-    };
+  const cacheKey = `${session.sessionId}:${session.refreshToken.slice(-10)}`;
+  const existing = refreshInFlightMap.get(cacheKey);
+  if (existing) {
+    return existing;
   }
 
-  return {
-    ok: true,
-    refreshed: true,
-    session: {
-      ...session,
-      accessToken: refreshRes.accessToken,
-      expiresAt: refreshRes.expiresAt || Date.now() + 3500_000,
-      scopes: refreshRes.scopes || session.scopes,
-    },
-  };
+  const refreshPromise = (async () => {
+    try {
+      const refreshRes = await refreshGoogleOAuthToken({
+        clientId: config.clientId,
+        clientSecret: config.clientSecret,
+        refreshToken: session.refreshToken!,
+      });
+
+      if (!refreshRes.ok || !refreshRes.accessToken) {
+        return {
+          ok: false,
+          refreshed: false,
+          revoked: refreshRes.revoked,
+          error: refreshRes.error || 'Failed to refresh Gmail access token.',
+        };
+      }
+
+      return {
+        ok: true,
+        refreshed: true,
+        session: {
+          ...session,
+          accessToken: refreshRes.accessToken,
+          expiresAt: refreshRes.expiresAt || Date.now() + 3500_000,
+          scopes: refreshRes.scopes || session.scopes,
+        },
+      };
+    } finally {
+      refreshInFlightMap.delete(cacheKey);
+    }
+  })();
+
+  refreshInFlightMap.set(cacheKey, refreshPromise);
+  return refreshPromise;
 }

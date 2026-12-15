@@ -6,6 +6,8 @@ import {
   matchCapabilitiesForQuery,
 } from './intelligence/capabilityRegistry';
 import { buildMasterSystemPrompt } from './intelligence/masterSystemPrompt';
+import { analyzeEmotionalContext } from './intelligence/emotionalIntelligence';
+import { getUniversalApiTechnicalHealthReport, routeAndFetchUniversalApi } from './intelligence/universalApiRegistry';
 import { extractCodeArtifactsFromReply, orchestrateQuery, SPECIALIST_AGENT_LIST, SPECIALIST_AGENTS } from './intelligence/agentOrchestrator';
 import {
   DEFAULT_FREE_FALLBACK_MODEL,
@@ -20,6 +22,12 @@ import {
   REMOVED_LEGACY_FISH_VOICE_IDS,
   normalizeFishVoiceId,
 } from './config/voiceConfig';
+import {
+  hasValidFishApiKey,
+  normalizeFishModel,
+  prepareFishTtsPayload,
+  validateAndResolveFishVoiceId,
+} from './services/fishTtsServerHelper';
 import { validateAnswerQuality } from './intelligence/answerQualityControl';
 import { retrieveCareerKnowledge } from './knowledge/careerKnowledgeEngine';
 import { ToolExecutionEngine } from './services/toolExecutionEngine';
@@ -50,6 +58,7 @@ import {
   createOAuthAuthorizationRequest,
   isHttpsRequest,
   mapSafeGoogleOAuthError,
+  mergeRefreshedCredentialBundle,
   OAUTH_STATE_COOKIE,
   parseCookies,
   randomUrlSafeString,
@@ -64,6 +73,7 @@ import {
 import {
   buildGmailSearchFromNaturalQuery,
   buildMinimalAiEmailContext,
+  deleteEdgeGmailDraft,
   fetchEdgeGmailAttachment,
   getEdgeGmailMessageDetail,
   listEdgeGmailDrafts,
@@ -72,7 +82,10 @@ import {
   saveEdgeGmailDraft,
   searchEdgeGmailHistory,
   sendEdgeGmailMessage,
+  trashEdgeGmailMessage,
+  untrashEdgeGmailMessage,
 } from './services/gmailEdgeClient';
+import { classifyGmailError } from './services/gmailErrorHandler';
 import {
   buildNaturalEmailFromInstruction,
   computeIsolatedDraftHash,
@@ -284,6 +297,27 @@ function jsonResponse(data: unknown, status = 200, extraHeaders?: HeadersInit): 
   const headers = new Headers(extraHeaders);
   headers.set('Content-Type', 'application/json');
   return new Response(JSON.stringify(data), { status, headers });
+}
+
+function buildWorkerSessionResponseHeaders(
+  sess: { refreshedCookieHeader?: string; revoked?: boolean },
+  isHttps: boolean,
+  extra?: Record<string, string>
+): Headers {
+  const headers = new Headers({ 'Cache-Control': 'no-store', ...(extra || {}) });
+  if (sess.refreshedCookieHeader) {
+    headers.append('Set-Cookie', sess.refreshedCookieHeader);
+  }
+  if (sess.revoked) {
+    headers.append(
+      'Set-Cookie',
+      buildSetCookieHeader(getGmailSessionCookieName(isHttps), '', { maxAgeSeconds: 0, isHttps })
+    );
+    if (isHttps) {
+      headers.append('Set-Cookie', buildSetCookieHeader('jeejarvis_gmail', '', { maxAgeSeconds: 0, isHttps }));
+    }
+  }
+  return headers;
 }
 
 function detectLanguage(text: string): 'en' | 'ta' | 'tanglish' | 'hi' {
@@ -1953,7 +1987,47 @@ async function handleChatEdge(
     }
   }
 
+  if (!hasImages) {
+    const apiRes = await routeAndFetchUniversalApi(userText);
+    if (apiRes.matched && apiRes.reply) {
+      const normalizedFreshness = apiRes.freshness === 'cached' ? 'recent' : apiRes.freshness || 'fresh';
+      emitSentenceChunksEdge(apiRes.reply);
+      return {
+        reply: apiRes.reply,
+        detectedLanguage: effectiveLang,
+        sources: apiRes.sourceUrl
+          ? [
+              {
+                id: `API-${apiRes.providerId || 'PUBLIC'}`,
+                category: 'Live Public API',
+                sourceName: apiRes.providerName || 'Public API',
+                sourceUrl: apiRes.sourceUrl,
+                retrievalTimestamp: apiRes.retrievedAt,
+                verificationStatus: apiRes.verificationStatus || (apiRes.ok ? 'verified' : 'unverified'),
+                freshness: normalizedFreshness,
+              },
+            ]
+          : [],
+        answerCard: null,
+        needsLocationPermission: false,
+        routing: {
+          activeProvider: (apiRes.providerId === 'free_dictionary' ? 'dictionary' : 'knowledge') as ApiProviderId,
+          activeProviderName: apiRes.providerName || 'Universal API Router',
+          routingMode: 'auto',
+          intent: apiRes.providerId === 'free_dictionary' ? 'dictionary' : 'current_info',
+          answerDepth: 'simple',
+          fallbackUsed: !apiRes.ok,
+          verificationStatus: apiRes.verificationStatus || (apiRes.ok ? 'verified' : 'unverified'),
+          freshness: normalizedFreshness,
+          verifiedAt: apiRes.retrievedAt,
+          cached: Boolean(apiRes.cached),
+        },
+      };
+    }
+  }
+
   const domainRes = classifyQuestionDomain(userText, rawHistory, activeTopic);
+  const emotionalCtx = analyzeEmotionalContext(userText, rawHistory);
   const orchestration = orchestrateQuery({
     userText,
     requestedMode: body?.intelligenceMode as IntelligenceMode | undefined,
@@ -1984,6 +2058,7 @@ async function handleChatEdge(
     activeTopic: domainRes.shouldIncludePriorContext ? activeTopic : null,
     structuredCareerContext: domainRes.shouldUseCareerKb && !hasImages ? careerKb.structuredContextBlock : '',
     answerDepth: responseLength === 'short' ? 'simple' : responseLength === 'detailed' ? 'detailed' : 'basic',
+    emotionalGuidance: emotionalCtx.toneGuidance,
   });
   const systemInstruction = hasImages
     ? `${baseSystem}\n\n[MULTIMODAL VISION MODE]: You directly see ${images.length} attached image(s)/screenshot(s). Describe what is genuinely visible, extract exact text/equations/error messages accurately, and answer the user's question directly. Never claim you cannot inspect images.`
@@ -2578,7 +2653,10 @@ export default {
       return new Response(null, { status: 302, headers });
     }
 
-    if (url.pathname === '/api/auth/google/callback' && request.method === 'GET') {
+    if (
+      (url.pathname === '/api/auth/google/callback' || url.pathname === '/api/auth/google/callback/') &&
+      request.method === 'GET'
+    ) {
       const cfg = resolveGoogleOAuthConfig(env, request.url, request.headers);
       const respondCallback = (statusVal: 'connected' | 'error', msg?: string, isPopup = false, email?: string | null) => {
         const headers = new Headers({ 'Cache-Control': 'no-store' });
@@ -2636,18 +2714,22 @@ export default {
       }
 
       const prof = await fetchGoogleAccountProfile(tokenRes.accessToken);
+      const priorSess = await readWorkerGmailSession(request, env).catch(() => ({ session: null }));
       const sessionId = randomUrlSafeString(24);
-      const bundle: StoredGmailTokenBundle = {
-        sessionId,
-        jarvisUserKey: stateCheck.payload.jarvisUserKey || 'default',
-        email: prof.email || '',
-        displayName: prof.displayName || null,
-        accessToken: tokenRes.accessToken,
-        refreshToken: tokenRes.refreshToken || null,
-        expiresAt: tokenRes.expiresAt || Date.now() + 3500_000,
-        scopes: tokenRes.scopes || [],
-        connectedAt: Date.now(),
-      };
+      const bundle = mergeRefreshedCredentialBundle(
+        {
+          sessionId,
+          jarvisUserKey: stateCheck.payload.jarvisUserKey || 'default',
+          email: prof.email || '',
+          displayName: prof.displayName || null,
+          accessToken: tokenRes.accessToken,
+          refreshToken: tokenRes.refreshToken || null,
+          expiresAt: tokenRes.expiresAt || Date.now() + 3500_000,
+          scopes: tokenRes.scopes || [],
+          connectedAt: Date.now(),
+        },
+        priorSess.session
+      );
 
       const sealed = await sealEncryptedJson(bundle, cfg.encryptionSecret, 'gmail_session');
       let cookieValue = sealed;
@@ -2683,16 +2765,7 @@ export default {
     if (url.pathname === '/api/gmail/status' && request.method === 'GET') {
       const cfg = resolveGoogleOAuthConfig(env, request.url, request.headers);
       const sess = await readWorkerGmailSession(request, env);
-      const headers = new Headers({ 'Cache-Control': 'no-store' });
-      if (sess.refreshedCookieHeader) {
-        headers.append('Set-Cookie', sess.refreshedCookieHeader);
-      }
-      if (sess.revoked) {
-        headers.append(
-          'Set-Cookie',
-          buildSetCookieHeader(getGmailSessionCookieName(isHttps), '', { maxAgeSeconds: 0, isHttps })
-        );
-      }
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
 
       const scopes = sess.session?.scopes || [];
       const canSend =
@@ -2739,54 +2812,100 @@ export default {
 
     if (url.pathname === '/api/gmail/profile' && request.method === 'GET') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        const errInfo = classifyGmailError({ status: 401, revoked: sess.revoked, expired: !sess.revoked, rawMessage: sess.error });
+        return jsonResponse({ ok: false, error: sess.error || errInfo.userMessage, errorCode: errInfo.code, needsReconnect: true }, 401, headers);
       }
       const prof = await fetchGoogleAccountProfile(sess.session.accessToken);
-      return jsonResponse({
-        ok: prof.ok,
-        profile: prof.ok ? { emailAddress: prof.email, displayName: prof.displayName } : null,
-        error: prof.error,
-      });
+      return jsonResponse(
+        {
+          ok: prof.ok,
+          profile: prof.ok ? { emailAddress: prof.email, displayName: prof.displayName } : null,
+          error: prof.error,
+        },
+        prof.ok ? 200 : 502,
+        headers
+      );
     }
 
     if ((url.pathname === '/api/gmail/messages' || url.pathname === '/api/gmail/search' || url.pathname === '/api/gmail/history') && request.method === 'GET') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        const errInfo = classifyGmailError({ status: 401, revoked: sess.revoked, expired: !sess.revoked, rawMessage: sess.error });
+        return jsonResponse({ ok: false, error: sess.error || errInfo.userMessage, errorCode: errInfo.code, needsReconnect: true }, 401, headers);
       }
-      const q = url.searchParams.get('q') || '';
+      const rawQ = url.searchParams.get('q') || '';
+      const q = rawQ.trim() ? buildGmailSearchFromNaturalQuery(rawQ.trim()) : '';
       const scopeRaw = (url.searchParams.get('scope') || '').toLowerCase();
       const label = (url.searchParams.get('label') || '').trim();
       const maxResults = Number(url.searchParams.get('maxResults') || 15);
-      const headers = sess.refreshedCookieHeader ? { 'Set-Cookie': sess.refreshedCookieHeader } : undefined;
+      const pageToken = url.searchParams.get('pageToken')?.trim() || undefined;
       if (url.pathname === '/api/gmail/history' || scopeRaw === 'sent' || scopeRaw === 'received' || scopeRaw === 'all') {
         const scope = scopeRaw === 'sent' || scopeRaw === 'received' ? scopeRaw : 'all';
         const out = await searchEdgeGmailHistory(sess.session.accessToken, { query: q, scope, maxResults });
         return jsonResponse(out, out.status || 200, headers);
       }
+      const labelIds = label
+        ? label
+            .split(',')
+            .map((l) => l.trim())
+            .filter(Boolean)
+        : undefined;
       const out = await listEdgeGmailMessages(sess.session.accessToken, {
         q,
-        labelIds: label ? [label] : undefined,
+        labelIds,
         maxResults,
+        pageToken,
       });
       return jsonResponse(out, out.status || 200, headers);
     }
 
+    if (url.pathname === '/api/gmail/compose-ai' && request.method === 'POST') {
+      const body: any = await request.json().catch(() => ({}));
+      const instruction = String(body?.instruction || '').trim().slice(0, 1500);
+      if (!instruction) {
+        return jsonResponse({ ok: false, error: 'instruction is required to draft an email.' }, 400);
+      }
+      const to = typeof body?.to === 'string' ? body.to.trim() : '';
+      const subjectHint = typeof body?.subjectHint === 'string' ? body.subjectHint.trim() : '';
+      const drafted = buildNaturalEmailFromInstruction({
+        to,
+        subject: subjectHint,
+        instruction,
+        recipientName: typeof body?.recipientName === 'string' ? body.recipientName.trim() : undefined,
+        style: typeof body?.style === 'string' ? (body.style.trim() as any) : undefined,
+      });
+      return jsonResponse({
+        ok: true,
+        preview: {
+          to,
+          cc: typeof body?.cc === 'string' ? body.cc.trim() : '',
+          bcc: typeof body?.bcc === 'string' ? body.bcc.trim() : '',
+          subject: drafted.subject,
+          body: drafted.body,
+          mode: body?.mode === 'reply' || body?.mode === 'reply_all' || body?.mode === 'forward' ? body.mode : 'compose',
+        },
+      });
+    }
+
     if (url.pathname === '/api/gmail/drafts' && request.method === 'GET') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
       }
-      const maxResults = Number(url.searchParams.get('maxResults') || 12);
+      const maxResults = Number(url.searchParams.get('maxResults') || 15);
       const out = await listEdgeGmailDrafts(sess.session.accessToken, maxResults);
-      return jsonResponse(out, out.status || 200);
+      return jsonResponse(out, out.status || 200, headers);
     }
 
     if (url.pathname === '/api/gmail/drafts' && request.method === 'POST') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
       }
       const body: any = await request.json().catch(() => ({}));
       const out = await saveEdgeGmailDraft(sess.session.accessToken, {
@@ -2799,37 +2918,50 @@ export default {
         inReplyTo: typeof body?.inReplyTo === 'string' ? body.inReplyTo : undefined,
         attachments: Array.isArray(body?.attachments) ? (body.attachments as EmailAttachmentInput[]) : undefined,
       });
-      return jsonResponse(out, out.status || 200);
+      return jsonResponse(out, out.status || 200, headers);
+    }
+
+    if (url.pathname.match(/^\/api\/gmail\/drafts\/[^/]+$/) && request.method === 'DELETE') {
+      const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
+      }
+      const draftId = decodeURIComponent(url.pathname.split('/')[4] || '');
+      const out = await deleteEdgeGmailDraft(sess.session.accessToken, draftId);
+      return jsonResponse(out, out.status || 200, headers);
     }
 
     if (url.pathname.startsWith('/api/gmail/messages/') && request.method === 'GET') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
       }
       const attMatch = url.pathname.match(/^\/api\/gmail\/messages\/([^/]+)\/attachments\/([^/]+)$/);
       if (attMatch) {
         const att = await fetchEdgeGmailAttachment(sess.session.accessToken, attMatch[1], attMatch[2]);
-        return jsonResponse(att, att.status || 200);
+        return jsonResponse(att, att.status || 200, headers);
       }
       const msgMatch = url.pathname.match(/^\/api\/gmail\/messages\/([^/]+)$/);
       if (msgMatch) {
         const detail = await getEdgeGmailMessageDetail(sess.session.accessToken, msgMatch[1]);
-        return jsonResponse(detail, detail.status || 200);
+        return jsonResponse(detail, detail.status || 200, headers);
       }
     }
 
     if (url.pathname === '/api/gmail/summarize' && request.method === 'POST') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
       }
       const body: any = await request.json().catch(() => ({}));
-      const q = typeof body?.query === 'string' && body.query.trim() ? body.query.trim() : 'is:unread';
+      const q = typeof body?.query === 'string' && body.query.trim() ? buildGmailSearchFromNaturalQuery(body.query.trim()) : 'is:unread';
       const listRes = await listEdgeGmailMessages(sess.session.accessToken, { q, maxResults: 5 });
-      if (!listRes.ok) return jsonResponse(listRes, listRes.status || 500);
+      if (!listRes.ok) return jsonResponse(listRes, listRes.status || 500, headers);
       if (listRes.messages.length === 0) {
-        return jsonResponse({ ok: true, count: 0, summary: 'No matching emails found to summarize.' });
+        return jsonResponse({ ok: true, count: 0, summary: 'No matching emails found to summarize.' }, 200, headers);
       }
       const details = await Promise.all(
         listRes.messages.slice(0, 5).map((m) => getEdgeGmailMessageDetail(sess.session!.accessToken, m.id))
@@ -2846,21 +2978,25 @@ export default {
       const fallback = (valid.length > 0 ? valid : listRes.messages)
         .map((m, i) => `${i + 1}. ${m.subject} — ${m.from}`)
         .join('\n');
-      return jsonResponse({ ok: true, count: listRes.messages.length, summary: aiOut.ok && aiOut.reply ? aiOut.reply : fallback });
+      return jsonResponse({ ok: true, count: listRes.messages.length, summary: aiOut.ok && aiOut.reply ? aiOut.reply : fallback }, 200, headers);
     }
 
     if (url.pathname === '/api/gmail/send' && request.method === 'POST') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
       }
       if (!hasGmailSendPermission(sess.session.scopes)) {
         return jsonResponse(
           {
             ok: false,
+            errorCode: 'INSUFFICIENT_SCOPE',
+            needsScopeUpgrade: true,
             error: 'Gmail send permission was not granted. Enable "Also allow sending emails" in Settings and reconnect Gmail.',
           },
-          403
+          403,
+          headers
         );
       }
       const body: any = await request.json().catch(() => ({}));
@@ -2880,7 +3016,7 @@ export default {
         attachments,
       };
       if (!draft.to || !isValidEmailAddressListStrict(draft.to).valid) {
-        return jsonResponse({ ok: false, error: 'A valid recipient email address (To) is required.' }, 400);
+        return jsonResponse({ ok: false, error: 'A valid recipient email address (To) is required.', errorCode: 'BAD_REQUEST' }, 400, headers);
       }
       if (body?.explicitConfirmed !== true) {
         const token = await sealEncryptedJson(
@@ -2896,24 +3032,28 @@ export default {
           getConfirmSecret(env),
           'edge_confirm'
         );
-        return jsonResponse({
-          ok: true,
-          status: 'awaiting_confirmation',
-          pendingConfirmation: {
-            token,
-            module: 'email',
-            action: 'send_email',
-            title: 'Confirm Sending Email',
-            description: `To: ${draft.to}\nSubject: ${draft.subject}`,
-            params: { draft },
-            sessionId: 'edge',
-            status: 'pending',
-            expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
-            createdAt: new Date().toISOString(),
+        return jsonResponse(
+          {
+            ok: true,
+            status: 'awaiting_confirmation',
+            pendingConfirmation: {
+              token,
+              module: 'email',
+              action: 'send_email',
+              title: 'Confirm Sending Email',
+              description: `To: ${draft.to}\nSubject: ${draft.subject}`,
+              params: { draft },
+              sessionId: 'edge',
+              status: 'pending',
+              expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+              createdAt: new Date().toISOString(),
+            },
+            preview: draft,
+            message: 'Explicit final confirmation is required before sending.',
           },
-          preview: draft,
-          message: 'Explicit final confirmation is required before sending.',
-        });
+          200,
+          headers
+        );
       }
 
       const sent = await sendEdgeGmailMessage(sess.session.accessToken, {
@@ -2926,13 +3066,14 @@ export default {
         inReplyTo: draft.inReplyTo || undefined,
         attachments,
       });
-      return jsonResponse(sent, sent.status || 200);
+      return jsonResponse(sent, sent.status || 200, headers);
     }
 
     if (url.pathname.match(/^\/api\/gmail\/messages\/[^/]+\/modify$/) && request.method === 'POST') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
       }
       const msgId = url.pathname.split('/')[4] || '';
       const body: any = await request.json().catch(() => ({}));
@@ -2940,25 +3081,33 @@ export default {
         addLabelIds: Array.isArray(body?.addLabelIds) ? body.addLabelIds.map(String) : [],
         removeLabelIds: Array.isArray(body?.removeLabelIds) ? body.removeLabelIds.map(String) : [],
       });
-      return jsonResponse(out, out.status || 200);
+      return jsonResponse(out, out.status || 200, headers);
     }
 
     if (url.pathname.match(/^\/api\/gmail\/messages\/[^/]+\/trash$/) && request.method === 'POST') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
       }
       const body: any = await request.json().catch(() => ({}));
       if (body?.confirmed !== true) {
-        return jsonResponse({ ok: false, error: 'Moving an email to Trash requires explicit confirmation.' }, 400);
+        return jsonResponse({ ok: false, error: 'Moving an email to Trash requires explicit confirmation.' }, 400, headers);
       }
       const msgId = url.pathname.split('/')[4] || '';
-      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(msgId)}/trash`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${sess.session.accessToken}` },
-      });
-      if (!r.ok) return jsonResponse({ ok: false, error: 'Unable to move email to Trash.' }, r.status);
-      return jsonResponse({ ok: true });
+      const out = await trashEdgeGmailMessage(sess.session.accessToken, msgId);
+      return jsonResponse(out, out.status || 200, headers);
+    }
+
+    if (url.pathname.match(/^\/api\/gmail\/messages\/[^/]+\/untrash$/) && request.method === 'POST') {
+      const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
+      if (!sess.session) {
+        return jsonResponse({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true }, 401, headers);
+      }
+      const msgId = url.pathname.split('/')[4] || '';
+      const out = await untrashEdgeGmailMessage(sess.session.accessToken, msgId);
+      return jsonResponse(out, out.status || 200, headers);
     }
 
     if (url.pathname.match(/^\/api\/confirmations\/[^/]+\/resolve$/) && request.method === 'POST') {
@@ -3041,15 +3190,16 @@ export default {
     // Google Calendar v3 REST Edge Routes
     if (url.pathname === '/api/calendar/events' && request.method === 'GET') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.', needsReconnect: true }, 401, headers);
       }
       if (!hasCalendarReadScope(sess.session.scopes)) {
         return jsonResponse({
           ok: false,
           needsCalendarScope: true,
           error: 'Google Calendar permission has not been granted yet. Enable "Also allow Google Calendar" and reconnect.',
-        }, 403);
+        }, 403, headers);
       }
       const out = await listEdgeCalendarEvents(sess.session.accessToken, {
         timeMin: url.searchParams.get('timeMin') || undefined,
@@ -3057,61 +3207,64 @@ export default {
         maxResults: url.searchParams.get('maxResults') ? Number(url.searchParams.get('maxResults')) : 15,
         q: url.searchParams.get('q') || undefined,
       });
-      return jsonResponse(out, out.status || 200);
+      return jsonResponse(out, out.status || 200, headers);
     }
 
     if (url.pathname === '/api/calendar/today' && request.method === 'GET') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.', needsReconnect: true }, 401, headers);
       }
       if (!hasCalendarReadScope(sess.session.scopes)) {
         return jsonResponse({
           ok: false,
           needsCalendarScope: true,
           error: 'Google Calendar permission has not been granted yet.',
-        }, 403);
+        }, 403, headers);
       }
       const tzOffset = Number(url.searchParams.get('tzOffset') || 330);
       const out = await getEdgeTodayCalendarSummary(sess.session.accessToken, Number.isFinite(tzOffset) ? tzOffset : 330);
-      return jsonResponse(out, out.status || 200);
+      return jsonResponse(out, out.status || 200, headers);
     }
 
     if (url.pathname === '/api/calendar/availability' && request.method === 'POST') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.', needsReconnect: true }, 401, headers);
       }
       if (!hasCalendarReadScope(sess.session.scopes)) {
-        return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar permission required.' }, 403);
+        return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar permission required.' }, 403, headers);
       }
       const body: any = await request.json().catch(() => ({}));
       const timeMin = String(body?.timeMin || '').trim();
       const timeMax = String(body?.timeMax || '').trim();
       if (!timeMin || !timeMax || Number.isNaN(Date.parse(timeMin)) || Number.isNaN(Date.parse(timeMax))) {
-        return jsonResponse({ ok: false, error: 'Valid ISO timeMin and timeMax are required.' }, 400);
+        return jsonResponse({ ok: false, error: 'Valid ISO timeMin and timeMax are required.' }, 400, headers);
       }
       const out = await checkEdgeCalendarAvailability(sess.session.accessToken, {
         timeMin: new Date(timeMin).toISOString(),
         timeMax: new Date(timeMax).toISOString(),
       });
-      return jsonResponse(out, out.status || 200);
+      return jsonResponse(out, out.status || 200, headers);
     }
 
     if (url.pathname === '/api/calendar/events' && request.method === 'POST') {
       const sess = await readWorkerGmailSession(request, env);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
       if (!sess.session) {
-        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.' }, 401);
+        return jsonResponse({ ok: false, error: sess.error || 'Google account connection required.', needsReconnect: true }, 401, headers);
       }
       if (!hasCalendarWriteScope(sess.session.scopes)) {
-        return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403);
+        return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403, headers);
       }
       const body: any = await request.json().catch(() => ({}));
       const summary = String(body?.summary || '').trim().slice(0, 240);
       const startIso = String(body?.startIso || '').trim();
       const endIso = String(body?.endIso || '').trim();
       if (!summary || !startIso || !endIso || Number.isNaN(Date.parse(startIso)) || Number.isNaN(Date.parse(endIso))) {
-        return jsonResponse({ ok: false, error: 'Summary, startIso, and endIso are required.' }, 400);
+        return jsonResponse({ ok: false, error: 'Summary, startIso, and endIso are required.' }, 400, headers);
       }
       const eventInput = {
         summary,
@@ -3151,22 +3304,23 @@ export default {
             createdAt: new Date().toISOString(),
           },
           message: 'Confirmation required before adding this event to Google Calendar.',
-        });
+        }, 200, headers);
       }
       const created = await createEdgeCalendarEvent(sess.session.accessToken, eventInput);
-      return jsonResponse(created, created.status || 200);
+      return jsonResponse(created, created.status || 200, headers);
     }
 
     if (url.pathname.match(/^\/api\/calendar\/events\/[^/]+$/) && request.method === 'PATCH') {
       const sess = await readWorkerGmailSession(request, env);
-      if (!sess.session) return jsonResponse({ ok: false, error: 'Google account connection required.' }, 401);
-      if (!hasCalendarWriteScope(sess.session.scopes)) return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
+      if (!sess.session) return jsonResponse({ ok: false, error: 'Google account connection required.', needsReconnect: true }, 401, headers);
+      if (!hasCalendarWriteScope(sess.session.scopes)) return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403, headers);
       const eventId = decodeURIComponent(url.pathname.split('/')[4] || '');
       const body: any = await request.json().catch(() => ({}));
       const startIso = String(body?.startIso || '').trim();
       const endIso = String(body?.endIso || '').trim();
       if (!eventId || !startIso || !endIso || Number.isNaN(Date.parse(startIso)) || Number.isNaN(Date.parse(endIso))) {
-        return jsonResponse({ ok: false, error: 'Valid eventId, startIso, and endIso are required.' }, 400);
+        return jsonResponse({ ok: false, error: 'Valid eventId, startIso, and endIso are required.' }, 400, headers);
       }
       const res = await rescheduleEdgeCalendarEvent(sess.session.accessToken, eventId, {
         startIso: new Date(startIso).toISOString(),
@@ -3174,16 +3328,17 @@ export default {
         timeZone: body?.timeZone,
         summary: body?.summary,
       });
-      return jsonResponse(res, res.status || 200);
+      return jsonResponse(res, res.status || 200, headers);
     }
 
     if (url.pathname.match(/^\/api\/calendar\/events\/[^/]+$/) && request.method === 'DELETE') {
       const sess = await readWorkerGmailSession(request, env);
-      if (!sess.session) return jsonResponse({ ok: false, error: 'Google account connection required.' }, 401);
-      if (!hasCalendarWriteScope(sess.session.scopes)) return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403);
+      const headers = buildWorkerSessionResponseHeaders(sess, isHttps);
+      if (!sess.session) return jsonResponse({ ok: false, error: 'Google account connection required.', needsReconnect: true }, 401, headers);
+      if (!hasCalendarWriteScope(sess.session.scopes)) return jsonResponse({ ok: false, needsCalendarScope: true, error: 'Calendar write permission required.' }, 403, headers);
       const eventId = decodeURIComponent(url.pathname.split('/')[4] || '');
       const res = await cancelEdgeCalendarEvent(sess.session.accessToken, eventId);
-      return jsonResponse(res, res.status || 200);
+      return jsonResponse(res, res.status || 200, headers);
     }
 
     if (url.pathname === '/api/vision/analyze' && request.method === 'POST') {
@@ -3329,8 +3484,8 @@ export default {
         });
       }
       return jsonResponse({
-        available: isKeySet(env.FISH_API_KEY, 8),
-        model: cleanKey(env.FISH_MODEL) || 's2-pro',
+        available: hasValidFishApiKey(cleanKey(env.FISH_API_KEY)),
+        model: normalizeFishModel(cleanKey(env.FISH_MODEL)),
         defaultVoiceId: envVoice || DEFAULT_FISH_VOICE_ID,
         voices,
       });
@@ -3338,28 +3493,46 @@ export default {
 
     if (url.pathname === '/api/tts' && request.method === 'POST') {
       const fishKey = cleanKey(env.FISH_API_KEY);
-      if (!isKeySet(fishKey, 8)) {
-        return jsonResponse({ fallback: true, message: 'Fish Audio key not configured.' });
-      }
       const body: any = await request.json().catch(() => ({}));
       const text = String(body?.text || '').trim().slice(0, 2500);
       if (!text) return jsonResponse({ error: 'Text parameter is required', fallback: true }, 400);
 
-      const requestedVoice = normalizeFishVoiceId(cleanKey(body?.voiceId));
       const envVoiceRaw = normalizeFishVoiceId(cleanKey(env.FISH_VOICE_ID));
-      const envVoice = envVoiceRaw && !REMOVED_LEGACY_FISH_VOICE_IDS.has(envVoiceRaw) ? envVoiceRaw : '';
-      const selectedVoiceId = requestedVoice || envVoice || DEFAULT_FISH_VOICE_ID;
-      const fishModel = cleanKey(env.FISH_MODEL) || 's2-pro';
+      const voiceValidation = validateAndResolveFishVoiceId(body?.voiceId, envVoiceRaw);
+      if (!voiceValidation.ok) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: voiceValidation.error,
+            message: voiceValidation.message,
+            fallback: true,
+          },
+          400,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
 
-      const requestPayload = JSON.stringify({
-        text,
-        reference_id: selectedVoiceId,
-        format: body?.format === 'wav' ? 'wav' : 'mp3',
-        mp3_bitrate: 192,
-        chunk_length: 250,
-        latency: 'normal',
-        normalize: true,
-      });
+      const selectedVoiceId = voiceValidation.voiceId;
+      const targetFormat: 'mp3' | 'wav' = body?.format === 'wav' ? 'wav' : 'mp3';
+      const fishModel = normalizeFishModel(cleanKey(env.FISH_MODEL));
+
+      if (!hasValidFishApiKey(fishKey)) {
+        return jsonResponse(
+          {
+            ok: false,
+            fallback: true,
+            error: 'FISH_API_KEY_MISSING',
+            voiceId: selectedVoiceId,
+            message: 'Fish Audio key not configured.',
+          },
+          503,
+          { 'Cache-Control': 'no-store', 'X-Fish-Voice-Id': selectedVoiceId }
+        );
+      }
+
+      const requestPayload = JSON.stringify(
+        prepareFishTtsPayload(text, selectedVoiceId, targetFormat)
+      );
 
       const callFishEdge = () =>
         fetch('https://api.fish.audio/v1/tts', {
@@ -3378,18 +3551,37 @@ export default {
         fishRes = await callFishEdge();
       }
       if (!fishRes.ok) {
-        return jsonResponse({ error: 'FISH_AUDIO_API_ERROR', statusCode: fishRes.status, fallback: true }, fishRes.status);
+        return jsonResponse(
+          {
+            error: 'FISH_AUDIO_API_ERROR',
+            statusCode: fishRes.status,
+            voiceId: selectedVoiceId,
+            fallback: true,
+          },
+          fishRes.status,
+          { 'Cache-Control': 'no-store', 'X-Fish-Voice-Id': selectedVoiceId }
+        );
       }
       const audioBytes = await fishRes.arrayBuffer();
       if (audioBytes.byteLength <= 200) {
-        return jsonResponse({ error: 'FISH_AUDIO_EMPTY_AUDIO', fallback: true }, 502);
+        return jsonResponse(
+          {
+            error: 'FISH_AUDIO_EMPTY_AUDIO',
+            voiceId: selectedVoiceId,
+            fallback: true,
+          },
+          502,
+          { 'Cache-Control': 'no-store', 'X-Fish-Voice-Id': selectedVoiceId }
+        );
       }
       return new Response(audioBytes, {
         status: 200,
         headers: {
-          'Content-Type': body?.format === 'wav' ? 'audio/wav' : 'audio/mpeg',
+          'Content-Type': targetFormat === 'wav' ? 'audio/wav' : 'audio/mpeg',
           'X-Fish-Voice-Id': selectedVoiceId,
           'X-Fish-Model': fishModel,
+          'Cache-Control': 'no-store',
+          Vary: 'X-Fish-Voice-Id',
         },
       });
     }
@@ -3778,7 +3970,13 @@ export default {
       }
     }
     if (url.pathname === '/api/system/performance' && request.method === 'GET') {
-      return jsonResponse({ ok: true, performance: getWorkerPerformanceSnapshot() });
+      return jsonResponse({
+        ok: true,
+        performance: {
+          ...getWorkerPerformanceSnapshot(),
+          apiRegistryHealth: getUniversalApiTechnicalHealthReport(),
+        },
+      });
     }
     if (url.pathname === '/api/capabilities' && request.method === 'GET') {
       const q = String(url.searchParams.get('q') || '').trim().slice(0, 120);

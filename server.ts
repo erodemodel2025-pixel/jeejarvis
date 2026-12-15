@@ -48,6 +48,7 @@ import { PcControlEngine } from './src/pcControl/pcControlEngine';
 import { AutomationEngine, WORKFLOW_CATALOG, parseNaturalReminderRequest } from './src/automation/automationEngine';
 import { classifyVisionTask, runRealOcrExtraction } from './src/vision/ocrEngine';
 import { CREATOR_IDENTITY } from './src/intelligence/creatorIdentity';
+import { getUniversalApiTechnicalHealthReport } from './src/intelligence/universalApiRegistry';
 import {
   FREE_TIER_GEMINI_MODELS,
   INTELLIGENCE_MODES,
@@ -61,6 +62,13 @@ import {
   REMOVED_LEGACY_FISH_VOICE_IDS,
   normalizeFishVoiceId,
 } from './src/config/voiceConfig';
+import {
+  buildFishTtsCacheKey,
+  hasValidFishApiKey,
+  normalizeFishModel,
+  prepareFishTtsPayload,
+  validateAndResolveFishVoiceId,
+} from './src/services/fishTtsServerHelper';
 import { computeDraftHash, extractBearerToken, GmailService, isValidEmailRecipientList } from './src/services/gmailService';
 import { EmailCompositionEngine } from './src/services/emailCompositionEngine';
 import { BrowserAutomationService } from './src/services/browserAutomationService';
@@ -95,6 +103,7 @@ import {
   GMAIL_SEND_SCOPE,
   isHttpsRequest,
   mapSafeGoogleOAuthError,
+  mergeRefreshedCredentialBundle,
   OAUTH_STATE_COOKIE,
   parseCookies,
   randomUrlSafeString,
@@ -111,6 +120,7 @@ import {
   fetchEdgeGmailAttachment,
   listEdgeGmailDrafts,
 } from './src/services/gmailEdgeClient';
+import { classifyGmailError } from './src/services/gmailErrorHandler';
 import { createIsolatedDraftId } from './src/services/emailDraftEngine';
 import { generateImageNode } from './src/services/imageGenerationService';
 import {
@@ -148,17 +158,8 @@ const PORT = 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 // Fish Audio Text-to-Speech Server Configuration
-const VALID_FISH_MODELS = new Set(['s2.1-pro', 's2.1-pro-free', 's2-pro', 's2-standard', 's1', 'speech-1.6', 'speech-1.5', 'drama-3']);
-function normalizeFishModel(raw?: string | null): string {
-  const cleaned = (raw || '').trim().toLowerCase();
-  if (VALID_FISH_MODELS.has(cleaned)) {
-    return cleaned === 's2-standard' ? 's2-pro' : cleaned;
-  }
-  return 's2-pro';
-}
-
 const FISH_API_KEY = (process.env.FISH_API_KEY || '').trim();
-const hasFishAudioKey = Boolean(FISH_API_KEY && FISH_API_KEY.length > 8 && !FISH_API_KEY.includes('MY_FISH_API_KEY'));
+const hasFishAudioKey = hasValidFishApiKey(FISH_API_KEY);
 const RAW_ENV_FISH_VOICE_ID = normalizeFishVoiceId(process.env.FISH_VOICE_ID);
 const ENV_FISH_VOICE_ID =
   RAW_ENV_FISH_VOICE_ID && !REMOVED_LEGACY_FISH_VOICE_IDS.has(RAW_ENV_FISH_VOICE_ID)
@@ -354,6 +355,7 @@ async function startServer() {
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
   // Security headers (preserve iframe embed compatibility for AI Studio)
   app.use((_req, res, next) => {
@@ -372,7 +374,9 @@ async function startServer() {
   const getExpressFullUrl = (req: express.Request): string => {
     const xfProtoRaw = req.headers['x-forwarded-proto'];
     const proto = (Array.isArray(xfProtoRaw) ? xfProtoRaw[0] : xfProtoRaw)?.split(',')[0]?.trim() || req.protocol || 'http';
-    const host = req.get('host') || `localhost:${PORT}`;
+    const xfHostRaw = req.headers['x-forwarded-host'];
+    const xfHost = (Array.isArray(xfHostRaw) ? xfHostRaw[0] : xfHostRaw)?.split(',')[0]?.trim();
+    const host = xfHost || req.get('host') || `localhost:${PORT}`;
     return `${proto}://${host}${req.originalUrl || req.url || '/'}`;
   };
 
@@ -636,6 +640,13 @@ async function startServer() {
     if (typeof body.voiceMode === 'string' && ['study', 'jee', 'rapid_fire', 'doubt', 'mock', 'revision'].includes(body.voiceMode)) {
       patch.voiceMode = body.voiceMode;
     }
+    if (typeof body.selectedVoiceId === 'string') {
+      const voiceCheck = validateAndResolveFishVoiceId(body.selectedVoiceId, ENV_FISH_VOICE_ID);
+      if (!voiceCheck.ok) {
+        return res.status(400).json({ ok: false, error: voiceCheck.error, message: voiceCheck.message });
+      }
+      patch.selectedVoiceId = voiceCheck.voiceId;
+    }
     if (typeof body.intelligenceMode === 'string' && body.intelligenceMode.trim()) {
       patch.intelligenceMode = resolveIntelligenceMode(body.intelligenceMode);
     }
@@ -742,12 +753,24 @@ async function startServer() {
   });
 
   app.get('/api/system/performance', readRateLimiter, (_req, res) => {
-    res.json({ ok: true, performance: DiagnosticsService.getPerformanceSnapshot() });
+    res.json({
+      ok: true,
+      performance: {
+        ...DiagnosticsService.getPerformanceSnapshot(),
+        apiRegistryHealth: getUniversalApiTechnicalHealthReport(),
+      },
+    });
   });
 
   app.post('/api/diagnostics/recover', aiRateLimiter, (_req, res) => {
     const recovery = DiagnosticsService.runSafeRecovery();
-    return res.json({ ...recovery, performance: DiagnosticsService.getPerformanceSnapshot() });
+    return res.json({
+      ...recovery,
+      performance: {
+        ...DiagnosticsService.getPerformanceSnapshot(),
+        apiRegistryHealth: getUniversalApiTechnicalHealthReport(),
+      },
+    });
   });
 
   app.get('/api/capabilities', readRateLimiter, async (req, res) => {
@@ -848,13 +871,37 @@ async function startServer() {
       return res.status(400).json({ error: 'Text parameter is required', fallback: true });
     }
     const safeText = text.trim().slice(0, 2500);
+    const voiceValidation = validateAndResolveFishVoiceId(voiceId, ENV_FISH_VOICE_ID);
+    if (!voiceValidation.ok) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(400).json({
+        ok: false,
+        error: voiceValidation.error,
+        message: voiceValidation.message,
+        fallback: true,
+      });
+    }
+    const selectedVoiceId = voiceValidation.voiceId;
+    const targetFormat: 'mp3' | 'wav' = format === 'wav' ? 'wav' : 'mp3';
+
     if (!hasFishAudioKey) {
-      return res.status(200).json({ fallback: true, message: 'Fish Audio key not configured. Using browser speech synthesis fallback.' });
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
+      return res.status(503).json({
+        ok: false,
+        fallback: true,
+        error: 'FISH_API_KEY_MISSING',
+        voiceId: selectedVoiceId,
+        message: 'Fish Audio API key is not configured on the server.',
+      });
     }
 
-    const normalizedRequested = normalizeFishVoiceId(voiceId);
-    const selectedVoiceId = normalizedRequested || ENV_FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
-    const cacheKey = `${FISH_MODEL}_${selectedVoiceId}_${safeText}`;
+    const cacheKey = buildFishTtsCacheKey({
+      voiceId: selectedVoiceId,
+      model: FISH_MODEL,
+      format: targetFormat,
+      text: safeText,
+    });
 
     const ttsUsage = getFishTtsUsage();
     ttsUsage.requests += 1;
@@ -865,18 +912,14 @@ async function startServer() {
       res.setHeader('X-Cache-Hit', 'true');
       res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
       res.setHeader('X-Fish-Model', FISH_MODEL);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Vary', 'X-Fish-Voice-Id');
       return res.send(cached.buffer);
     }
 
-    const requestBody = JSON.stringify({
-      text: safeText,
-      reference_id: selectedVoiceId,
-      format: format === 'wav' ? 'wav' : 'mp3',
-      mp3_bitrate: 192,
-      chunk_length: 250,
-      latency: 'normal',
-      normalize: true,
-    });
+    const requestBody = JSON.stringify(
+      prepareFishTtsPayload(safeText, selectedVoiceId, targetFormat)
+    );
 
     const callFishAudio = () =>
       fetch('https://api.fish.audio/v1/tts', {
@@ -899,17 +942,30 @@ async function startServer() {
 
       if (!fishResponse.ok) {
         ttsUsage.errors += 1;
-        return res.status(fishResponse.status).json({ error: 'FISH_AUDIO_API_ERROR', statusCode: fishResponse.status, fallback: true });
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
+        return res.status(fishResponse.status).json({
+          error: 'FISH_AUDIO_API_ERROR',
+          statusCode: fishResponse.status,
+          voiceId: selectedVoiceId,
+          fallback: true,
+        });
       }
 
       const audioBuffer = Buffer.from(await fishResponse.arrayBuffer());
       if (audioBuffer.length <= 200) {
         ttsUsage.errors += 1;
-        return res.status(502).json({ error: 'FISH_AUDIO_EMPTY_AUDIO', fallback: true });
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
+        return res.status(502).json({
+          error: 'FISH_AUDIO_EMPTY_AUDIO',
+          voiceId: selectedVoiceId,
+          fallback: true,
+        });
       }
 
       ttsUsage.charactersSynthesized += safeText.length;
-      const contentType = format === 'wav' ? 'audio/wav' : 'audio/mpeg';
+      const contentType = targetFormat === 'wav' ? 'audio/wav' : 'audio/mpeg';
 
       if (audioBuffer.length < 5 * 1024 * 1024) {
         if (ttsAudioCache.size >= MAX_TTS_CACHE_ENTRIES) {
@@ -921,13 +977,21 @@ async function startServer() {
 
       res.setHeader('Content-Type', contentType);
       res.setHeader('Content-Length', audioBuffer.length);
+      res.setHeader('X-Cache-Hit', 'false');
       res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
       res.setHeader('X-Fish-Model', FISH_MODEL);
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Vary', 'X-Fish-Voice-Id');
       return res.send(audioBuffer);
     } catch {
       ttsUsage.errors += 1;
-      return res.status(500).json({ error: 'FISH_AUDIO_NETWORK_ERROR', fallback: true });
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Fish-Voice-Id', selectedVoiceId);
+      return res.status(500).json({
+        error: 'FISH_AUDIO_NETWORK_ERROR',
+        voiceId: selectedVoiceId,
+        fallback: true,
+      });
     }
   });
 
@@ -2046,7 +2110,7 @@ async function startServer() {
   app.get('/api/auth/google', readRateLimiter, startGoogleOAuthHandler);
   app.get('/api/gmail/auth/start', readRateLimiter, startGoogleOAuthHandler);
 
-  app.get('/api/auth/google/callback', readRateLimiter, async (req, res) => {
+  const googleOAuthCallbackHandler = async (req: express.Request, res: express.Response) => {
     const fullUrl = getExpressFullUrl(req);
     const origin = new URL(fullUrl).origin;
     const isHttps = isHttpsRequest(fullUrl, req.headers);
@@ -2106,18 +2170,22 @@ async function startServer() {
     }
 
     const prof = await fetchGoogleAccountProfile(tokenRes.accessToken);
+    const priorSess = await resolveExpressGmailSession(req, res).catch(() => ({ session: null }));
     const sessionId = randomUrlSafeString(24);
-    const bundle: StoredGmailTokenBundle = {
-      sessionId,
-      jarvisUserKey: stateCheck.payload.jarvisUserKey || 'default',
-      email: prof.email || '',
-      displayName: prof.displayName || null,
-      accessToken: tokenRes.accessToken,
-      refreshToken: tokenRes.refreshToken || null,
-      expiresAt: tokenRes.expiresAt || Date.now() + 3500_000,
-      scopes: tokenRes.scopes || [],
-      connectedAt: Date.now(),
-    };
+    const bundle = mergeRefreshedCredentialBundle(
+      {
+        sessionId,
+        jarvisUserKey: stateCheck.payload.jarvisUserKey || 'default',
+        email: prof.email || '',
+        displayName: prof.displayName || null,
+        accessToken: tokenRes.accessToken,
+        refreshToken: tokenRes.refreshToken || null,
+        expiresAt: tokenRes.expiresAt || Date.now() + 3500_000,
+        scopes: tokenRes.scopes || [],
+        connectedAt: Date.now(),
+      },
+      priorSess.session
+    );
 
     const sealed = await sealEncryptedJson(bundle, cfg.encryptionSecret || getLocalOAuthEncryptionFallback(), 'gmail_session');
     db.upsertGmailOAuthSession({
@@ -2138,7 +2206,9 @@ async function startServer() {
       })
     );
     return respondStatus('connected', undefined, isPopup, bundle.email || null);
-  });
+  };
+  app.get('/api/auth/google/callback', readRateLimiter, googleOAuthCallbackHandler);
+  app.get('/api/auth/google/callback/', readRateLimiter, googleOAuthCallbackHandler);
 
   app.get('/api/gmail/status', readRateLimiter, async (req, res) => {
     const fullUrl = getExpressFullUrl(req);
@@ -2202,11 +2272,20 @@ async function startServer() {
 
   const listOrSearchMessagesHandler = async (req: express.Request, res: express.Response) => {
     const sess = await resolveExpressGmailSession(req, res);
-    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    if (!sess.accessToken) {
+      const errInfo = classifyGmailError({ status: 401, revoked: sess.revoked, expired: !sess.revoked, rawMessage: sess.error });
+      return res.status(401).json({
+        ok: false,
+        error: sess.error || errInfo.userMessage,
+        errorCode: errInfo.code,
+        needsReconnect: true,
+      });
+    }
     const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const q = rawQ ? buildGmailSearchFromNaturalQuery(rawQ) : undefined;
     const scope = typeof req.query.scope === 'string' ? req.query.scope.trim().toLowerCase() : '';
     const maxResults = req.query.maxResults ? Number(req.query.maxResults) : 15;
+    const pageToken = typeof req.query.pageToken === 'string' ? req.query.pageToken.trim() : undefined;
     if (scope === 'sent' || scope === 'received' || scope === 'all') {
       const historyResult = await GmailService.searchHistoryAcrossSentAndReceived(sess.accessToken, {
         query: q,
@@ -2216,8 +2295,13 @@ async function startServer() {
       return res.status(historyResult.status || 200).json(historyResult);
     }
     const labelIds =
-      typeof req.query.label === 'string' && req.query.label.trim() ? [req.query.label.trim()] : undefined;
-    const result = await GmailService.listMessages(sess.accessToken, { q, labelIds, maxResults });
+      typeof req.query.label === 'string' && req.query.label.trim()
+        ? req.query.label
+            .split(',')
+            .map((l) => l.trim())
+            .filter(Boolean)
+        : undefined;
+    const result = await GmailService.listMessages(sess.accessToken, { q, labelIds, maxResults, pageToken });
     return res.status(result.status || 200).json(result);
   };
   app.get('/api/gmail/messages', readRateLimiter, listOrSearchMessagesHandler);
@@ -2336,12 +2420,21 @@ async function startServer() {
     return res.status(result.status || 200).json(result);
   });
 
+  app.delete('/api/gmail/drafts/:id', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true });
+    const out = await GmailService.deleteDraft(sess.accessToken, clampText(req.params.id, 128));
+    return res.status(out.status || 200).json(out);
+  });
+
   app.post('/api/gmail/send', aiRateLimiter, async (req, res) => {
     const sess = await resolveExpressGmailSession(req, res);
-    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true });
     if (sess.fromCookieSession && !hasExpressGmailSendPermission(sess.scopes)) {
       return res.status(403).json({
         ok: false,
+        errorCode: 'INSUFFICIENT_SCOPE',
+        needsScopeUpgrade: true,
         error: 'Gmail send permission was not granted. Enable "Also allow sending emails" in Settings and reconnect Gmail.',
       });
     }
@@ -2436,24 +2529,52 @@ async function startServer() {
 
   app.post('/api/gmail/messages/:id/modify', readRateLimiter, async (req, res) => {
     const sess = await resolveExpressGmailSession(req, res);
-    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true });
     const addLabelIds = Array.isArray(req.body?.addLabelIds) ? req.body.addLabelIds.map(String) : [];
     const removeLabelIds = Array.isArray(req.body?.removeLabelIds) ? req.body.removeLabelIds.map(String) : [];
     if (req.body?.bulk === true && req.body?.confirmed !== true) {
       return res.status(400).json({ ok: false, error: 'Bulk label modifications require explicit confirmation.' });
     }
     const result = await GmailService.modifyMessageLabels(sess.accessToken, clampText(req.params.id, 128), { addLabelIds, removeLabelIds });
-    return res.status(result.status || 200).json({ ok: result.ok, error: result.error, data: result.data });
+    return res.status(result.status || 200).json({
+      ok: result.ok,
+      error: result.error,
+      errorCode: result.errorCode,
+      needsScopeUpgrade: result.needsScopeUpgrade ?? result.status === 403,
+      needsReconnect: result.needsReconnect,
+      data: result.data,
+    });
   });
 
   app.post('/api/gmail/messages/:id/trash', readRateLimiter, async (req, res) => {
     const sess = await resolveExpressGmailSession(req, res);
-    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.' });
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true });
     if (req.body?.confirmed !== true) {
       return res.status(400).json({ ok: false, error: 'Moving an email to Trash requires explicit confirmation.' });
     }
     const result = await GmailService.trashMessage(sess.accessToken, clampText(req.params.id, 128));
-    return res.status(result.status || 200).json({ ok: result.ok, error: result.error, data: result.data });
+    return res.status(result.status || 200).json({
+      ok: result.ok,
+      error: result.error,
+      errorCode: result.errorCode,
+      needsScopeUpgrade: result.needsScopeUpgrade ?? result.status === 403,
+      needsReconnect: result.needsReconnect,
+      data: result.data,
+    });
+  });
+
+  app.post('/api/gmail/messages/:id/untrash', readRateLimiter, async (req, res) => {
+    const sess = await resolveExpressGmailSession(req, res);
+    if (!sess.accessToken) return res.status(401).json({ ok: false, error: sess.error || 'Gmail connection required.', needsReconnect: true });
+    const result = await GmailService.untrashMessage(sess.accessToken, clampText(req.params.id, 128));
+    return res.status(result.status || 200).json({
+      ok: result.ok,
+      error: result.error,
+      errorCode: result.errorCode,
+      needsScopeUpgrade: result.needsScopeUpgrade ?? result.status === 403,
+      needsReconnect: result.needsReconnect,
+      data: result.data,
+    });
   });
 
   app.get('/api/gmail/scheduled', readRateLimiter, (req, res) => {

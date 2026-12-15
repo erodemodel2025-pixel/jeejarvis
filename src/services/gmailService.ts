@@ -16,6 +16,11 @@ import {
   computeIsolatedDraftHash,
   isValidEmailAddressListStrict,
 } from './emailDraftEngine';
+import {
+  classifyGmailError,
+  fetchWithGmailRetry,
+  type GmailErrorCode,
+} from './gmailErrorHandler';
 
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const EMAIL_ADDRESS_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -168,25 +173,62 @@ async function gmailFetchJson(
   token: string,
   path: string,
   init: RequestInit = {}
-): Promise<{ ok: boolean; status: number; data?: any; error?: string }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  data?: any;
+  error?: string;
+  errorCode?: GmailErrorCode;
+  developerDetail?: string;
+  needsReconnect?: boolean;
+  needsScopeUpgrade?: boolean;
+  retryable?: boolean;
+}> {
   try {
-    const res = await fetch(`${GMAIL_API_BASE}${path}`, {
+    const res = await fetchWithGmailRetry(`${GMAIL_API_BASE}${path}`, {
       ...init,
       headers: {
         Authorization: `Bearer ${token}`,
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers || {}),
       },
-      signal: AbortSignal.timeout(12000),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data?.error?.message || `Gmail API HTTP ${res.status}`;
-      return { ok: false, status: res.status, error: msg, data };
+      const reason = data?.error?.errors?.[0]?.reason || data?.error?.status;
+      const classified = classifyGmailError({
+        status: res.status,
+        rawMessage: data?.error?.message,
+        reason,
+      });
+      return {
+        ok: false,
+        status: classified.status,
+        error: classified.userMessage,
+        errorCode: classified.code,
+        developerDetail: classified.developerDetail,
+        needsReconnect: classified.needsReconnect,
+        needsScopeUpgrade: classified.needsScopeUpgrade,
+        retryable: classified.retryable,
+        data,
+      };
     }
     return { ok: true, status: res.status, data };
   } catch (err: any) {
-    return { ok: false, status: 502, error: err?.message || 'Unable to reach Gmail API' };
+    const classified = classifyGmailError({
+      isNetworkError: true,
+      rawMessage: err?.message,
+    });
+    return {
+      ok: false,
+      status: classified.status,
+      error: classified.userMessage,
+      errorCode: classified.code,
+      developerDetail: classified.developerDetail,
+      needsReconnect: false,
+      needsScopeUpgrade: false,
+      retryable: true,
+    };
   }
 }
 
@@ -197,23 +239,46 @@ export class GmailService {
 
   static async listMessages(
     token: string,
-    opts: { q?: string; labelIds?: string[]; maxResults?: number } = {}
-  ): Promise<{ ok: boolean; status: number; messages: GmailMessageSummary[]; error?: string }> {
+    opts: { q?: string; labelIds?: string[]; maxResults?: number; pageToken?: string } = {}
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    messages: GmailMessageSummary[];
+    nextPageToken?: string | null;
+    resultSizeEstimate?: number;
+    error?: string;
+    errorCode?: GmailErrorCode;
+    needsReconnect?: boolean;
+    needsScopeUpgrade?: boolean;
+  }> {
+    const maxRes = Math.max(1, Math.min(30, opts.maxResults || 15));
     const params = new URLSearchParams();
-    params.set('maxResults', String(Math.max(1, Math.min(30, opts.maxResults || 15))));
+    params.set('maxResults', String(maxRes));
     if (opts.q?.trim()) params.set('q', opts.q.trim());
+    if (opts.pageToken && /^[A-Za-z0-9_-]{4,240}$/.test(opts.pageToken.trim())) {
+      params.set('pageToken', opts.pageToken.trim());
+    }
     if (opts.labelIds?.length) {
       for (const lbl of opts.labelIds) params.append('labelIds', lbl);
     }
 
     const listRes = await gmailFetchJson(token, `/messages?${params.toString()}`);
     if (!listRes.ok) {
-      return { ok: false, status: listRes.status, messages: [], error: listRes.error };
+      return {
+        ok: false,
+        status: listRes.status,
+        messages: [],
+        nextPageToken: null,
+        error: listRes.error,
+        errorCode: listRes.errorCode,
+        needsReconnect: listRes.needsReconnect,
+        needsScopeUpgrade: listRes.needsScopeUpgrade,
+      };
     }
 
     const rawMsgs: Array<{ id: string; threadId: string }> = Array.isArray(listRes.data?.messages) ? listRes.data.messages : [];
     const details = await Promise.all(
-      rawMsgs.slice(0, 15).map(async (m): Promise<GmailMessageSummary | null> => {
+      rawMsgs.slice(0, maxRes).map(async (m): Promise<GmailMessageSummary | null> => {
         const meta = await gmailFetchJson(
           token,
           `/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date`
@@ -240,6 +305,9 @@ export class GmailService {
       ok: true,
       status: 200,
       messages: details.filter((d): d is GmailMessageSummary => d !== null),
+      nextPageToken: typeof listRes.data?.nextPageToken === 'string' ? listRes.data.nextPageToken : null,
+      resultSizeEstimate:
+        typeof listRes.data?.resultSizeEstimate === 'number' ? listRes.data.resultSizeEstimate : undefined,
     };
   }
 
@@ -563,6 +631,15 @@ export class GmailService {
     };
   }
 
+  static async deleteDraft(token: string, draftId: string) {
+    const cleanId = draftId.replace(/[^A-Za-z0-9_-]/g, '');
+    if (!cleanId) return { ok: false, status: 400, error: 'Invalid draft ID.' };
+    const res = await gmailFetchJson(token, `/drafts/${encodeURIComponent(cleanId)}`, {
+      method: 'DELETE',
+    });
+    return { ...res, status: res.ok ? 200 : res.status };
+  }
+
   static async modifyMessageLabels(
     token: string,
     messageId: string,
@@ -579,6 +656,12 @@ export class GmailService {
 
   static async trashMessage(token: string, messageId: string) {
     return gmailFetchJson(token, `/messages/${encodeURIComponent(messageId)}/trash`, {
+      method: 'POST',
+    });
+  }
+
+  static async untrashMessage(token: string, messageId: string) {
+    return gmailFetchJson(token, `/messages/${encodeURIComponent(messageId)}/untrash`, {
       method: 'POST',
     });
   }

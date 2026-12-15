@@ -54,6 +54,13 @@ import {
   requestNotificationPermissionSafely,
   sendCrossPlatformNotification,
 } from '../services/platformBridge';
+import {
+  checkForNewGmailMessages,
+  readGmailNotificationSettings,
+  saveGmailNotificationSettings,
+  triggerSampleGmailAlert,
+} from '../services/gmailNotificationService';
+import { PermissionCentrePanel } from './PermissionCentrePanel';
 import type { GmailAuthState } from '../services/gmailAuthService';
 import type {
   AdaptiveProfile,
@@ -64,8 +71,10 @@ import type {
   ConversationSummaryRecord,
   EducationBoard,
   FileSearchResultItem,
+  FishTtsDiagnostics,
   FishVoiceOption,
   GeminiModelCatalogEntry,
+  GmailNotificationSettings,
   HudIntensity,
   IntelligenceMode,
   JeeAnalyticsSummary,
@@ -126,6 +135,8 @@ interface CompressedHubDrawerProps {
   availableVoices: FishVoiceOption[];
   selectedVoiceId: string;
   onSelectVoice: (voiceId: string, voiceName?: string) => void;
+  onTestVoice?: (voiceId: string, voiceName?: string, sampleText?: string) => Promise<void>;
+  ttsDiagnostics?: FishTtsDiagnostics;
   onAddCustomVoice: (raw: string) => Promise<void>;
   isMuted: boolean;
   onToggleMute: () => void;
@@ -139,6 +150,8 @@ interface CompressedHubDrawerProps {
   onToggleReducedMotion: () => void;
   displayIntro: boolean;
   onToggleDisplayIntro: () => void;
+  onReplayIntro?: () => void;
+  onOpenOnboarding?: () => void;
   analytics: JeeAnalyticsSummary | null;
   mission: DailyMissionPlan | null;
   onOpenOverlay: (section: Exclude<JeeOverlaySection, 'none'>) => void;
@@ -160,6 +173,7 @@ interface CompressedHubDrawerProps {
   onConnectGmail?: (includeSend?: boolean, includeCalendar?: boolean) => void;
   onDisconnectGmail?: () => Promise<void> | void;
   onOpenEmailWorkspace?: () => void;
+  onNotice?: (message: string) => void;
 }
 
 const VOICE_MODES: Array<{ id: VoiceMode; label: string }> = [
@@ -251,6 +265,8 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
   availableVoices,
   selectedVoiceId,
   onSelectVoice,
+  onTestVoice,
+  ttsDiagnostics,
   onAddCustomVoice,
   isMuted,
   onToggleMute,
@@ -262,6 +278,8 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
   onToggleReducedMotion,
   displayIntro,
   onToggleDisplayIntro,
+  onReplayIntro,
+  onOpenOnboarding,
   analytics,
   onOpenOverlay,
   onOpenHistory,
@@ -282,6 +300,7 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
   onConnectGmail,
   onDisconnectGmail,
   onOpenEmailWorkspace,
+  onNotice,
 }) => {
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -290,8 +309,17 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
   const [authDisplayName, setAuthDisplayName] = useState<string>('');
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [syncingNow, setSyncingNow] = useState<boolean>(false);
-  const [gmailAllowSendOptIn, setGmailAllowSendOptIn] = useState<boolean>(true);
-  const [gmailAllowCalendarOptIn, setGmailAllowCalendarOptIn] = useState<boolean>(true);
+  const [gmailAllowSendOptIn, setGmailAllowSendOptIn] = useState<boolean>(false);
+  const [gmailAllowCalendarOptIn, setGmailAllowCalendarOptIn] = useState<boolean>(false);
+  const [voiceSampleText, setVoiceSampleText] = useState<string>(
+    'Hello, I am JEE JARVIS speaking with this exact Fish Audio voice.'
+  );
+  const [testingVoiceId, setTestingVoiceId] = useState<string | null>(null);
+  const [gmailNotifSettings, setGmailNotifSettings] = useState<GmailNotificationSettings>(() =>
+    readGmailNotificationSettings()
+  );
+  const [checkingGmailNotif, setCheckingGmailNotif] = useState<boolean>(false);
+  const [gmailNotifNotice, setGmailNotifNotice] = useState<string | null>(null);
   const [ollamaCheckStatus, setOllamaCheckStatus] = useState<{ checking: boolean; running: boolean | null; models: string[]; error?: string }>({
     checking: false,
     running: null,
@@ -602,32 +630,65 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
             </div>
 
             {/* Startup Intro */}
-            <div className="px-4 py-3 flex items-center justify-between gap-4">
-              <label htmlFor="setting-display-intro" className="min-w-0 flex-1 cursor-pointer">
-                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">Startup Intro</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Play title animation when opening
-                </div>
-              </label>
-              <button
-                id="setting-display-intro"
-                type="button"
-                role="switch"
-                aria-checked={displayIntro}
-                aria-label="Startup Intro"
-                onClick={onToggleDisplayIntro}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-                  displayIntro
-                    ? 'bg-sky-600 dark:bg-cyan-500 border-sky-600 dark:border-cyan-500'
-                    : 'bg-slate-300 dark:bg-white/15 border-slate-300 dark:border-white/15'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                    displayIntro ? 'translate-x-5' : 'translate-x-1'
+            <div className="px-4 py-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-4">
+                <label htmlFor="setting-display-intro" className="min-w-0 flex-1 cursor-pointer">
+                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100">Startup Intro</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Play classic dot-matrix & music reveal on startup
+                  </div>
+                </label>
+                <button
+                  id="setting-display-intro"
+                  type="button"
+                  role="switch"
+                  aria-checked={displayIntro}
+                  aria-label="Startup Intro"
+                  onClick={onToggleDisplayIntro}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                    displayIntro
+                      ? 'bg-sky-600 dark:bg-cyan-500 border-sky-600 dark:border-cyan-500'
+                      : 'bg-slate-300 dark:bg-white/15 border-slate-300 dark:border-white/15'
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                      displayIntro ? 'translate-x-5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {(onReplayIntro || onOpenOnboarding) && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {onReplayIntro && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onReplayIntro();
+                      }}
+                      className="h-8 px-3 rounded-lg border border-sky-500/35 bg-sky-500/10 dark:bg-cyan-500/10 text-sky-800 dark:text-cyan-200 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-sky-500/20 transition-colors"
+                    >
+                      <Play className="w-3 h-3" />
+                      Replay Intro
+                    </button>
+                  )}
+                  {onOpenOnboarding && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenOnboarding();
+                      }}
+                      className="h-8 px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.03] text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      Setup Wizard
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -708,26 +769,171 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
               </div>
             </div>
 
-            {/* Assistant Voice */}
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <label htmlFor="setting-voice-select" className="text-sm font-medium text-slate-900 dark:text-slate-100 shrink-0">
-                Voice Style
-              </label>
-              <select
-                id="setting-voice-select"
-                value={selectedVoiceId}
-                onChange={(e) => {
-                  const chosen = availableVoices.find((v) => v.id === e.target.value);
-                  onSelectVoice(e.target.value, chosen?.name);
-                }}
-                className="min-h-[38px] max-w-[210px] w-full bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/12 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500 dark:focus:border-cyan-400"
-              >
-                {availableVoices.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
+            {/* Fish Audio Voice Profiles + Individual Voice Tests */}
+            <div className="px-4 py-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100">Fish Audio Voice</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Active: <span className="font-semibold text-sky-700 dark:text-cyan-300">
+                      {availableVoices.find((v) => v.id === selectedVoiceId)?.name || ttsDiagnostics?.selectedVoiceName || selectedVoiceId.slice(0, 8)}
+                    </span>
+                  </div>
+                </div>
+                {onTestVoice && (
+                  <button
+                    type="button"
+                    disabled={testingVoiceId !== null}
+                    onClick={async () => {
+                      const active = availableVoices.find((v) => v.id === selectedVoiceId);
+                      setTestingVoiceId(selectedVoiceId);
+                      try {
+                        await onTestVoice(selectedVoiceId, active?.name, voiceSampleText);
+                      } finally {
+                        setTestingVoiceId(null);
+                      }
+                    }}
+                    className="h-8 px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Play className="w-3 h-3" />
+                    {testingVoiceId === selectedVoiceId ? 'Testing...' : 'Test Selected'}
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                {availableVoices.map((v) => {
+                  const isActive = v.id === selectedVoiceId;
+                  const isTestingThis = testingVoiceId === v.id;
+                  return (
+                    <div
+                      key={v.id}
+                      className={`p-2 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-sky-500/10 dark:bg-cyan-500/12 border-sky-500/50 dark:border-cyan-400/50'
+                          : 'bg-white dark:bg-white/[0.03] border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectVoice(v.id, v.name)}
+                        className="flex-1 min-w-0 text-left flex items-start gap-2"
+                      >
+                        <span
+                          className={`mt-1 w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                            isActive
+                              ? 'border-sky-600 dark:border-cyan-400 bg-sky-600 dark:bg-cyan-400 text-white dark:text-slate-950'
+                              : 'border-slate-300 dark:border-white/25'
+                          }`}
+                        >
+                          {isActive && <Check className="w-2.5 h-2.5" />}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {v.name}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-400 truncate">{v.id}</div>
+                        </div>
+                      </button>
+
+                      {onTestVoice && (
+                        <button
+                          type="button"
+                          disabled={testingVoiceId !== null}
+                          onClick={async () => {
+                            setTestingVoiceId(v.id);
+                            try {
+                              await onTestVoice(v.id, v.name, voiceSampleText);
+                            } finally {
+                              setTestingVoiceId(null);
+                            }
+                          }}
+                          className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] hover:border-sky-500 dark:hover:border-cyan-400 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                        >
+                          <Play className="w-2.5 h-2.5" />
+                          {isTestingThis ? 'Playing...' : 'Test'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Test Phrase Input & Add Custom Fish Audio Voice */}
+              <div className="space-y-1.5 pt-1">
+                <input
+                  type="text"
+                  value={voiceSampleText}
+                  onChange={(e) => setVoiceSampleText(e.target.value)}
+                  placeholder="Sample phrase for voice testing..."
+                  aria-label="Sample phrase for voice testing"
+                  className="w-full bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/12 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500 dark:focus:border-cyan-400"
+                />
+                <form onSubmit={handleVoiceSubmit} className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={customVoiceInput}
+                    onChange={(e) => setCustomVoiceInput(e.target.value)}
+                    placeholder="Add custom Fish Audio voice ID or link..."
+                    aria-label="Add custom Fish Audio voice ID or link"
+                    className="flex-1 min-w-0 bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/12 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500 dark:focus:border-cyan-400"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Add custom voice"
+                    className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-cyan-200 text-[11px] font-medium inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </form>
+              </div>
+
+              {/* Live Fish Audio Diagnostics Panel */}
+              {ttsDiagnostics && (
+                <div className="p-2.5 rounded-lg bg-white/90 dark:bg-black/40 border border-slate-200 dark:border-white/10 space-y-1 text-[10.5px] font-mono">
+                  <div className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Fish Audio Diagnostics
+                  </div>
+                  <div className="grid grid-cols-1 gap-0.5 text-slate-700 dark:text-slate-300">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">Selected Voice:</span>
+                      <span className="truncate font-semibold">{ttsDiagnostics.selectedVoiceName}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">Selected ID:</span>
+                      <span className="truncate">{ttsDiagnostics.selectedVoiceId}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">Sent to Backend:</span>
+                      <span className="truncate">{ttsDiagnostics.lastVoiceIdSentToBackend || '—'}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">API Request:</span>
+                      <span>
+                        {ttsDiagnostics.apiRequestStatus}
+                        {ttsDiagnostics.lastHttpStatus ? ` (${ttsDiagnostics.lastHttpStatus})` : ''}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">Generation:</span>
+                      <span>
+                        {ttsDiagnostics.generationStatus}
+                        {ttsDiagnostics.cacheHit ? ' (cache)' : ''}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">Playback:</span>
+                      <span>{ttsDiagnostics.playbackStatus}</span>
+                    </div>
+                  </div>
+                  {ttsDiagnostics.lastError && (
+                    <div className="text-[10px] text-amber-700 dark:text-amber-300 break-words pt-0.5">
+                      {ttsDiagnostics.lastError}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -1336,9 +1542,135 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Opt-In Gmail Notification Preferences */}
+              <div className="pt-3 border-t border-slate-200/80 dark:border-white/[0.06] space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+                      Gmail Unread Notifications
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Notify when new matching unread mail arrives while open
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={gmailNotifSettings.enabled}
+                    aria-label="Enable Gmail Unread Notifications"
+                    onClick={() => {
+                      const next = saveGmailNotificationSettings({ enabled: !gmailNotifSettings.enabled });
+                      setGmailNotifSettings(next);
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                      gmailNotifSettings.enabled
+                        ? 'bg-sky-600 dark:bg-cyan-500 border-sky-600 dark:border-cyan-500'
+                        : 'bg-slate-300 dark:bg-white/15 border-slate-300 dark:border-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                        gmailNotifSettings.enabled ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {gmailNotifSettings.enabled && (
+                  <div className="space-y-2 text-[11px]">
+                    <input
+                      type="text"
+                      value={gmailNotifSettings.senderFilter}
+                      onChange={(e) => {
+                        const next = saveGmailNotificationSettings({ senderFilter: e.target.value });
+                        setGmailNotifSettings(next);
+                      }}
+                      placeholder="Optional sender/subject filter (comma-separated)..."
+                      className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-[#060a13] border border-slate-200 dark:border-white/12 text-xs"
+                    />
+                    <div className="flex flex-wrap gap-3 text-slate-600 dark:text-slate-300">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={gmailNotifSettings.unreadOnly}
+                          onChange={(e) => setGmailNotifSettings(saveGmailNotificationSettings({ unreadOnly: e.target.checked }))}
+                          className="rounded border-slate-300 dark:border-white/20 text-sky-600"
+                        />
+                        <span>Unread only</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={gmailNotifSettings.soundEnabled}
+                          onChange={(e) => setGmailNotifSettings(saveGmailNotificationSettings({ soundEnabled: e.target.checked }))}
+                          className="rounded border-slate-300 dark:border-white/20 text-sky-600"
+                        />
+                        <span>Sound chime</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={gmailNotifSettings.hidePreview}
+                          onChange={(e) => setGmailNotifSettings(saveGmailNotificationSettings({ hidePreview: e.target.checked }))}
+                          className="rounded border-slate-300 dark:border-white/20 text-sky-600"
+                        />
+                        <span>Hide email preview</span>
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={checkingGmailNotif || !gmailState?.connected}
+                        onClick={async () => {
+                          setCheckingGmailNotif(true);
+                          setGmailNotifNotice(null);
+                          try {
+                            const res = await checkForNewGmailMessages({
+                              gmailConnected: Boolean(gmailState?.connected),
+                              onAlert: (info) => setGmailNotifNotice(`${info.title}: ${info.body}`),
+                            });
+                            if (!res.ok) {
+                              setGmailNotifNotice(res.error || 'Could not check inbox.');
+                            } else if (res.newCount === 0) {
+                              setGmailNotifNotice('Checked Gmail inbox — no new matching unread emails.');
+                            }
+                          } finally {
+                            setCheckingGmailNotif(false);
+                          }
+                        }}
+                        className="h-7 px-2.5 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] font-medium disabled:opacity-50"
+                      >
+                        {checkingGmailNotif ? 'Checking...' : 'Check Inbox Now'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const r = await triggerSampleGmailAlert();
+                          setGmailNotifNotice(
+                            r.deliveredNative
+                              ? 'Sample alert sent to desktop/browser notifications.'
+                              : 'Sample alert triggered (enable Notifications in Permissions Centre for OS toast).'
+                          );
+                        }}
+                        className="h-7 px-2.5 rounded-lg border border-sky-500/35 bg-sky-500/10 text-sky-800 dark:text-cyan-200 font-medium"
+                      >
+                        Test Alert
+                      </button>
+                    </div>
+                    {gmailNotifNotice && (
+                      <p className="text-[11px] text-sky-700 dark:text-cyan-300">{gmailNotifNotice}</p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </section>
         )}
+
+        {/* Unified Permissions & Access Centre */}
+        <PermissionCentrePanel onConnectGmail={onConnectGmail} onNotice={onNotice} />
 
         {/* Optional Collapsed Advanced Settings */}
         <div className="pt-1 border-t border-slate-200/80 dark:border-white/[0.08]">
@@ -2364,7 +2696,26 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
                     <span>
                       Requests: {performanceSnap ? performanceSnap.totalRequests : 0}
                     </span>
+                    {performanceSnap?.apiRegistryHealth && (
+                      <span className="col-span-2 text-emerald-700 dark:text-emerald-300">
+                        Keyless APIs:{' '}
+                        {performanceSnap.apiRegistryHealth.apis.filter((a) => a.status === 'ready').length}/
+                        {performanceSnap.apiRegistryHealth.registryCount} ready ({performanceSnap.apiRegistryHealth.cacheEntries} cached)
+                      </span>
+                    )}
                   </div>
+                  {performanceSnap?.apiRegistryHealth && (
+                    <div className="mt-1 grid grid-cols-2 gap-1 text-[9.5px] font-mono text-slate-500 dark:text-slate-400">
+                      {performanceSnap.apiRegistryHealth.apis.slice(0, 6).map((api) => (
+                        <div key={api.id} className="flex items-center justify-between gap-1 truncate rounded bg-slate-100/70 dark:bg-slate-800/60 px-1.5 py-0.5">
+                          <span className="truncate">{api.name.replace(/ API.*$/i, '')}</span>
+                          <span className={api.status === 'ready' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                            {api.avgLatencyMs !== null ? `${api.avgLatencyMs}ms` : api.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {recoveryStatus && (
                     <div className="text-[10.5px] text-emerald-700 dark:text-emerald-300">
                       {recoveryStatus}
