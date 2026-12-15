@@ -2987,6 +2987,10 @@ export default function App() {
                   Study JEE
                 </button>
               </div>
+
+              <p className="max-w-lg pt-1.5 text-[11.5px] sm:text-xs leading-relaxed text-slate-500 dark:text-slate-400/90">
+                JEE JARVIS (JEE Jarvis AI Assistant) helps students understand Physics, Chemistry, and Mathematics concepts, practice JEE Main &amp; Advanced PYQs, run timed mock tests, and prepare smarter with voice and AI study tools.
+              </p>
             </>
           )}
 

@@ -1568,6 +1568,59 @@ test('Emotional Intelligence context detection and Universal Keyless API Router 
   }
 });
 
+test('Google Search visibility: canonical SEO metadata, Schema.org WebSite JSON-LD, robots.txt, sitemap.xml & crawlable homepage', () => {
+  const canonicalUrl = 'https://jeejarvis.edgms.workers.dev/';
+  const expectedDescription =
+    'JEE JARVIS is an AI-powered study assistant designed to help students understand concepts, solve JEE questions and prepare smarter.';
+
+  const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('<title>JEE JARVIS – AI-Powered JEE Study Assistant</title>'));
+  assert.ok(indexHtml.includes(expectedDescription));
+  assert.ok(indexHtml.includes(`<link rel="canonical" href="${canonicalUrl}" />`));
+  assert.ok(indexHtml.includes('<meta name="robots" content="index, follow" />'));
+  assert.ok(!/noindex/i.test(indexHtml));
+  assert.ok(!/jeejarvis\.ai\.studio/i.test(indexHtml));
+  assert.ok(indexHtml.includes('<link rel="icon" type="image/svg+xml" href="/icon.svg" />'));
+
+  // Open Graph metadata
+  assert.ok(indexHtml.includes(`<meta property="og:url" content="${canonicalUrl}" />`));
+  assert.ok(indexHtml.includes('<meta property="og:title" content="JEE JARVIS – AI-Powered JEE Study Assistant" />'));
+  assert.ok(indexHtml.includes(`property="og:description"`));
+  assert.ok(indexHtml.includes('https://jeejarvis.edgms.workers.dev/pwa-512x512.png'));
+
+  // Schema.org WebSite JSON-LD without fabricated ratings/reviews
+  const jsonLdMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(jsonLdMatch, 'Expected Schema.org JSON-LD script block in index.html');
+  const jsonLd = JSON.parse(jsonLdMatch![1]);
+  assert.equal(jsonLd['@context'], 'https://schema.org');
+  assert.equal(jsonLd['@type'], 'WebSite');
+  assert.equal(jsonLd.name, 'JEE JARVIS');
+  assert.equal(jsonLd.alternateName, 'JEE Jarvis AI');
+  assert.equal(jsonLd.url, canonicalUrl);
+  assert.equal(jsonLd.aggregateRating, undefined);
+
+  // Crawlable homepage HTML copy
+  assert.ok(indexHtml.includes('<h1>JEE JARVIS – AI-Powered JEE Study Assistant</h1>'));
+  assert.ok(indexHtml.includes('JEE Jarvis AI'));
+
+  // robots.txt & sitemap.xml
+  const robotsTxt = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
+  assert.ok(robotsTxt.includes('User-agent: *'));
+  assert.ok(robotsTxt.includes('Allow: /'));
+  assert.ok(robotsTxt.includes('Disallow: /api/'));
+  assert.ok(robotsTxt.includes('Sitemap: https://jeejarvis.edgms.workers.dev/sitemap.xml'));
+
+  const sitemapXml = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
+  assert.ok(sitemapXml.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+  assert.ok(sitemapXml.includes(`<loc>${canonicalUrl}</loc>`));
+
+  // VitePWA excludes robots.txt and sitemap.xml from SPA navigateFallback
+  const viteConfig = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+  assert.ok(viteConfig.includes('robots\\.txt'));
+  assert.ok(viteConfig.includes('sitemap\\.xml'));
+});
+
+
 
 
 
