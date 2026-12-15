@@ -1,9 +1,67 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#060A13"/>
-  <!-- Color 2: Cyan Guardian Core Chevron -->
-  <path fill="#1EC4F4" d="m224 238 32 30 32-30v26l-32 30-32-30v-26Z"/>
-  <!-- Color 3: Pure White Guardian Shield + Compact Sweeping Angel Wings -->
-  <path fill="#FFFFFF" d="m256 172 68 28v49c0 52-27 89-68 114-41-25-68-62-68-114v-49l68-28Zm0 24-46 19v34c0 41 20 69 46 89 26-20 46-48 46-89v-34l-46-19Z"/>
-  <path fill="#FFFFFF" d="M68 164c34 30 68 46 100 62 5 35 10 62 17 82-22-12-50-14-74-16 24-12 44-12 63-5-18-17-50-22-76-34 21-5 40-5 57 2-28-21-66-34-87-91Z"/>
-  <path fill="#FFFFFF" d="M444 164c-34 30-68 46-100 62-5 35-10 62-17 82 22-12 50-14 74-16-24-12-44-12-63-5 18-17 50-22 76-34-21-5-40-5-57 2 28-21 66-34 87-91Z"/>
+  <style>
+    .jj-bg { fill: #000000; }
+    .jj-face-fill { fill: #000000; }
+    @media (prefers-color-scheme: light) {
+      .jj-bg { fill: #FFFFFF; }
+      .jj-face-fill { fill: #FFFFFF; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="jj-cap" x1="138" y1="120" x2="402" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#19F3C9"/>
+      <stop offset="48%" stop-color="#8AE67A"/>
+      <stop offset="100%" stop-color="#FF8A1E"/>
+    </linearGradient>
+    <linearGradient id="jj-j" x1="160" y1="130" x2="290" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22F1DD"/>
+      <stop offset="42%" stop-color="#0C72EB"/>
+      <stop offset="100%" stop-color="#DA26F2"/>
+    </linearGradient>
+    <linearGradient id="jj-swoosh" x1="64" y1="360" x2="452" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06EEFF"/>
+      <stop offset="45%" stop-color="#533DF5"/>
+      <stop offset="72%" stop-color="#D722DF"/>
+      <stop offset="100%" stop-color="#FF9A18"/>
+    </linearGradient>
+    <linearGradient id="jj-circuit" x1="296" y1="160" x2="364" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22F5C8"/>
+      <stop offset="38%" stop-color="#299CFF"/>
+      <stop offset="72%" stop-color="#CF36FF"/>
+      <stop offset="100%" stop-color="#FF7F5C"/>
+    </linearGradient>
+  </defs>
+
+  <rect class="jj-bg" width="512" height="512" rx="112"/>
+
+  <!-- AI side-profile silhouette behind circuit traces -->
+  <path
+    class="jj-face-fill"
+    stroke="url(#jj-swoosh)"
+    stroke-width="8"
+    stroke-linejoin="round"
+    d="M294 128 C354 132 384 158 384 202 L402 228 L390 238 C394 247 392 255 384 261 C386 271 381 280 370 284 C354 290 338 296 328 320 C318 344 306 362 294 374 Z"
+  />
+
+  <!-- Graduation Mortarboard Cap -->
+  <path fill="url(#jj-cap)" d="M138 118 L272 58 L402 120 L372 138 L294 106 L224 146 L202 158 Z"/>
+
+  <!-- Stylized 3D J -->
+  <path fill="url(#jj-j)" d="M296 124 V324 C296 382 250 416 190 416 C138 416 108 386 108 334 V312 H172 V334 C172 356 184 366 200 366 C220 366 232 350 232 322 V154 Z"/>
+
+  <!-- Neural Circuit Nodes -->
+  <g stroke="url(#jj-circuit)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M296 178 H320 L336 162"/>
+    <path d="M296 208 H328 L346 192"/>
+    <path d="M296 238 H328 L342 224"/>
+    <path d="M296 268 H324 L338 282"/>
+  </g>
+  <circle cx="344" cy="160" r="11" fill="#21F2CB"/>
+  <circle cx="354" cy="190" r="11" fill="#2CA3FF"/>
+  <circle cx="348" cy="222" r="11" fill="#CA38FF"/>
+  <circle cx="346" cy="284" r="11" fill="#FF7C59"/>
+
+  <!-- Left & Bottom Orbital Swooshes -->
+  <path fill="#0BD7FF" d="M196 244 C112 284 74 342 126 392 C78 378 52 340 68 298 C84 260 138 242 196 244 Z"/>
+  <path fill="url(#jj-swoosh)" d="M174 404 C284 406 410 342 424 266 C428 248 422 238 410 236 C438 232 454 252 448 282 C432 362 296 432 174 404 Z"/>
 </svg>

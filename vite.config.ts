@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'robots.txt', 'sitemap.xml'],
+      includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'logo-light.png', 'logo-dark.png', 'robots.txt', 'sitemap.xml'],
       manifest: {
         id: '/',
         name: 'JEE JARVIS — The Intelligent Personal AI Assistant',

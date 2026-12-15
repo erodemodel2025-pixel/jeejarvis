@@ -3,7 +3,7 @@ import { RefreshCw, Share, WifiOff, X } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { isTauriRuntime } from '../services/platformBridge';
-import jarvisAngelLogo from '../assets/images/jarvis_guardian_logo.png';
+import { JarvisBrandLogo } from './JarvisBrandLogo';
 
 export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline = false }) => {
   const { canInstall: canPromptInstall, isInstalled, promptInstall } = usePWAInstall();
@@ -37,17 +37,17 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
       {needRefresh && (
         <div
           role="status"
-          className="fixed bottom-16 sm:bottom-4 right-3 z-50 max-w-xs rounded-xl bg-[#0b1325]/95 border border-cyan-500/40 text-slate-100 p-3 shadow-2xl flex items-center gap-3 backdrop-blur-md"
+          className="fixed bottom-16 sm:bottom-4 right-3 z-50 max-w-xs rounded-xl bg-white/95 dark:bg-[#0b1325]/95 border border-slate-200 dark:border-cyan-500/40 text-slate-900 dark:text-slate-100 p-3 shadow-2xl flex items-center gap-3 backdrop-blur-md"
         >
-          <RefreshCw className="w-4 h-4 text-cyan-400 shrink-0" />
+          <RefreshCw className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
           <div className="flex-1 min-w-0 text-xs">
-            <div className="font-medium text-white">Update ready</div>
-            <div className="text-[11px] text-slate-400">Reload to activate the latest JEE JARVIS build.</div>
+            <div className="font-medium text-slate-900 dark:text-white">Update ready</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Reload to activate the latest JEE JARVIS build.</div>
           </div>
           <button
             type="button"
             onClick={() => void updateServiceWorker(true)}
-            className="px-2.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-[11px] shrink-0"
+            className="px-2.5 py-1.5 rounded-lg bg-sky-600 dark:bg-cyan-500 hover:bg-sky-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-[11px] shrink-0"
           >
             Update
           </button>
@@ -55,7 +55,7 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
             type="button"
             onClick={() => setNeedRefresh(false)}
             aria-label="Dismiss update notification"
-            className="p-1 text-slate-400 hover:text-white"
+            className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -63,16 +63,14 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
       )}
 
       {!needRefresh && !isInstalled && !dismissedInstall && (canPromptInstall || isIOSDevice) && (
-        <div className="fixed bottom-16 sm:bottom-4 left-3 z-40 max-w-xs rounded-xl bg-[#0b1325]/95 border border-sky-500/35 text-slate-100 px-3 py-2.5 shadow-xl flex items-center gap-2.5 backdrop-blur-md">
-          <img
-            src={jarvisAngelLogo}
+        <div className="fixed bottom-16 sm:bottom-4 left-3 z-40 max-w-xs rounded-xl bg-white/95 dark:bg-[#0b1325]/95 border border-slate-200 dark:border-sky-500/35 text-slate-900 dark:text-slate-100 px-3 py-2.5 shadow-xl flex items-center gap-2.5 backdrop-blur-md">
+          <JarvisBrandLogo
             alt="JEE JARVIS App Icon"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-lg object-cover border border-cyan-400/30 shrink-0"
+            className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-cyan-400/30 shrink-0"
           />
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-medium text-white">Install JEE JARVIS App</div>
-            <div className="text-[11px] text-slate-400 truncate">
+            <div className="text-xs font-medium text-slate-900 dark:text-white">Install JEE JARVIS App</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {isIOSDevice ? 'Add to iPhone/iPad Home Screen' : 'Fast standalone launch & offline shell'}
             </div>
           </div>
@@ -85,7 +83,7 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
                 void promptInstall();
               }
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-[11px] shrink-0 min-h-[34px]"
+            className="px-2.5 py-1.5 rounded-lg bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-semibold text-[11px] shrink-0 min-h-[34px]"
           >
             Install
           </button>
@@ -93,7 +91,7 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
             type="button"
             onClick={() => setDismissedInstall(true)}
             aria-label="Dismiss install banner"
-            className="p-1 text-slate-400 hover:text-white"
+            className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
           >
             <X className="w-3.5 h-3.5" />
           </button>

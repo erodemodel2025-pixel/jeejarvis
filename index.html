@@ -27,7 +27,7 @@
       content="JEE JARVIS is an AI-powered study assistant designed to help students understand concepts, solve JEE questions and prepare smarter."
     />
     <meta property="og:image" content="https://jeejarvis.edgms.workers.dev/pwa-512x512.png" />
-    <meta property="og:image:alt" content="JEE JARVIS Guardian Angel Logo" />
+    <meta property="og:image:alt" content="JEE JARVIS Logo" />
 
     <!-- Twitter / X Metadata -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -45,7 +45,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="JEE JARVIS" />
 
-    <!-- Unique JEE JARVIS Guardian Favicon & App Icons -->
+    <!-- Theme-Adaptive JEE JARVIS Favicon & App Icons -->
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
@@ -68,10 +68,20 @@
         try {
           var saved = localStorage.getItem('jeejarvis_theme');
           var root = document.documentElement;
-          if (saved === 'light') {
+          var isLight = saved === 'light';
+          if (isLight) {
             root.classList.remove('dark');
           } else {
             root.classList.add('dark');
+          }
+          var iconEl = document.querySelector('link[rel="icon"]');
+          if (iconEl) {
+            iconEl.setAttribute('type', 'image/png');
+            iconEl.setAttribute('href', isLight ? '/logo-light.png' : '/logo-dark.png');
+          }
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) {
+            themeMeta.setAttribute('content', isLight ? '#f8fafc' : '#05070e');
           }
         } catch (e) {}
       })();

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import jarvisAngelLogo from '../assets/images/jarvis_guardian_logo.png';
+import { JarvisBrandLogo } from './JarvisBrandLogo';
 import type {
   BackendConnectionState,
   HudIntensity,
@@ -44,54 +44,52 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
       onClick={onComplete}
       role="status"
       aria-label="JEE JARVIS initialization sequence. Click or press Escape to skip."
-      className="fixed inset-0 z-50 bg-[#03060d]/95 backdrop-blur-md flex flex-col items-center justify-center p-6 cursor-pointer select-none animate-fade-in"
+      className="fixed inset-0 z-50 bg-slate-50/95 dark:bg-[#03060d]/95 backdrop-blur-md flex flex-col items-center justify-center p-6 cursor-pointer select-none animate-fade-in"
     >
-      <div className="w-full max-w-sm border border-cyan-500/25 bg-[#070d19]/90 rounded-2xl p-6 space-y-4 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+      <div className="w-full max-w-sm border border-slate-200 dark:border-cyan-500/25 bg-white/95 dark:bg-[#070d19]/90 rounded-2xl p-6 space-y-4 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
           <div className="flex items-center gap-2.5">
-            <img
-              src={jarvisAngelLogo}
+            <JarvisBrandLogo
               alt="JEE JARVIS Emblem"
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 rounded-lg object-cover border border-cyan-400/30 shrink-0"
+              className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-cyan-400/30 shrink-0"
             />
-            <span className="font-['Chakra_Petch'] text-sm font-semibold tracking-[0.24em] text-white">
+            <span className="font-['Chakra_Petch'] text-sm font-semibold tracking-[0.24em] text-slate-900 dark:text-white">
               JEE JARVIS
             </span>
           </div>
-          <span className="font-mono text-[10px] tracking-[0.18em] text-cyan-400">
+          <span className="font-mono text-[10px] tracking-[0.18em] text-sky-600 dark:text-cyan-400">
             BOOT
           </span>
         </div>
 
         <div className="space-y-2 font-mono text-[11px] tracking-wider">
-          <div className="flex items-center justify-between text-slate-300">
+          <div className="flex items-center justify-between text-slate-700 dark:text-slate-300">
             <span>VOICE PIPELINE</span>
-            <span className="text-emerald-400">READY</span>
+            <span className="text-emerald-600 dark:text-emerald-400">READY</span>
           </div>
-          <div className={`flex items-center justify-between transition-opacity duration-200 ${stage >= 1 ? 'opacity-100 text-slate-300' : 'opacity-30 text-slate-500'}`}>
+          <div className={`flex items-center justify-between transition-opacity duration-200 ${stage >= 1 ? 'opacity-100 text-slate-700 dark:text-slate-300' : 'opacity-40 text-slate-400 dark:text-slate-500'}`}>
             <span>AI CORE ROUTER</span>
-            <span className={stage >= 1 ? 'text-cyan-300' : 'text-slate-500'}>
+            <span className={stage >= 1 ? 'text-sky-600 dark:text-cyan-300' : 'text-slate-400 dark:text-slate-500'}>
               {stage >= 1 ? 'ACTIVE' : 'SYNCING'}
             </span>
           </div>
-          <div className={`flex items-center justify-between transition-opacity duration-200 ${stage >= 2 ? 'opacity-100 text-slate-300' : 'opacity-30 text-slate-500'}`}>
+          <div className={`flex items-center justify-between transition-opacity duration-200 ${stage >= 2 ? 'opacity-100 text-slate-700 dark:text-slate-300' : 'opacity-40 text-slate-400 dark:text-slate-500'}`}>
             <span>INTELLIGENCE CORE</span>
-            <span className={stage >= 2 ? 'text-cyan-300' : 'text-slate-500'}>
+            <span className={stage >= 2 ? 'text-sky-600 dark:text-cyan-300' : 'text-slate-400 dark:text-slate-500'}>
               {stage >= 2 ? 'LOADED' : 'STANDBY'}
             </span>
           </div>
-          <div className={`flex items-center justify-between transition-opacity duration-200 ${stage >= 3 ? 'opacity-100 text-white' : 'opacity-30 text-slate-500'}`}>
+          <div className={`flex items-center justify-between transition-opacity duration-200 ${stage >= 3 ? 'opacity-100 text-slate-900 dark:text-white' : 'opacity-40 text-slate-400 dark:text-slate-500'}`}>
             <span>COMMAND INTERFACE</span>
-            <span className={stage >= 3 ? 'text-emerald-400' : 'text-slate-500'}>
+            <span className={stage >= 3 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}>
               {stage >= 3 ? 'ONLINE' : 'INIT'}
             </span>
           </div>
         </div>
 
-        <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between text-[10px] font-mono text-slate-500">
+        <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-between text-[10px] font-mono text-slate-500">
           <span>VOICE · REASONING · TOOLS</span>
-          <span className="text-cyan-400/80">TAP TO SKIP</span>
+          <span className="text-sky-600 dark:text-cyan-400/80">TAP TO SKIP</span>
         </div>
       </div>
     </div>

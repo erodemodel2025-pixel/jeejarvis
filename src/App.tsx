@@ -30,7 +30,7 @@ import { SpaceHudBackground } from './components/SpaceHudBackground';
 import { JarvisOrb } from './components/JarvisOrb';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ResponsePanel, type TranscriptCorrectionMeta } from './components/ResponsePanel';
-import jarvisAngelLogo from './assets/images/jarvis_guardian_logo.png';
+import { JarvisBrandLogo } from './components/JarvisBrandLogo';
 import { speechRecognitionService, type TranscriptMetadata } from './services/speechRecognitionService';
 import { speechSynthesisService } from './services/speechSynthesisService';
 import { audioAnalyzer } from './services/audioAnalyzer';
@@ -414,7 +414,7 @@ export default function App() {
     }
   }, []);
 
-  // Theme & Reduced Motion application
+  // Theme, Dynamic Day/Night Favicon & Reduced Motion application
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') root.classList.add('dark');
@@ -427,6 +427,20 @@ export default function App() {
       localStorage.setItem('jeejarvis_hud_intensity', hudIntensity);
     } catch {
       // ignore
+    }
+    try {
+      const iconHref = theme === 'light' ? '/logo-light.png' : '/logo-dark.png';
+      const primaryIcon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (primaryIcon) {
+        primaryIcon.type = 'image/png';
+        primaryIcon.href = iconHref;
+      }
+      const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.content = theme === 'light' ? '#f8fafc' : '#05070e';
+      }
+    } catch {
+      // ignore DOM icon sync errors
     }
   }, [theme, reducedMotion, hudIntensity]);
 
@@ -2709,11 +2723,9 @@ export default function App() {
       {/* Minimal Top Bar */}
       <header className="relative z-20 w-full px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <img
-            src={jarvisAngelLogo}
-            alt="JEE JARVIS Guardian Angel Logo"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-cyan-400/30 shadow-[0_0_14px_rgba(34,184,235,0.22)] shrink-0"
+          <JarvisBrandLogo
+            alt="JEE JARVIS Logo"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-slate-200 dark:border-cyan-400/30 shadow-sm dark:shadow-[0_0_14px_rgba(34,184,235,0.22)] shrink-0"
           />
           <span className="font-brand text-[14px] sm:text-[16px] tracking-[0.16em] text-slate-900 dark:text-white select-none whitespace-nowrap">
             JEE JARVIS

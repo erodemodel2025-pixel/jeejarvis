@@ -1620,6 +1620,43 @@ test('Google Search visibility: canonical SEO metadata, Schema.org WebSite JSON-
   assert.ok(viteConfig.includes('sitemap\\.xml'));
 });
 
+test('Theme-adaptive JEE JARVIS logo switches cleanly between white-background day mode and dark-background night mode', () => {
+  const brandLogoCode = fs.readFileSync(path.resolve(process.cwd(), 'src/components/JarvisBrandLogo.tsx'), 'utf8');
+  assert.ok(brandLogoCode.includes('jee_jarvis_logo_dark.png'));
+  assert.ok(brandLogoCode.includes('jee_jarvis_logo_light_1797337451695.jpg'));
+  assert.ok(brandLogoCode.includes('block dark:hidden'));
+  assert.ok(brandLogoCode.includes('hidden dark:block'));
+
+  for (const rel of [
+    'public/logo-light.png',
+    'public/logo-dark.png',
+    'public/pwa-192x192.png',
+    'public/pwa-512x512.png',
+    'public/pwa-maskable-512x512.png',
+    'public/apple-touch-icon.png',
+    'public/favicon.ico',
+    'public/icon.svg',
+  ]) {
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), rel)), `Expected logo asset ${rel}`);
+  }
+
+  const iconSvg = fs.readFileSync(path.resolve(process.cwd(), 'public/icon.svg'), 'utf8');
+  assert.ok(iconSvg.includes('prefers-color-scheme: light'));
+  assert.ok(iconSvg.includes('#FFFFFF'));
+
+  for (const uiFile of [
+    'src/App.tsx',
+    'src/components/CompressedHubDrawer.tsx',
+    'src/components/PWAInstallBanner.tsx',
+    'src/components/CommandHudPanels.tsx',
+  ]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), uiFile), 'utf8');
+    assert.ok(src.includes('JarvisBrandLogo'), `Expected JarvisBrandLogo in ${uiFile}`);
+    assert.ok(!src.includes('jarvis_guardian_logo.png'), `Old logo reference remained in ${uiFile}`);
+  }
+});
+
+
 
 
 
