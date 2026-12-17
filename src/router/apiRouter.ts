@@ -63,6 +63,13 @@ import {
 } from '../tools/liveCommerceEngine';
 import { analyzeEmotionalContext } from '../intelligence/emotionalIntelligence';
 import { routeAndFetchUniversalApi } from '../intelligence/universalApiRegistry';
+import {
+  inspectResponseCompleteness,
+  isMathOrStemQuery,
+  mergeContinuationReply,
+  sanitizePublicMathAndText,
+  synthesizeTrigGeneralSolutionFallback,
+} from '../intelligence/mathResponseGuard';
 
 export interface RouterTestOverrides {
   simulateGptUnavailable?: boolean;
@@ -108,6 +115,8 @@ export interface RouterChatRequest {
 
 export interface RouterChatResult {
   reply: string;
+  incomplete?: boolean;
+  incompleteReason?: string | null;
   sources: VerifiedSourceRef[];
   needsLocationPermission: boolean;
   routing: ApiRoutingMetadata;
@@ -1943,24 +1952,21 @@ function buildCompactContextSummary(
 }
 
 function sanitizeUserFacingReply(text: string): string {
-  return text
-    .replace(/<think>[\s\S]*?<\/think>/gi, '')
-    .replace(/\[(?:ROUTED|API|DEBUG|INTERNAL)[^\]]*\]/gi, '')
-    .trim();
+  return sanitizePublicMathAndText(text);
 }
 
 function getMaxTokensForDepth(depth: AnswerDepth): number {
   switch (depth) {
     case 'simple':
-      return 240;
+      return 512;
     case 'basic':
-      return 760;
+      return 1280;
     case 'step_by_step':
-      return 1024;
+      return 2048;
     case 'detailed':
-      return 1400;
+      return 3200;
     default:
-      return 760;
+      return 1280;
   }
 }
 
@@ -2031,6 +2037,7 @@ async function callClaudeLlm(params: {
 }): Promise<{
   ok: boolean;
   reply?: string;
+  finishReason?: string | null;
   estimatedTokens?: number;
   streamedToClient?: boolean;
   error?: string;
@@ -2048,7 +2055,7 @@ async function callClaudeLlm(params: {
     .filter((m) => m && m.content && m.content.trim())
     .map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
-      content: m.content.trim().slice(0, 800),
+      content: m.content.trim().slice(0, 1200),
     }));
 
   const imgCheck = resolveValidatedImages(params.images, params.imageAttachment);
@@ -2077,8 +2084,9 @@ async function callClaudeLlm(params: {
       return { ok: false, error: 'Request aborted' };
     }
     let streamedAny = false;
+    let rawStreamText = '';
     try {
-      const timeoutMs = params.maxTokens > 700 ? 15000 : 11500;
+      const timeoutMs = params.maxTokens >= 1500 ? 24000 : params.maxTokens > 700 ? 18000 : 12000;
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const requestSignal = params.abortSignal
         ? AbortSignal.any([timeoutSignal, params.abortSignal])
@@ -2095,7 +2103,7 @@ async function callClaudeLlm(params: {
         body: JSON.stringify({
           model,
           system: params.systemInstruction,
-          max_tokens: Math.max(128, params.maxTokens),
+          max_tokens: Math.max(256, params.maxTokens),
           messages: [...historyMessages, { role: 'user', content: userContent }],
           ...(useStream ? { stream: true } : {}),
         }),
@@ -2115,7 +2123,7 @@ async function callClaudeLlm(params: {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
-        let rawText = '';
+        let stopReason: string | null = null;
 
         while (true) {
           if (params.abortSignal?.aborted) break;
@@ -2131,9 +2139,12 @@ async function callClaudeLlm(params: {
             if (!payload || payload === '[DONE]') continue;
             try {
               const parsed = JSON.parse(payload);
+              if (typeof parsed?.delta?.stop_reason === 'string') {
+                stopReason = parsed.delta.stop_reason;
+              }
               const delta = parsed?.delta?.text;
               if (parsed?.type === 'content_block_delta' && typeof delta === 'string' && delta.length > 0) {
-                rawText += delta;
+                rawStreamText += delta;
                 streamedAny = true;
                 params.onTokenChunk?.(delta);
               }
@@ -2143,11 +2154,11 @@ async function callClaudeLlm(params: {
           }
         }
 
-        const text = sanitizeUserFacingReply(rawText);
+        const text = sanitizeUserFacingReply(rawStreamText);
         if (!text) throw new Error('Empty Claude stream response');
         const est = estimateTokensFromText(params.systemInstruction + params.userText + text);
         recordProviderSuccess('claude', Date.now() - start, est, null, model);
-        return { ok: true, reply: text, estimatedTokens: est, streamedToClient: streamedAny };
+        return { ok: true, reply: text, finishReason: stopReason, estimatedTokens: est, streamedToClient: streamedAny };
       }
 
       const data: any = await response.json();
@@ -2156,14 +2167,15 @@ async function callClaudeLlm(params: {
         : '';
       const text = sanitizeUserFacingReply(rawContent);
       if (!text) throw new Error('Empty Claude response');
+      const stopReason = typeof data?.stop_reason === 'string' ? data.stop_reason : null;
       const est =
         (Number(data?.usage?.input_tokens || 0) + Number(data?.usage?.output_tokens || 0)) ||
         estimateTokensFromText(params.systemInstruction + params.userText + text);
       recordProviderSuccess('claude', Date.now() - start, est, null, model);
-      return { ok: true, reply: text, estimatedTokens: est };
+      return { ok: true, reply: text, finishReason: stopReason, estimatedTokens: est };
     } catch (err: any) {
       if (params.abortSignal?.aborted) {
-        return { ok: false, error: 'Request aborted', streamedToClient: streamedAny };
+        return { ok: false, error: 'Request aborted', streamedToClient: streamedAny, reply: sanitizeUserFacingReply(rawStreamText) || undefined };
       }
       lastError = err?.message || 'Claude request failed';
       if (!streamedAny && attempt === 0 && /timeout|abort|network|econnreset|fetch/i.test(lastError)) {
@@ -2171,7 +2183,7 @@ async function callClaudeLlm(params: {
         continue;
       }
       recordProviderFailure('claude', lastError, Date.now() - start, model);
-      return { ok: false, error: lastError, streamedToClient: streamedAny };
+      return { ok: false, error: lastError, streamedToClient: streamedAny, reply: sanitizeUserFacingReply(rawStreamText) || undefined };
     }
   }
   recordProviderFailure('claude', lastError, Date.now() - start, model);
@@ -2193,6 +2205,7 @@ async function callOpenAiCompatibleLlm(params: {
   ok: boolean;
   reply?: string;
   modelUsed?: string;
+  finishReason?: string | null;
   groundingSources?: VerifiedSourceRef[];
   estimatedTokens?: number;
   streamedToClient?: boolean;
@@ -2259,7 +2272,7 @@ async function callOpenAiCompatibleLlm(params: {
     .filter((m) => m && m.content && m.content.trim())
     .map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
-      content: m.content.trim().slice(0, 800),
+      content: m.content.trim().slice(0, 1200),
     }));
 
   const supportsVision = providerId === 'openai' || providerId === 'groq' || providerId === 'openrouter';
@@ -2280,8 +2293,9 @@ async function callOpenAiCompatibleLlm(params: {
       return { ok: false, error: 'Request aborted' };
     }
     let streamedAny = false;
+    let rawStreamText = '';
     try {
-      const timeoutMs = params.maxTokens > 700 ? 15000 : 11500;
+      const timeoutMs = params.maxTokens >= 1500 ? 24000 : params.maxTokens > 700 ? 18000 : 12000;
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const requestSignal = params.abortSignal
         ? AbortSignal.any([timeoutSignal, params.abortSignal])
@@ -2329,7 +2343,7 @@ async function callOpenAiCompatibleLlm(params: {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
-        let rawText = '';
+        let finishReason: string | null = null;
 
         while (true) {
           if (params.abortSignal?.aborted) break;
@@ -2345,9 +2359,13 @@ async function callOpenAiCompatibleLlm(params: {
             if (payload === '[DONE]') continue;
             try {
               const parsed = JSON.parse(payload);
+              const fr = parsed?.choices?.[0]?.finish_reason;
+              if (typeof fr === 'string' && fr) {
+                finishReason = fr;
+              }
               const delta = parsed?.choices?.[0]?.delta?.content;
               if (typeof delta === 'string' && delta.length > 0) {
-                rawText += delta;
+                rawStreamText += delta;
                 streamedAny = true;
                 params.onTokenChunk?.(delta);
               }
@@ -2357,24 +2375,25 @@ async function callOpenAiCompatibleLlm(params: {
           }
         }
 
-        const text = sanitizeUserFacingReply(rawText);
+        const text = sanitizeUserFacingReply(rawStreamText);
         if (!text) throw new Error(`Empty ${providerId} stream response`);
         const est = estimateTokensFromText(params.systemInstruction + params.userText + text);
         recordProviderSuccess(providerId, Date.now() - start, est, quotaFromHeaders, model);
-        return { ok: true, reply: text, modelUsed: model, estimatedTokens: est, streamedToClient: streamedAny };
+        return { ok: true, reply: text, modelUsed: model, finishReason, estimatedTokens: est, streamedToClient: streamedAny };
       }
 
       const data: any = await response.json();
+      const finishReason = typeof data?.choices?.[0]?.finish_reason === 'string' ? data.choices[0].finish_reason : null;
       const text = sanitizeUserFacingReply(data?.choices?.[0]?.message?.content || '');
       if (!text) throw new Error(`Empty ${providerId} response`);
       const est =
         Number(data?.usage?.total_tokens || 0) ||
         estimateTokensFromText(params.systemInstruction + params.userText + text);
       recordProviderSuccess(providerId, Date.now() - start, est, quotaFromHeaders, model);
-      return { ok: true, reply: text, modelUsed: model, estimatedTokens: est };
+      return { ok: true, reply: text, modelUsed: model, finishReason, estimatedTokens: est };
     } catch (err: any) {
       if (params.abortSignal?.aborted) {
-        return { ok: false, error: 'Request aborted', streamedToClient: streamedAny };
+        return { ok: false, error: 'Request aborted', streamedToClient: streamedAny, reply: sanitizeUserFacingReply(rawStreamText) || undefined };
       }
       lastError = err?.message || `${providerId} request failed`;
       if (!streamedAny && attempt === 0 && /timeout|abort|network|econnreset|fetch/i.test(lastError)) {
@@ -2382,7 +2401,7 @@ async function callOpenAiCompatibleLlm(params: {
         continue;
       }
       recordProviderFailure(providerId, lastError, Date.now() - start);
-      return { ok: false, error: lastError, streamedToClient: streamedAny };
+      return { ok: false, error: lastError, streamedToClient: streamedAny, reply: sanitizeUserFacingReply(rawStreamText) || undefined };
     }
   }
   recordProviderFailure(providerId, lastError, Date.now() - start);
@@ -2407,6 +2426,7 @@ export async function callGeminiLlm(params: {
   ok: boolean;
   reply?: string;
   modelUsed?: string;
+  finishReason?: string | null;
   groundingSources?: VerifiedSourceRef[];
   estimatedTokens?: number;
   streamedToClient?: boolean;
@@ -2478,10 +2498,11 @@ export async function callGeminiLlm(params: {
   const buildModelConfig = (modelName: string, callSignal?: AbortSignal) => {
     const isFlashLite = modelName === 'gemini-3.1-flash-lite';
     const isHydrogen = modelName === 'gemini-4-hydrogen';
-    const complexBoost = params.taskTier === 'complex' || params.taskTier === 'research' ? 280 : 0;
+    const complexBoost = params.taskTier === 'complex' || params.taskTier === 'research' ? 400 : 0;
+    const thinkingHeadroom = isHydrogen ? 1200 : 400;
     const safeMaxTokens = isFlashLite
-      ? Math.max(180, Math.min(2048, params.maxTokens + complexBoost))
-      : Math.max(params.maxTokens + complexBoost, 320);
+      ? Math.max(512, Math.min(4096, params.maxTokens + complexBoost + thinkingHeadroom))
+      : Math.min(8192, Math.max(params.maxTokens + complexBoost + thinkingHeadroom, 1400));
 
     let hydrogenThinking = ThinkingLevel.LOW;
     if (params.taskTier === 'complex' && params.answerDepth === 'detailed') {
@@ -2523,18 +2544,25 @@ export async function callGeminiLlm(params: {
   try {
     let lastResp: any = null;
     let text = '';
+    let finishReason: string | null = null;
     let lastGenErr: any = null;
     let streamedAny = false;
+    let rawStreamTextGlobal = '';
     const useStream = Boolean(params.onTokenChunk);
 
     for (const mName of candidateModels) {
       const modelTimeoutMs =
-        params.taskTier === 'complex' || params.taskTier === 'research'
-          ? 18000
-          : 12000;
+        params.taskTier === 'complex' || params.taskTier === 'research' || params.maxTokens >= 1500
+          ? 24000
+          : 14000;
       for (let attempt = 0; attempt < 2; attempt++) {
         if (params.abortSignal?.aborted) {
-          return { ok: false, error: 'Request aborted', streamedToClient: streamedAny };
+          return {
+            ok: false,
+            error: 'Request aborted',
+            streamedToClient: streamedAny,
+            reply: sanitizeUserFacingReply(rawStreamTextGlobal) || undefined,
+          };
         }
         try {
           activeUsedModel = mName;
@@ -2562,9 +2590,14 @@ export async function callGeminiLlm(params: {
                 for await (const chunk of streamResp) {
                   if (params.abortSignal?.aborted) break;
                   lastResp = chunk;
+                  const candFinish = chunk?.candidates?.[0]?.finishReason;
+                  if (typeof candFinish === 'string' && candFinish) {
+                    finishReason = candFinish;
+                  }
                   const delta = extractGeminiText(chunk);
                   if (delta) {
                     rawStreamText += delta;
+                    rawStreamTextGlobal += delta;
                     streamedAny = true;
                     params.onTokenChunk?.(delta);
                   }
@@ -2587,13 +2620,22 @@ export async function callGeminiLlm(params: {
               setTimeout(() => reject(new Error('Gemini request timed out')), modelTimeoutMs)
             );
             lastResp = await Promise.race([respPromise, timeoutPromise]);
+            const candFinish = lastResp?.candidates?.[0]?.finishReason;
+            if (typeof candFinish === 'string' && candFinish) {
+              finishReason = candFinish;
+            }
             text = sanitizeUserFacingReply(extractGeminiText(lastResp));
             if (text) break;
             lastGenErr = new Error('Empty Gemini response');
           }
         } catch (innerErr: any) {
           if (params.abortSignal?.aborted) {
-            return { ok: false, error: 'Request aborted', streamedToClient: streamedAny };
+            return {
+              ok: false,
+              error: 'Request aborted',
+              streamedToClient: streamedAny,
+              reply: sanitizeUserFacingReply(rawStreamTextGlobal) || undefined,
+            };
           }
           lastGenErr = innerErr;
           const msg = String(innerErr?.message || '');
@@ -2612,11 +2654,20 @@ export async function callGeminiLlm(params: {
             }
             break; // immediately fall back to next free-tier Gemini model
           }
-          if (!streamedAny && attempt === 0 && /503|UNAVAILABLE|network|ECONNRESET/i.test(msg)) {
+          if (streamedAny) {
+            return {
+              ok: false,
+              modelUsed: activeUsedModel,
+              error: msg || 'Gemini stream interrupted',
+              streamedToClient: true,
+              reply: sanitizeUserFacingReply(rawStreamTextGlobal) || undefined,
+            };
+          }
+          if (attempt === 0 && /503|UNAVAILABLE|network|ECONNRESET/i.test(msg)) {
             await sleepMs(450);
             continue;
           }
-          if (streamedAny || isTimeoutOrInternalAbort || /503|UNAVAILABLE|404|NOT_FOUND/i.test(msg)) {
+          if (isTimeoutOrInternalAbort || /503|UNAVAILABLE|404|NOT_FOUND/i.test(msg)) {
             if (!modelFallbackNote) {
               modelFallbackNote = `${mName} failed (${msg.slice(0, 100)})`;
             }
@@ -2656,6 +2707,7 @@ export async function callGeminiLlm(params: {
       ok: true,
       reply: text,
       modelUsed: activeUsedModel,
+      finishReason,
       groundingSources,
       estimatedTokens: est,
       streamedToClient: streamedAny,
@@ -2982,6 +3034,66 @@ function buildOrderedLlmFailoverChain(params: {
   return [...healthy, ...resting];
 }
 
+export async function completeWithAutoContinuation(params: {
+  initialReply: string;
+  initialFinishReason?: string | null;
+  initialTokens?: number;
+  maxContinuations?: number;
+  abortSignal?: AbortSignal;
+  requestContinuation: (currentReply: string, continuationPrompt: string) => Promise<{
+    ok: boolean;
+    reply?: string;
+    finishReason?: string | null;
+    estimatedTokens?: number;
+  }>;
+  onContinuationDelta?: (delta: string) => void;
+}): Promise<{
+  reply: string;
+  estimatedTokens: number;
+  incomplete: boolean;
+  incompleteReason: string | null;
+  continuationsUsed: number;
+}> {
+  let finalReply = sanitizeUserFacingReply(params.initialReply);
+  let totalTokens = params.initialTokens || 0;
+  let lastFinishReason = params.initialFinishReason ?? null;
+  let completeness = inspectResponseCompleteness(finalReply, lastFinishReason);
+  let continuationsUsed = 0;
+  const maxCont = params.maxContinuations ?? 2;
+
+  while (completeness.needsContinuation && continuationsUsed < maxCont && !params.abortSignal?.aborted) {
+    continuationsUsed += 1;
+    const continuationPrompt =
+      'Continue seamlessly from the exact point where your previous output stopped without repeating earlier headings or equations. Close all LaTeX math delimiters, special cases, and worked examples completely.';
+    const contRes = await params.requestContinuation(finalReply, continuationPrompt);
+    if (!contRes.ok || !contRes.reply) {
+      break;
+    }
+    const prevReply = finalReply;
+    const merged = mergeContinuationReply(prevReply, sanitizeUserFacingReply(contRes.reply));
+    if (merged === prevReply) {
+      break;
+    }
+    if (params.onContinuationDelta) {
+      const baseTrimmed = prevReply.trimEnd();
+      const delta = merged.startsWith(baseTrimmed) ? merged.slice(baseTrimmed.length) : `\n\n${contRes.reply}`;
+      if (delta) params.onContinuationDelta(delta);
+    }
+    finalReply = merged;
+    totalTokens += contRes.estimatedTokens || 0;
+    lastFinishReason = contRes.finishReason ?? null;
+    completeness = inspectResponseCompleteness(finalReply, lastFinishReason);
+  }
+
+  return {
+    reply: finalReply,
+    estimatedTokens: totalTokens,
+    incomplete: !completeness.isComplete,
+    incompleteReason: completeness.reasons[0] || null,
+    continuationsUsed,
+  };
+}
+
 async function runLlmWithFailover(params: {
   preferredOrder: LlmProviderId[];
   systemInstruction: string;
@@ -3005,6 +3117,8 @@ async function runLlmWithFailover(params: {
   providerId?: LlmProviderId;
   modelUsed?: string;
   reply?: string;
+  incomplete?: boolean;
+  incompleteReason?: string | null;
   groundingSources?: VerifiedSourceRef[];
   estimatedTokens?: number;
   fallbackUsed: boolean;
@@ -3077,11 +3191,18 @@ async function runLlmWithFailover(params: {
     const canStreamLive = Boolean(params.onChunk);
     void requiresBufferedQc;
 
-    const invokeOnce = async (extraSystemNote?: string, allowLiveStream: boolean = false) => {
+    const invokeOnce = async (
+      extraSystemNote?: string,
+      allowLiveStream: boolean = false,
+      overrideHistory?: Array<{ role: string; content: string }>,
+      overrideUserText?: string
+    ) => {
       const sys = extraSystemNote
         ? `${params.systemInstruction}\n\n${extraSystemNote}`
         : params.systemInstruction;
       const streamCb = allowLiveStream ? params.onChunk : undefined;
+      const promptToUse = overrideUserText ?? params.userText;
+      const historyToUse = overrideHistory ?? params.conversationHistory;
       if (pid === 'gemini') {
         const taskTier: 'simple' | 'complex' | 'research' = params.enableGoogleSearch
           ? 'research'
@@ -3098,14 +3219,14 @@ async function runLlmWithFailover(params: {
             : undefined;
         return callGeminiLlm({
           systemInstruction: sys,
-          userText: params.userText,
-          conversationHistory: params.conversationHistory,
+          userText: promptToUse,
+          conversationHistory: historyToUse,
           maxTokens: params.maxTokens,
           answerDepth: params.answerDepth,
           taskTier,
-          imageAttachment: params.imageAttachment,
-          images: params.images,
-          documentAttachment: params.documentAttachment,
+          imageAttachment: overrideHistory ? null : params.imageAttachment,
+          images: overrideHistory ? null : params.images,
+          documentAttachment: overrideHistory ? null : params.documentAttachment,
           enableGoogleSearch: params.enableGoogleSearch,
           preferredModels,
           abortSignal: params.abortSignal,
@@ -3115,11 +3236,11 @@ async function runLlmWithFailover(params: {
       if (pid === 'claude') {
         return callClaudeLlm({
           systemInstruction: sys,
-          userText: params.userText,
-          conversationHistory: params.conversationHistory,
+          userText: promptToUse,
+          conversationHistory: historyToUse,
           maxTokens: params.maxTokens,
-          imageAttachment: params.imageAttachment,
-          images: params.images,
+          imageAttachment: overrideHistory ? null : params.imageAttachment,
+          images: overrideHistory ? null : params.images,
           abortSignal: params.abortSignal,
           onTokenChunk: streamCb,
         });
@@ -3127,20 +3248,20 @@ async function runLlmWithFailover(params: {
       if (pid === 'ollama') {
         return callOllamaLlm({
           systemInstruction: sys,
-          userText: params.userText,
-          conversationHistory: params.conversationHistory,
+          userText: promptToUse,
+          conversationHistory: historyToUse,
           abortSignal: params.abortSignal,
         });
       }
       return callOpenAiCompatibleLlm({
         providerId: pid,
         systemInstruction: sys,
-        userText: params.userText,
-        conversationHistory: params.conversationHistory,
+        userText: promptToUse,
+        conversationHistory: historyToUse,
         maxTokens: params.maxTokens,
         temperature: params.temperature,
-        imageAttachment: params.imageAttachment,
-        images: params.images,
+        imageAttachment: overrideHistory ? null : params.imageAttachment,
+        images: overrideHistory ? null : params.images,
         abortSignal: params.abortSignal,
         onTokenChunk: streamCb,
       });
@@ -3151,6 +3272,19 @@ async function runLlmWithFailover(params: {
     if (!firstTry.ok || !firstTry.reply) {
       errors.push(firstTry.error || `${PROVIDER_DEFINITIONS[pid].name} error`);
       if (wasStreamedToClient) {
+        if ('reply' in firstTry && firstTry.reply) {
+          return {
+            ok: true,
+            providerId: pid,
+            modelUsed: getConfiguredModel(pid),
+            reply: firstTry.reply,
+            incomplete: true,
+            incompleteReason: firstTry.error || 'Response stream was interrupted before completion.',
+            fallbackUsed: i > 0,
+            fallbackReason: errors.join('; '),
+            attempted,
+          };
+        }
         return {
           ok: false,
           fallbackUsed: i > 0,
@@ -3164,6 +3298,8 @@ async function runLlmWithFailover(params: {
 
     let finalReply = firstTry.reply;
     let totalTokens = firstTry.estimatedTokens || 0;
+    let currentFinishReason: string | null =
+      'finishReason' in firstTry ? firstTry.finishReason ?? null : null;
     const modelUsed: string | undefined =
       'modelUsed' in firstTry && typeof firstTry.modelUsed === 'string'
         ? firstTry.modelUsed
@@ -3176,7 +3312,38 @@ async function runLlmWithFailover(params: {
     const hasAttachedImagePayload = Boolean(
       params.imageAttachment?.data || (Array.isArray(params.images) && params.images.length > 0)
     );
-    if (!wasStreamedToClient && !hasAttachedImagePayload) {
+
+    // Run auto-continuation first whenever truncated by token limit or incomplete math/code delimiters
+    let contOutcome = await completeWithAutoContinuation({
+      initialReply: finalReply,
+      initialFinishReason: currentFinishReason,
+      initialTokens: totalTokens,
+      maxContinuations: 2,
+      abortSignal: params.abortSignal,
+      requestContinuation: async (partialReply, continuationPrompt) => {
+        const contHistory = [
+          ...(params.conversationHistory || []).slice(-4),
+          { role: 'user', content: params.userText },
+          { role: 'assistant', content: partialReply },
+        ];
+        const resCont = await invokeOnce(undefined, false, contHistory, continuationPrompt);
+        return {
+          ok: resCont.ok,
+          reply: resCont.reply,
+          finishReason: 'finishReason' in resCont ? resCont.finishReason ?? null : null,
+          estimatedTokens: resCont.estimatedTokens,
+        };
+      },
+      onContinuationDelta:
+        wasStreamedToClient && params.onChunk
+          ? (delta) => emitSentenceChunks(delta, params.onChunk)
+          : undefined,
+    });
+
+    finalReply = contOutcome.reply;
+    totalTokens = contOutcome.estimatedTokens;
+
+    if (!wasStreamedToClient && !hasAttachedImagePayload && !contOutcome.incomplete) {
       const qc = validateAnswerQuality({
         userText: params.rawUserQuestion,
         reply: finalReply,
@@ -3187,19 +3354,31 @@ async function runLlmWithFailover(params: {
       if (!qc.passed && qc.correctiveInstruction) {
         const corrected = await invokeOnce(qc.correctiveInstruction, false);
         if (corrected.ok && corrected.reply) {
+          const correctedCompleteness = inspectResponseCompleteness(
+            corrected.reply,
+            'finishReason' in corrected ? corrected.finishReason ?? null : null
+          );
           const qc2 = validateAnswerQuality({
             userText: params.rawUserQuestion,
             reply: corrected.reply,
             domain: params.domain,
             hasVerifiedEvidence: params.hasVerifiedEvidence,
           });
-          if (qc2.passed) {
+          if (correctedCompleteness.isComplete && (qc2.passed || corrected.reply.length > finalReply.length)) {
             finalReply = corrected.reply;
             totalTokens += corrected.estimatedTokens || 0;
+            contOutcome = {
+              ...contOutcome,
+              reply: finalReply,
+              estimatedTokens: totalTokens,
+              incomplete: false,
+              incompleteReason: null,
+            };
           }
         }
       }
     }
+
     if (!wasStreamedToClient) {
       emitSentenceChunks(finalReply, params.onChunk);
     }
@@ -3220,6 +3399,8 @@ async function runLlmWithFailover(params: {
       providerId: pid,
       modelUsed,
       reply: finalReply,
+      incomplete: contOutcome.incomplete,
+      incompleteReason: contOutcome.incompleteReason,
       groundingSources,
       estimatedTokens: totalTokens,
       fallbackUsed: i > 0 || intraModelFallbackUsed,
@@ -3979,6 +4160,7 @@ async function executeRoutedChatCore(
       ? `\n[VERIFIED LIVE EVIDENCE (Retrieved ${verification.verifiedAt.slice(0, 10)}, Status: ${verification.verificationStatus})]:\n${verification.evidenceSummary}\n${productDirective}`
       : `\n[LIVE SEARCH GROUNDING ACTIVE]: Use live Google Search grounding results strictly, include dates/sources when reporting current prices or announcements, and explicitly note if any store price remains unverified.\n${productDirective}`;
 
+    const isLiveMathQuery = isMathOrStemQuery(req.userText, analysis.domain);
     const systemInstruction = buildMasterSystemPrompt({
       effectiveLang: req.effectiveLang,
       educationalMode: req.educationalMode,
@@ -3992,6 +4174,7 @@ async function executeRoutedChatCore(
       specialistAgent: orchestration.agentId,
       specialistAgentHint: orchestration.reasoningHint,
       questionDomain: analysis.domain,
+      userText: req.userText,
       responseLength: req.responseLength || 'normal',
       isVoiceQuery: req.isVoiceQuery ?? true,
       answerDepth: analysis.answerDepth,
@@ -4021,6 +4204,12 @@ async function executeRoutedChatCore(
       ? `User says: "${req.userText}". Verify against the [VERIFIED LIVE EVIDENCE] for "${analysis.resolvedSubjectQuestion}" and explain clearly with source attribution.`
       : req.userText;
 
+    const liveMaxTokens = productInfo.isProductQuery
+      ? 1024
+      : isLiveMathQuery
+      ? Math.max(2048, getMaxTokensForDepth(analysis.answerDepth))
+      : getMaxTokensForDepth(analysis.answerDepth);
+
     let llmRes = await runLlmWithFailover({
       preferredOrder: llmOrder,
       systemInstruction,
@@ -4030,7 +4219,7 @@ async function executeRoutedChatCore(
       answerDepth: analysis.answerDepth,
       hasVerifiedEvidence: verification.sources.length > 0 || canUseGeminiSearch,
       conversationHistory: sessionHistoryToPass,
-      maxTokens: productInfo.isProductQuery ? 1024 : getMaxTokensForDepth(analysis.answerDepth),
+      maxTokens: liveMaxTokens,
       imageAttachment: req.imageAttachment,
       images: req.images,
       enableGoogleSearch: canUseGeminiSearch,
@@ -4053,7 +4242,7 @@ async function executeRoutedChatCore(
         answerDepth: analysis.answerDepth,
         hasVerifiedEvidence: true,
         conversationHistory: sessionHistoryToPass,
-        maxTokens: productInfo.isProductQuery ? 1024 : getMaxTokensForDepth(analysis.answerDepth),
+        maxTokens: liveMaxTokens,
         imageAttachment: req.imageAttachment,
         images: req.images,
         enableGoogleSearch: false,
@@ -4075,6 +4264,8 @@ async function executeRoutedChatCore(
       const codeArtifacts = extractCodeArtifactsFromReply(llmRes.reply);
       return {
         reply: llmRes.reply,
+        incomplete: Boolean(llmRes.incomplete),
+        incompleteReason: llmRes.incompleteReason ?? null,
         sources: mergedSources,
         needsLocationPermission: false,
         answerCard: analysis.shouldUseCareerKb ? careerKb.answerCard : null,
@@ -4255,6 +4446,7 @@ async function executeRoutedChatCore(
       ? 'detailed'
       : analysis.answerDepth;
 
+  const isMathQuery = isMathOrStemQuery(req.userText, analysis.domain);
   const systemInstruction = buildMasterSystemPrompt({
     effectiveLang: req.effectiveLang,
     educationalMode: req.educationalMode,
@@ -4268,6 +4460,7 @@ async function executeRoutedChatCore(
     specialistAgent: orchestration.agentId,
     specialistAgentHint: orchestration.reasoningHint,
     questionDomain: analysis.domain,
+    userText: req.userText,
     detailedIntent: analysis.detailedIntent,
     difficultyLevel: analysis.difficultyLevel,
     responseLength: req.responseLength || 'normal',
@@ -4304,10 +4497,16 @@ async function executeRoutedChatCore(
       ? `Follow-up on "${analysis.resolvedEntity || req.activeTopic}": ${req.userText}`
       : req.userText;
 
-  const baseMaxTokens =
-    req.educationalMode === 'fast' || req.voiceMode === 'rapid_fire' || req.responseLength === 'short'
-      ? 240
-      : getMaxTokensForDepth(effectiveDepth) + orchestration.maxTokensBoost;
+  const minMathTokens =
+    effectiveDepth === 'detailed' ||
+    /\b(derive|derivation|proof|prove|step by step|all cases|special cases)\b/i.test(req.userText)
+      ? 3200
+      : 2048;
+  const baseMaxTokens = isMathQuery
+    ? Math.max(minMathTokens, getMaxTokensForDepth(effectiveDepth) + orchestration.maxTokensBoost)
+    : req.educationalMode === 'fast' || req.voiceMode === 'rapid_fire' || req.responseLength === 'short'
+    ? 480
+    : getMaxTokensForDepth(effectiveDepth) + orchestration.maxTokensBoost;
 
   const executeLlm = async () =>
     runLlmWithFailover({
@@ -4401,6 +4600,8 @@ async function executeRoutedChatCore(
     const codeArtifacts = extractCodeArtifactsFromReply(llmResult.reply);
     const successResult: RouterChatResult = {
       reply: llmResult.reply,
+      incomplete: Boolean(llmResult.incomplete),
+      incompleteReason: llmResult.incompleteReason ?? null,
       sources,
       needsLocationPermission: false,
       answerCard: analysis.shouldUseCareerKb ? careerKb.answerCard : null,
@@ -4426,7 +4627,7 @@ async function executeRoutedChatCore(
       },
     };
 
-    if (isCacheEligible && !llmResult.fallbackUsed) {
+    if (isCacheEligible && !llmResult.fallbackUsed && !llmResult.incomplete) {
       if (STATIC_CHAT_CACHE.size >= MAX_STATIC_CHAT_CACHE) {
         const oldestKey = STATIC_CHAT_CACHE.keys().next().value;
         if (oldestKey) STATIC_CHAT_CACHE.delete(oldestKey);
@@ -4440,6 +4641,34 @@ async function executeRoutedChatCore(
   // Deterministic structured fallback when offline, rate-limited, or budget-capped
   // (Never mask explicit manual paid-provider blocks, and never reply to numerical STEM problems with generic study guides)
   const isManualPaidBlock = Boolean(llmResult.budgetBlocked && apiMode === 'manual');
+  const trigFallback = !isManualPaidBlock
+    ? synthesizeTrigGeneralSolutionFallback(req.userText, req.effectiveLang)
+    : { matched: false, reply: '' };
+  if (trigFallback.matched && trigFallback.reply) {
+    recordProviderSuccess('knowledge', Date.now() - start);
+    emitSentenceChunks(trigFallback.reply, onChunk);
+    return {
+      reply: trigFallback.reply,
+      incomplete: false,
+      incompleteReason: null,
+      sources: [],
+      needsLocationPermission: false,
+      answerCard: null,
+      routing: {
+        activeProvider: 'knowledge',
+        activeProviderName: 'Verified Mathematics Core',
+        freeOnlyEnforced: cfg.freeOnlyMode,
+        budgetBlocked: llmResult.budgetBlocked,
+        routingMode: apiMode,
+        intent: analysis.intent,
+        answerDepth: effectiveDepth,
+        fallbackUsed: true,
+        fallbackReason: llmResult.fallbackReason || 'Answered from verified trigonometry general solution reference.',
+        attemptedProviders: [...llmResult.attempted, 'knowledge'],
+        verificationStatus: 'verified',
+      },
+    };
+  }
   const isSpecificNumericalProblem =
     /\b\d+(?:\.\d+)?\s*(?:kg|g|m|cm|mm|km|s|sec|min|hr|hz|v|a|ohm|mol|l|ml|%|°|deg|degrees?|k|j|w|n|pa|atm|ev)\b/i.test(
       req.userText

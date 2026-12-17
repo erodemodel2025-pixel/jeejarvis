@@ -1342,6 +1342,8 @@ async function startServer() {
 
       return res.json({
         reply: turnResult.reply,
+        incomplete: Boolean(turnResult.incomplete),
+        incompleteReason: turnResult.incompleteReason ?? null,
         detectedLanguage: turnResult.detectedLanguage,
         sources: turnResult.sources,
         answerCard: turnResult.answerCard,
@@ -1502,6 +1504,8 @@ async function startServer() {
         `data: ${JSON.stringify({
           done: true,
           fullText: turnResult.reply,
+          incomplete: Boolean(turnResult.incomplete),
+          incompleteReason: turnResult.incompleteReason ?? null,
           sources: turnResult.sources,
           answerCard: turnResult.answerCard,
           detectedLanguage: turnResult.detectedLanguage,

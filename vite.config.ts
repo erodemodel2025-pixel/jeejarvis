@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'logo-light.png', 'logo-dark.png', 'robots.txt', 'sitemap.xml'],
+      includeAssets: ['favicon.ico', 'favicon-32x32.png', 'favicon-48x48.png', 'icon.svg', 'apple-touch-icon.png', 'logo-light.png', 'logo-dark.png', 'og-preview.png', 'robots.txt', 'sitemap.xml'],
       manifest: {
         id: '/',
         name: 'JEE JARVIS — The Intelligent Personal AI Assistant',
@@ -61,7 +61,17 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/ws\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/ws\//,
+          /^\/robots\.txt$/,
+          /^\/sitemap\.xml$/,
+          /^\/favicon\.ico$/,
+          /^\/favicon-32x32\.png$/,
+          /^\/favicon-48x48\.png$/,
+          /^\/apple-touch-icon\.png$/,
+          /^\/og-preview\.png$/,
+        ],
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         runtimeCaching: [
           {

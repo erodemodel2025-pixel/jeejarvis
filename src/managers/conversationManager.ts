@@ -95,6 +95,8 @@ export interface ConversationTurnOutput {
   codeArtifacts?: CodeArtifactPayload[];
   suggestedWidgets?: string[];
   toolTraces?: CentralToolTrace[];
+  incomplete?: boolean;
+  incompleteReason?: string | null;
   latencyMs: number;
 }
 
@@ -592,6 +594,8 @@ export class ConversationManager {
       documentAnalysis: toolRoute.documentAnalysis || null,
       codeArtifacts: result.codeArtifacts || [],
       suggestedWidgets: Array.from(mergedWidgets),
+      incomplete: Boolean(result.incomplete),
+      incompleteReason: result.incompleteReason ?? null,
       latencyMs: Date.now() - reqStart,
     };
   }

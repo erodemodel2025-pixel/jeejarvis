@@ -1068,23 +1068,37 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <JarvisBrandLogo
-                  alt="JEE JARVIS Logo"
+                  alt="JEEJARVIS Logo"
                   className="w-11 h-11 rounded-xl object-contain p-0.5 border-2 border-sky-400/45 dark:border-cyan-400/45 shadow-sm dark:shadow-[0_0_14px_rgba(34,211,238,0.25)] shrink-0"
                 />
-                <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                  {CREATOR_IDENTITY.projectName}
-                </span>
+                <div className="min-w-0">
+                  <div className="text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                    {CREATOR_IDENTITY.primaryBrandName}
+                  </div>
+                  <div className="text-[11px] text-sky-700 dark:text-cyan-300/90 truncate">
+                    {CREATOR_IDENTITY.projectSubtitle}
+                  </div>
+                </div>
               </div>
               <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                 2.0 Core
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              THE INTELLIGENT PERSONAL AI ASSISTANT — Advanced personal AI operating system for reasoning, coding, live research, document &amp; vision analysis, productivity, and adaptive STEM learning.
+              {CREATOR_IDENTITY.aboutDescription}
             </p>
-            <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span>{CREATOR_IDENTITY.developerCredit}</span>
-              <span className="font-mono text-sky-700 dark:text-cyan-300">Class {CREATOR_IDENTITY.creatorClass}</span>
+            <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.07] space-y-1 text-xs">
+              <div className="font-medium text-slate-800 dark:text-slate-100">
+                {CREATOR_IDENTITY.developerCredit}
+              </div>
+              <div className="text-slate-600 dark:text-slate-300">
+                <span className="font-mono text-sky-700 dark:text-cyan-300">{CREATOR_IDENTITY.designation}</span>
+                {' · '}
+                <span>{CREATOR_IDENTITY.institution}</span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {CREATOR_IDENTITY.independentProjectNote}
+              </p>
             </div>
           </div>
         </section>

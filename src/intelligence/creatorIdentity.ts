@@ -9,13 +9,19 @@
 export const CREATOR_IDENTITY = {
   creatorName: 'SHARAN V',
   creatorClass: '11-A1',
+  designation: 'Student Developer',
+  institution: 'Government Model School, Erode District, Tamil Nadu, India.',
+  institutionShort: 'Government Model School, Erode District',
   projectName: 'JEE JARVIS',
-  projectSubtitle: 'THE INTELLIGENT PERSONAL AI ASSISTANT',
-  developerCredit: 'Created by SHARAN V',
-  footerCredit: 'JEE JARVIS | Created by SHARAN V',
+  primaryBrandName: 'JEEJARVIS',
+  projectSubtitle: 'AI-Powered Learning Assistant',
+  developerCredit: 'Created and Developed by SHARAN V',
+  independentProjectNote: 'JEEJARVIS is an independent student-built AI learning project.',
+  footerCredit: 'JEEJARVIS | Created and Developed by SHARAN V',
   aboutDescription:
-    'JEE JARVIS — THE INTELLIGENT PERSONAL AI ASSISTANT is an advanced personal AI assistant developed by SHARAN V (Class 11-A1) combining multi-model reasoning, voice interaction, live research, coding & software architecture, document intelligence, email, computer control, and task automation.',
-  developerStatement: 'Designed, developed, and integrated by SHARAN V.',
+    'JEEJARVIS is an AI-powered learning assistant helping students master Physics, Chemistry, Mathematics and Biology through clear explanations, intelligent problem solving, interactive practice and personalised learning.',
+  developerStatement:
+    'Created and Developed by SHARAN V — Student Developer, Government Model School, Erode District, Tamil Nadu, India.',
 } as const;
 
 export interface CreatorIdentityMatch {

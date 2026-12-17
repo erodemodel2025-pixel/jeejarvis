@@ -30,6 +30,7 @@ import { SpaceHudBackground } from './components/SpaceHudBackground';
 import { JarvisOrb } from './components/JarvisOrb';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ResponsePanel, type TranscriptCorrectionMeta } from './components/ResponsePanel';
+import { inspectResponseCompleteness } from './intelligence/mathResponseGuard';
 import { JarvisBrandLogo } from './components/JarvisBrandLogo';
 import { speechRecognitionService, type TranscriptMetadata } from './services/speechRecognitionService';
 import { speechSynthesisService } from './services/speechSynthesisService';
@@ -293,6 +294,8 @@ export default function App() {
   const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
   const [lastTtftMs, setLastTtftMs] = useState<number | null>(null);
   const [activeCapability, setActiveCapability] = useState<{ id: string; name: string; group: string } | null>(null);
+  const [isResponseIncomplete, setIsResponseIncomplete] = useState<boolean>(false);
+  const [incompleteReason, setIncompleteReason] = useState<string | null>(null);
   const [connectionProblem, setConnectionProblem] = useState<boolean>(false);
   const [dismissedOfflineBanner, setDismissedOfflineBanner] = useState<boolean>(false);
 
@@ -1711,6 +1714,8 @@ export default function App() {
       setSuggestedWidgets([]);
       setActiveCapability(null);
       setLastTtftMs(null);
+      setIsResponseIncomplete(false);
+      setIncompleteReason(null);
       setLastAssistantReply('');
       if (attachedImages.length > 0) setAttachedImages([]);
       if (attachedDocument) setAttachedDocument(null);
@@ -1896,6 +1901,9 @@ export default function App() {
         let nextSuggestedWidgets: WidgetId[] = [];
         let nextToolTraces: any[] = [];
         let needsScreenAuth = false;
+        let receivedDoneEvent = false;
+        let serverIncomplete = false;
+        let serverIncompleteReason: string | null = null;
         let buffer = '';
 
         const scheduleChunkRender = (isFirstChunk: boolean) => {
@@ -1938,6 +1946,11 @@ export default function App() {
                 }
               }
               if (data.done) {
+                receivedDoneEvent = true;
+                if (data.incomplete) serverIncomplete = true;
+                if (typeof data.incompleteReason === 'string' && data.incompleteReason) {
+                  serverIncompleteReason = data.incompleteReason;
+                }
                 if (Array.isArray(data.sources)) sources = data.sources;
                 if (data.answerCard) answerCard = data.answerCard;
                 if (data.fullText) accumulatedReply = data.fullText;
@@ -1992,7 +2005,16 @@ export default function App() {
         inFlightQueryKeyRef.current = null;
         if (activeChatAbortRef.current === abortController) activeChatAbortRef.current = null;
 
-        const finalReply = accumulatedReply.trim() || 'Ready.';
+        const trimmedReply = accumulatedReply.trim();
+        const clientCompleteness = trimmedReply ? inspectResponseCompleteness(trimmedReply) : { isComplete: false, reasons: ['No response received.'] };
+        const finalIncomplete = !receivedDoneEvent || serverIncomplete || !clientCompleteness.isComplete;
+        const resolvedIncompleteReason =
+          serverIncompleteReason ||
+          (!receivedDoneEvent ? 'Response stream ended unexpectedly before completion.' : clientCompleteness.reasons[0] || null);
+        setIsResponseIncomplete(finalIncomplete);
+        setIncompleteReason(finalIncomplete ? resolvedIncompleteReason : null);
+
+        const finalReply = trimmedReply || 'Ready.';
         setLastAssistantReply(finalReply);
         setLastAnswerCard(answerCard);
         setLastReplySources(sources);
@@ -2114,6 +2136,8 @@ export default function App() {
         if (err?.name === 'AbortError') {
           voiceEngine.stopSpeaking();
           voiceEngine.setState('idle');
+          setIsResponseIncomplete(true);
+          setIncompleteReason('Response generation was stopped before completion.');
           setNoticeMessage('Request cancelled.');
           return;
         }
@@ -3115,6 +3139,8 @@ export default function App() {
             lastLatencyMs={lastLatencyMs}
             lastTtftMs={lastTtftMs}
             activeCapability={activeCapability}
+            isIncomplete={isResponseIncomplete}
+            incompleteReason={incompleteReason}
             onRegenerate={() => {
               if (!isProcessing && lastUserPrompt.trim()) {
                 void processQuery(lastUserPrompt, { isVoiceQuery: false });
@@ -3435,10 +3461,9 @@ export default function App() {
         </nav>
 
         {/* Permanent Subtle Website Developer Credit */}
-        <p className="text-center font-mono text-[10.5px] sm:text-[11px] tracking-[0.06em] text-slate-500 dark:text-slate-400/80 select-none leading-tight">
-          JEE JARVIS · Web Developed by{' '}
-          <span className="font-semibold text-sky-700 dark:text-cyan-300/95">SHARAN V</span>{' '}
-          | 11-A1
+        <p className="text-center font-mono text-[10px] sm:text-[10.5px] tracking-[0.04em] text-slate-500 dark:text-slate-400/80 select-none leading-tight px-2">
+          <span className="font-semibold text-slate-700 dark:text-slate-200">JEEJARVIS</span> · Created and Developed by{' '}
+          <span className="font-medium text-sky-700 dark:text-cyan-300/95">SHARAN V</span> · Student Developer, Government Model School, Erode District, Tamil Nadu, India · Independent student-built AI learning project
         </p>
       </footer>
 

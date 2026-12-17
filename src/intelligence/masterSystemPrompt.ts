@@ -2,6 +2,7 @@ import { INTELLIGENCE_MODES, PERSONALITY_STYLE_CATALOG } from '../config/modelCo
 import { AnswerDepth, IntelligenceMode, PersonalityStyle, QuestionDomain, ResponseLengthPreference, SpecialistAgentId, VoiceMode } from '../types';
 import type { DifficultyLevel } from './queryNormalizer';
 import type { DetailedIntentCategory } from './questionClassifier';
+import { buildMathTeachingGuidance, isMathOrStemQuery } from './mathResponseGuard';
 
 export interface MasterPromptParams {
   effectiveLang?: 'en' | 'en-IN' | 'ta' | 'tanglish' | 'hi' | 'te' | 'ml' | 'kn' | string;
@@ -33,6 +34,7 @@ export interface MasterPromptParams {
   isChallenge?: boolean;
   userClaimedValue?: string | null;
   emotionalGuidance?: string;
+  userText?: string;
 }
 
 const DOMAIN_BEHAVIOR_RULES: Record<QuestionDomain, string> = {
@@ -155,14 +157,17 @@ export function buildMasterSystemPrompt(params: MasterPromptParams = {}): string
     domain === 'engineering_jee' ||
     domain === 'science_research';
 
+  const isMathQuery = isMathOrStemQuery(params.userText || '', domain);
   const lengthGuide =
     params.responseLength === 'short' || params.answerDepth === 'simple'
-      ? 'Keep the response ultra-concise (2 to 4 short sentences, voice-ready).'
+      ? isMathQuery
+        ? 'Keep the explanation focused and concise while ensuring every formula, special case, and equation block is completely written and closed.'
+        : 'Keep the response ultra-concise (2 to 4 short sentences, voice-ready).'
       : params.responseLength === 'detailed' || params.answerDepth === 'detailed'
       ? 'Provide a structured, thorough explanation with clear sections (no fluff).'
-      : params.isVoiceQuery
+      : params.isVoiceQuery && !isMathQuery
       ? 'Keep the response voice-friendly and well-paced unless solving a multi-step problem or writing code.'
-      : 'Match response length cleanly to question complexity.';
+      : 'Match response length cleanly to question complexity and never truncate equations or worked steps.';
 
   const educationalStructure = isStemOrEdu
     ? [
@@ -171,8 +176,11 @@ export function buildMasterSystemPrompt(params: MasterPromptParams = {}): string
         '- For numericals: present clean structure: **Given** (with converted SI units) -> **Formula** -> **Substitution & Calculation** -> **Final Answer** (clearly stated with units).',
         '- Never invent missing numerical data in STEM problems; if critical data is absent, ask briefly before guessing.',
         '- NEVER claim a generated practice problem is an official PYQ year/paper unless verified from a grounded PYQ bank. Label practice questions honestly as Practice Questions.',
-        '- Format equations cleanly using LaTeX ($...$ inline and $$...$$ display blocks) so expressions, fractions, integrals, vectors, and chemical equilibria render clearly.',
-      ].join('\n')
+        '- Format equations cleanly using LaTeX ($...$ inline and $$...$$ display blocks) so expressions, fractions, integrals, vectors, matrices, limits, and chemical equilibria render clearly.',
+        isMathQuery ? buildMathTeachingGuidance(params.userText || '') : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
     : '';
 
   const challengeRule = params.isChallenge

@@ -1,4 +1,5 @@
 import { QuestionDomain } from '../types';
+import { inspectResponseCompleteness } from './mathResponseGuard';
 
 export interface QualityCheckResult {
   passed: boolean;
@@ -34,6 +35,12 @@ export function validateAnswerQuality(params: {
 
   if (!trimmedReply || trimmedReply.length < 4) {
     issues.push('Reply is empty or too short.');
+  }
+
+  // 0. Check mathematical / LaTeX / block completeness
+  const completeness = inspectResponseCompleteness(trimmedReply);
+  if (!completeness.isComplete) {
+    issues.push(...completeness.reasons);
   }
 
   // 1. Prevent forcing STEM analogies into everyday / personal / social conversations
@@ -83,6 +90,6 @@ export function validateAnswerQuality(params: {
     issues,
     correctiveInstruction: `REWRITE INSTRUCTION: Fix these quality issues: ${issues.join(
       ' '
-    )}. Answer directly, concisely, naturally, and NEVER fabricate unverified cutoffs, ranks, or dates.`,
+    )}. Answer directly, completely close every LaTeX/math and code delimiter, never truncate equations, and NEVER fabricate unverified cutoffs, ranks, or dates.`,
   };
 }

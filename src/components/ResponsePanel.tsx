@@ -20,7 +20,6 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { INTELLIGENCE_MODES } from '../config/modelConfig';
 import type {
   ApiRoutingMetadata,
   CodeArtifactPayload,
@@ -71,9 +70,11 @@ interface ResponsePanelProps {
   onEditPrompt?: () => void;
   activeCapability?: { id: string; name: string; group: string } | null;
   lastTtftMs?: number | null;
+  isIncomplete?: boolean;
+  incompleteReason?: string | null;
 }
 
-function renderKatexMarkup(latex: string, displayMode: boolean): string {
+export function renderKatexMarkup(latex: string, displayMode: boolean): string {
   try {
     return katex.renderToString(latex.trim(), {
       displayMode,
@@ -86,6 +87,14 @@ function renderKatexMarkup(latex: string, displayMode: boolean): string {
   }
 }
 
+export function splitResponseMathBlocks(text: string): string[] {
+  return String(text || '')
+    .split(
+      /(```[\s\S]*?```|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\begin\{(?:aligned\*?|align\*?|cases|pmatrix|bmatrix|vmatrix|Bmatrix|matrix|gather\*?|split)\}[\s\S]*?\\end\{(?:aligned\*?|align\*?|cases|pmatrix|bmatrix|vmatrix|Bmatrix|matrix|gather\*?|split)\})/g
+    )
+    .filter(Boolean);
+}
+
 function isSafeHref(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -95,9 +104,9 @@ function isSafeHref(url: string): boolean {
   }
 }
 
-function renderInlineMarkdownAndMath(line: string): React.ReactNode {
+function renderInlineMarkdownAndMath(line: string, depth = 0): React.ReactNode {
   const tokenRegex =
-    /(\\\([^)]+\\\)|\$[^$\n]+\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g;
+    /(\\\([\s\S]+?\\\)|\$(?:\\.|[^$\n])+?\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g;
   const parts = line.split(tokenRegex).filter((p) => p !== '');
   return parts.map((part, idx) => {
     if (
@@ -119,17 +128,19 @@ function renderInlineMarkdownAndMath(line: string): React.ReactNode {
     }
 
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      const innerBold = part.slice(2, -2);
       return (
         <strong key={idx} className="font-semibold text-slate-950 dark:text-white">
-          {part.slice(2, -2)}
+          {depth < 2 ? renderInlineMarkdownAndMath(innerBold, depth + 1) : innerBold}
         </strong>
       );
     }
 
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      const innerEm = part.slice(1, -1);
       return (
         <em key={idx} className="italic text-slate-700 dark:text-slate-300">
-          {part.slice(1, -1)}
+          {depth < 2 ? renderInlineMarkdownAndMath(innerEm, depth + 1) : innerEm}
         </em>
       );
     }
@@ -267,10 +278,8 @@ const FormattedReplyText: React.FC<{
   onOpenCodePreview?: (artifact: CodeArtifactPayload) => void;
 }> = React.memo(({ text, smartBoardMode, onOpenCodePreview }) => {
   const isStructured =
-    text.includes('\n') || text.includes('```') || text.includes('$$') || text.length > 220;
-  const blocks = text
-    .split(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])/g)
-    .filter(Boolean);
+    text.includes('\n') || text.includes('```') || text.includes('$$') || text.includes('\\begin{') || text.length > 220;
+  const blocks = splitResponseMathBlocks(text);
 
   return (
     <div
@@ -299,17 +308,19 @@ const FormattedReplyText: React.FC<{
           );
         }
 
-          if (
-            (block.startsWith('$$') && block.endsWith('$$')) ||
-            (block.startsWith('\\[') && block.endsWith('\\]'))
-          ) {
-            const innerLatex = block.slice(2, -2);
+          const isDisplayDelims =
+            (block.startsWith('$$') && block.endsWith('$$') && block.length > 4) ||
+            (block.startsWith('\\[') && block.endsWith('\\]') && block.length > 4);
+          const isStandaloneEnv =
+            block.startsWith('\\begin{') && /\\end\{[a-zA-Z*]+\}$/.test(block);
+          if (isDisplayDelims || isStandaloneEnv) {
+            const innerLatex = isDisplayDelims ? block.slice(2, -2) : block;
             const html = renderKatexMarkup(innerLatex, true);
             if (html) {
               return (
                 <div
                   key={bIdx}
-                  className="w-full max-w-full overflow-x-auto py-1 px-2 rounded-xl bg-slate-100/70 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.06] text-slate-950 dark:text-cyan-50"
+                  className="w-full max-w-full overflow-x-auto py-1.5 px-2.5 rounded-xl bg-slate-100/70 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.06] text-slate-950 dark:text-cyan-50"
                   dangerouslySetInnerHTML={{ __html: html }}
                 />
               );
@@ -376,7 +387,6 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
     onRetryConnection,
     lastReplySources,
     lastRouting,
-    lastLatencyMs,
     smartBoardMode,
     isSpeaking = false,
     isVoicePaused = false,
@@ -396,8 +406,8 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
     transcriptCorrection,
     onRegenerate,
     onEditPrompt,
-    activeCapability,
-    lastTtftMs,
+    isIncomplete = false,
+    incompleteReason = null,
   }) => {
     const [showResearchDetails, setShowResearchDetails] = useState(false);
     const [showOcrText, setShowOcrText] = useState(false);
@@ -441,14 +451,6 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
               </span>
             ) : (
               <span>Response</span>
-            )}
-            {lastRouting?.intelligenceMode && INTELLIGENCE_MODES[lastRouting.intelligenceMode] && (
-              <span className="hidden sm:inline font-mono text-[10px] uppercase tracking-wider text-sky-700 dark:text-cyan-300/85 shrink-0">
-                · {INTELLIGENCE_MODES[lastRouting.intelligenceMode].shortTag}
-                {lastRouting.specialistAgent && lastRouting.specialistAgent !== 'general'
-                  ? ` / ${lastRouting.specialistAgent.toUpperCase()}`
-                  : ''}
-              </span>
             )}
           </div>
 
@@ -775,6 +777,35 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
               </div>
             )}
 
+            {isIncomplete && !isProcessing && (
+              <div
+                role="status"
+                className="rounded-xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+              >
+                <div className="flex items-start gap-2 min-w-0 text-amber-950 dark:text-amber-100">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="font-semibold">
+                      This answer may be incomplete or was interrupted before finishing.
+                    </div>
+                    {incompleteReason && (
+                      <div className="text-[11px] text-amber-800 dark:text-amber-200/90 mt-0.5">
+                        {incompleteReason}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRegenerate}
+                  className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors shrink-0"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Complete Answer
+                </button>
+              </div>
+            )}
+
             {requestError && !isProcessing && (
               <div className="flex justify-center pt-1">
                 <button
@@ -824,25 +855,6 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = React.memo(
                     </a>
                   </React.Fragment>
                 ))}
-              </div>
-            )}
-            {(activeCapability?.name || lastRouting?.capabilityName || typeof lastTtftMs === 'number' || typeof lastLatencyMs === 'number') && (
-              <div className="pt-1.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                <span className="truncate">
-                  {activeCapability?.name || lastRouting?.capabilityName || 'Conversational Engine'}
-                </span>
-                <span className="shrink-0">
-                  {typeof (lastTtftMs ?? lastRouting?.ttftMs) === 'number'
-                    ? `${Math.round(lastTtftMs ?? lastRouting?.ttftMs ?? 0)}ms TTFT`
-                    : ''}
-                  {typeof (lastTtftMs ?? lastRouting?.ttftMs) === 'number' && typeof lastLatencyMs === 'number' ? ' · ' : ''}
-                  {typeof lastLatencyMs === 'number'
-                    ? lastLatencyMs >= 1000
-                      ? `${(lastLatencyMs / 1000).toFixed(2)}s total`
-                      : `${lastLatencyMs}ms total`
-                    : ''}
-                  {lastRouting?.cached ? ' · Cached' : ''}
-                </span>
               </div>
             )}
           </div>

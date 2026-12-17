@@ -10,6 +10,13 @@ import { analyzeEmotionalContext } from './intelligence/emotionalIntelligence';
 import { getUniversalApiTechnicalHealthReport, routeAndFetchUniversalApi } from './intelligence/universalApiRegistry';
 import { extractCodeArtifactsFromReply, orchestrateQuery, SPECIALIST_AGENT_LIST, SPECIALIST_AGENTS } from './intelligence/agentOrchestrator';
 import {
+  inspectResponseCompleteness,
+  isMathOrStemQuery,
+  mergeContinuationReply,
+  sanitizePublicMathAndText,
+  synthesizeTrigGeneralSolutionFallback,
+} from './intelligence/mathResponseGuard';
+import {
   DEFAULT_FREE_FALLBACK_MODEL,
   DEFAULT_FREE_PRIMARY_MODEL,
   DEFAULT_WORKERS_AI_CHAT_MODEL,
@@ -523,7 +530,14 @@ async function callGeminiEdge(
   maxTokens: number,
   images: Array<{ data: string; mimeType: string }> = [],
   onChunk?: (chunk: string) => void
-): Promise<{ ok: boolean; reply?: string; modelUsed?: string; streamedToClient?: boolean; error?: string }> {
+): Promise<{
+  ok: boolean;
+  reply?: string;
+  modelUsed?: string;
+  finishReason?: string | null;
+  streamedToClient?: boolean;
+  error?: string;
+}> {
   const apiKey = cleanKey(env.GEMINI_API_KEY);
   if (!isKeySet(apiKey, 20)) return { ok: false, error: 'GEMINI_API_KEY not configured' };
 
@@ -545,17 +559,20 @@ async function callGeminiEdge(
   const contents = [
     ...history.slice(-6).map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content.slice(0, 800) }],
+      parts: [{ text: m.content.slice(0, 1200) }],
     })),
     { role: 'user', parts: finalUserParts },
   ];
 
   let lastErr = 'Gemini request failed';
   const useStream = Boolean(onChunk);
-  const timeoutMs = images.length > 0 || maxTokens > 700 ? 16000 : 12000;
+  const timeoutMs = maxTokens >= 1500 ? 24000 : images.length > 0 || maxTokens > 700 ? 18000 : 12000;
+  const safeOutputTokens = Math.min(8192, Math.max(maxTokens + 600, 1280));
 
   for (const model of models) {
     let streamedAny = false;
+    let fullText = '';
+    let finishReason: string | null = null;
     try {
       const endpoint = useStream
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
@@ -567,7 +584,7 @@ async function callGeminiEdge(
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents,
-          generationConfig: { maxOutputTokens: maxTokens },
+          generationConfig: { maxOutputTokens: safeOutputTokens },
         }),
       });
       if (!res.ok) {
@@ -578,7 +595,6 @@ async function callGeminiEdge(
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buf = '';
-        let fullText = '';
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -592,6 +608,10 @@ async function callGeminiEdge(
             if (!raw || raw === '[DONE]') continue;
             try {
               const parsed = JSON.parse(raw);
+              const candFinish = parsed?.candidates?.[0]?.finishReason;
+              if (typeof candFinish === 'string' && candFinish) {
+                finishReason = candFinish;
+              }
               const parts = parsed?.candidates?.[0]?.content?.parts;
               const delta = Array.isArray(parts)
                 ? parts.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('')
@@ -606,21 +626,33 @@ async function callGeminiEdge(
             }
           }
         }
-        const trimmedFull = fullText.trim();
-        if (trimmedFull) return { ok: true, reply: trimmedFull, modelUsed: model, streamedToClient: streamedAny };
+        const trimmedFull = sanitizePublicMathAndText(fullText);
+        if (trimmedFull) return { ok: true, reply: trimmedFull, modelUsed: model, finishReason, streamedToClient: streamedAny };
         lastErr = 'Empty Gemini stream response';
         continue;
       }
       const data: any = await res.json();
+      const candFinish = data?.candidates?.[0]?.finishReason;
+      if (typeof candFinish === 'string' && candFinish) {
+        finishReason = candFinish;
+      }
       const parts = data?.candidates?.[0]?.content?.parts;
-      const text = Array.isArray(parts)
-        ? parts.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('').trim()
-        : '';
-      if (text) return { ok: true, reply: text, modelUsed: model };
+      const text = sanitizePublicMathAndText(
+        Array.isArray(parts) ? parts.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('') : ''
+      );
+      if (text) return { ok: true, reply: text, modelUsed: model, finishReason };
       lastErr = 'Empty Gemini response';
     } catch (err: any) {
       lastErr = err?.message || 'Gemini fetch error';
-      if (streamedAny) return { ok: false, error: lastErr, streamedToClient: true };
+      if (streamedAny) {
+        return {
+          ok: false,
+          modelUsed: model,
+          error: lastErr,
+          streamedToClient: true,
+          reply: sanitizePublicMathAndText(fullText) || undefined,
+        };
+      }
     }
   }
   return { ok: false, error: lastErr };
@@ -664,7 +696,7 @@ async function callClaudeEdge(
   maxTokens: number,
   images: Array<{ data: string; mimeType: string }> = [],
   temperature = 0.35
-): Promise<{ ok: boolean; reply?: string; modelUsed?: string; error?: string }> {
+): Promise<{ ok: boolean; reply?: string; modelUsed?: string; finishReason?: string | null; error?: string }> {
   const apiKey = cleanKey(apiKeyRaw);
   if (!isKeySet(apiKey)) return { ok: false, error: 'ANTHROPIC_API_KEY not configured' };
 
@@ -687,16 +719,16 @@ async function callClaudeEdge(
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
       },
-      signal: AbortSignal.timeout(16000),
+      signal: AbortSignal.timeout(maxTokens >= 1500 ? 24000 : 16000),
       body: JSON.stringify({
         model,
         system: systemInstruction,
-        max_tokens: Math.max(128, maxTokens),
+        max_tokens: Math.max(256, maxTokens),
         temperature,
         messages: [
           ...history.slice(-6).map((m) => ({
             role: m.role === 'assistant' ? 'assistant' : 'user',
-            content: m.content.slice(0, 800),
+            content: m.content.slice(0, 1200),
           })),
           { role: 'user', content: userContent },
         ],
@@ -704,11 +736,14 @@ async function callClaudeEdge(
     });
     if (!res.ok) return { ok: false, error: `claude HTTP ${res.status}` };
     const data: any = await res.json();
-    const reply = Array.isArray(data?.content)
-      ? data.content.map((b: any) => (b?.type === 'text' ? String(b.text || '') : '')).join('').trim()
-      : '';
+    const reply = sanitizePublicMathAndText(
+      Array.isArray(data?.content)
+        ? data.content.map((b: any) => (b?.type === 'text' ? String(b.text || '') : '')).join('')
+        : ''
+    );
     if (!reply) return { ok: false, error: 'Empty claude response' };
-    return { ok: true, reply, modelUsed: model };
+    const finishReason = typeof data?.stop_reason === 'string' ? data.stop_reason : null;
+    return { ok: true, reply, modelUsed: model, finishReason };
   } catch (err: any) {
     return { ok: false, error: err?.message || 'claude request failed' };
   }
@@ -726,7 +761,14 @@ async function callOpenAiCompatEdge(
   images: Array<{ data: string; mimeType: string }> = [],
   temperature = 0.35,
   onChunk?: (chunk: string) => void
-): Promise<{ ok: boolean; reply?: string; modelUsed?: string; streamedToClient?: boolean; error?: string }> {
+): Promise<{
+  ok: boolean;
+  reply?: string;
+  modelUsed?: string;
+  finishReason?: string | null;
+  streamedToClient?: boolean;
+  error?: string;
+}> {
   const apiKey = cleanKey(apiKeyRaw);
   if (!isKeySet(apiKey)) {
     return { ok: false, error: `${providerId === 'grok' ? 'XAI_API_KEY' : `${providerId.toUpperCase()}_API_KEY`} not configured` };
@@ -764,8 +806,9 @@ async function callOpenAiCompatEdge(
       : userText;
 
   const useStream = Boolean(onChunk);
-  const timeoutMs = images.length > 0 || maxTokens > 700 ? 15000 : 11500;
+  const timeoutMs = maxTokens >= 1500 ? 24000 : images.length > 0 || maxTokens > 700 ? 18000 : 12000;
   let streamedAny = false;
+  let rawText = '';
 
   try {
     const res = await fetch(url, {
@@ -778,7 +821,7 @@ async function callOpenAiCompatEdge(
           { role: 'system', content: systemInstruction },
           ...history.slice(-6).map((m) => ({
             role: m.role === 'assistant' ? 'assistant' : 'user',
-            content: m.content.slice(0, 800),
+            content: m.content.slice(0, 1200),
           })),
           { role: 'user', content: userMessageContent },
         ],
@@ -793,7 +836,7 @@ async function callOpenAiCompatEdge(
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
-      let rawText = '';
+      let finishReason: string | null = null;
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -807,6 +850,10 @@ async function callOpenAiCompatEdge(
           if (!payload || payload === '[DONE]') continue;
           try {
             const parsed = JSON.parse(payload);
+            const fr = parsed?.choices?.[0]?.finish_reason;
+            if (typeof fr === 'string' && fr) {
+              finishReason = fr;
+            }
             const delta = parsed?.choices?.[0]?.delta?.content;
             if (typeof delta === 'string' && delta.length > 0) {
               rawText += delta;
@@ -818,17 +865,23 @@ async function callOpenAiCompatEdge(
           }
         }
       }
-      const reply = rawText.trim();
+      const reply = sanitizePublicMathAndText(rawText);
       if (!reply) return { ok: false, error: `Empty ${providerId} stream response`, streamedToClient: streamedAny };
-      return { ok: true, reply, modelUsed: model, streamedToClient: streamedAny };
+      return { ok: true, reply, modelUsed: model, finishReason, streamedToClient: streamedAny };
     }
 
     const data: any = await res.json();
-    const reply = String(data?.choices?.[0]?.message?.content || '').trim();
+    const finishReason = typeof data?.choices?.[0]?.finish_reason === 'string' ? data.choices[0].finish_reason : null;
+    const reply = sanitizePublicMathAndText(String(data?.choices?.[0]?.message?.content || ''));
     if (!reply) return { ok: false, error: `Empty ${providerId} response` };
-    return { ok: true, reply, modelUsed: model };
+    return { ok: true, reply, modelUsed: model, finishReason };
   } catch (err: any) {
-    return { ok: false, error: err?.message || `${providerId} request failed`, streamedToClient: streamedAny };
+    return {
+      ok: false,
+      error: err?.message || `${providerId} request failed`,
+      streamedToClient: streamedAny,
+      reply: sanitizePublicMathAndText(rawText) || undefined,
+    };
   }
 }
 
@@ -2046,6 +2099,7 @@ async function handleChatEdge(
       })
     : { matched: false, intent: domainRes.domain, matchedRecords: [], answerCard: null, structuredContextBlock: '' };
 
+  const isMathQuery = isMathOrStemQuery(userText, domainRes.domain);
   const baseSystem = buildMasterSystemPrompt({
     effectiveLang,
     voiceMode,
@@ -2054,6 +2108,7 @@ async function handleChatEdge(
     specialistAgent: orchestration.agentId,
     specialistAgentHint: orchestration.reasoningHint,
     questionDomain: domainRes.domain,
+    userText,
     responseLength,
     isVoiceQuery: Boolean(isVoiceQuery),
     activeTopic: domainRes.shouldIncludePriorContext ? activeTopic : null,
@@ -2065,11 +2120,18 @@ async function handleChatEdge(
     ? `${baseSystem}\n\n[MULTIMODAL VISION MODE]: You directly see ${images.length} attached image(s)/screenshot(s). Describe what is genuinely visible, extract exact text/equations/error messages accurately, and answer the user's question directly. Never claim you cannot inspect images.`
     : baseSystem;
 
+  const minMathTokens =
+    responseLength === 'detailed' ||
+    /\b(derive|derivation|proof|prove|step by step|all cases|special cases)\b/i.test(userText)
+      ? 3200
+      : 2048;
   const maxTokens = hasImages
-    ? 700
+    ? 1400
+    : isMathQuery
+    ? Math.max(minMathTokens, 1280 + orchestration.maxTokensBoost)
     : responseLength === 'short' || voiceMode === 'rapid_fire'
-    ? 180
-    : 520 + orchestration.maxTokensBoost;
+    ? 480
+    : 1280 + orchestration.maxTokensBoost;
 
   type EdgePid = 'gemini' | 'groq' | 'cerebras' | 'openrouter' | 'openai' | 'claude' | 'grok' | 'workers_ai';
   const baseOrder: EdgePid[] = hasImages
@@ -2124,16 +2186,24 @@ async function handleChatEdge(
     const pid = order[i];
     attempted.push(pid as ApiProviderId);
 
-    const invoke = async (extraNote?: string, allowLiveStream: boolean = false) => {
+    const invoke = async (
+      extraNote?: string,
+      allowLiveStream: boolean = false,
+      overrideHistory?: Array<{ role: string; content: string }>,
+      overridePrompt?: string
+    ) => {
       const sys = extraNote ? `${systemInstruction}\n\n${extraNote}` : systemInstruction;
       const streamCb = allowLiveStream && onChunk ? emitChunk : undefined;
-      if (pid === 'gemini') return callGeminiEdge(env, sys, userText, sessionHistory, maxTokens, images, streamCb);
-      if (pid === 'workers_ai') return callWorkersAiEdge(env, sys, userText, sessionHistory, maxTokens);
+      const promptToUse = overridePrompt ?? userText;
+      const historyToUse = overrideHistory ?? sessionHistory;
+      const imgList = overrideHistory ? [] : images;
+      if (pid === 'gemini') return callGeminiEdge(env, sys, promptToUse, historyToUse, maxTokens, imgList, streamCb);
+      if (pid === 'workers_ai') return callWorkersAiEdge(env, sys, promptToUse, historyToUse, maxTokens);
       if (pid === 'groq') {
-        const model = hasImages
+        const model = hasImages && !overrideHistory
           ? cleanKey(env.GROQ_VISION_MODEL) || 'meta-llama/llama-4-scout-17b-16e-instruct'
           : cleanKey(env.GROQ_MODEL) || 'llama-3.3-70b-versatile';
-        return callOpenAiCompatEdge('groq', env.GROQ_API_KEY, model, sys, userText, sessionHistory, maxTokens, undefined, images, orchestration.temperature, streamCb);
+        return callOpenAiCompatEdge('groq', env.GROQ_API_KEY, model, sys, promptToUse, historyToUse, maxTokens, undefined, imgList, orchestration.temperature, streamCb);
       }
       if (pid === 'cerebras') {
         return callOpenAiCompatEdge(
@@ -2141,8 +2211,8 @@ async function handleChatEdge(
           env.CEREBRAS_API_KEY,
           cleanKey(env.CEREBRAS_MODEL) || 'llama-3.3-70b',
           sys,
-          userText,
-          sessionHistory,
+          promptToUse,
+          historyToUse,
           maxTokens,
           undefined,
           [],
@@ -2151,20 +2221,20 @@ async function handleChatEdge(
         );
       }
       if (pid === 'openrouter') {
-        const model = hasImages
+        const model = hasImages && !overrideHistory
           ? cleanKey(env.OPENROUTER_VISION_MODEL) || cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free'
           : cleanKey(env.OPENROUTER_MODEL) || 'meta-llama/llama-3.3-70b-instruct:free';
-        return callOpenAiCompatEdge('openrouter', env.OPENROUTER_API_KEY, model, sys, userText, sessionHistory, maxTokens, env.APP_URL, images, orchestration.temperature, streamCb);
+        return callOpenAiCompatEdge('openrouter', env.OPENROUTER_API_KEY, model, sys, promptToUse, historyToUse, maxTokens, env.APP_URL, imgList, orchestration.temperature, streamCb);
       }
       if (pid === 'claude') {
         return callClaudeEdge(
           env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY,
           cleanKey(env.CLAUDE_MODEL) || 'claude-3-5-haiku-latest',
           sys,
-          userText,
-          sessionHistory,
+          promptToUse,
+          historyToUse,
           maxTokens,
-          images,
+          imgList,
           orchestration.temperature
         );
       }
@@ -2174,8 +2244,8 @@ async function handleChatEdge(
           env.XAI_API_KEY || env.GROK_API_KEY,
           cleanKey(env.GROK_MODEL) || 'grok-2-latest',
           sys,
-          userText,
-          sessionHistory,
+          promptToUse,
+          historyToUse,
           maxTokens,
           undefined,
           [],
@@ -2188,35 +2258,98 @@ async function handleChatEdge(
         env.OPENAI_API_KEY,
         cleanKey(env.OPENAI_MODEL) || 'gpt-4o-mini',
         sys,
-        userText,
-        sessionHistory,
+        promptToUse,
+        historyToUse,
         maxTokens,
         undefined,
-        images,
+        imgList,
         orchestration.temperature,
         streamCb
       );
     };
 
     const providerStart = Date.now();
-    const first = await invoke(undefined, Boolean(onChunk));
-    const streamedLive = Boolean((first as any)?.streamedToClient);
+    const first: any = await invoke(undefined, Boolean(onChunk));
+    const streamedLive = Boolean(first?.streamedToClient);
     if (!first.ok || !first.reply) {
       errors.push(first.error || `${pid} failed`);
       if (streamedLive) {
+        if (first?.reply) {
+          return {
+            reply: first.reply,
+            incomplete: true,
+            incompleteReason: first.error || 'Response stream interrupted before completion.',
+            detectedLanguage: effectiveLang,
+            sources: [],
+            answerCard: null,
+            needsLocationPermission: false,
+            routing: {
+              activeProvider: pid as ApiProviderId,
+              activeProviderName: pid,
+              routingMode: requestedMode,
+              intent: domainRes.domain,
+              intelligenceMode: orchestration.intelligenceMode,
+              specialistAgent: orchestration.agentId,
+              answerDepth: responseLength === 'short' ? 'simple' : 'basic',
+              fallbackUsed: i > 0,
+              fallbackReason: errors.join('; '),
+              attemptedProviders: attempted,
+              verificationStatus: 'not_applicable',
+            },
+          };
+        }
         break;
       }
       continue;
     }
 
-    let finalReply = first.reply;
-    if (!hasImages && !streamedLive) {
+    let finalReply = sanitizePublicMathAndText(first.reply);
+    let currentFinishReason: string | null = first?.finishReason ?? null;
+
+    // Auto-continue first if stopped at token limit or unclosed math/code blocks
+    let completeness = inspectResponseCompleteness(finalReply, currentFinishReason);
+    let contCount = 0;
+    while (completeness.needsContinuation && contCount < 2) {
+      contCount += 1;
+      const contHistory = [
+        ...sessionHistory.slice(-4),
+        { role: 'user', content: userText },
+        { role: 'assistant', content: finalReply },
+      ];
+      const contPrompt =
+        'Continue seamlessly from the exact character where you stopped without repeating earlier headings or equations. Close all LaTeX delimiters, special cases, and worked examples completely.';
+      const contRes: any = await invoke(undefined, false, contHistory, contPrompt);
+      if (!contRes.ok || !contRes.reply) break;
+      const prevReply = finalReply;
+      const merged = mergeContinuationReply(prevReply, sanitizePublicMathAndText(contRes.reply));
+      if (merged === prevReply) break;
+      if (streamedLive && onChunk) {
+        const baseTrimmed = prevReply.trimEnd();
+        const delta = merged.startsWith(baseTrimmed) ? merged.slice(baseTrimmed.length) : `\n\n${contRes.reply}`;
+        if (delta) emitSentenceChunksEdge(delta);
+      }
+      finalReply = merged;
+      currentFinishReason = contRes?.finishReason ?? null;
+      completeness = inspectResponseCompleteness(finalReply, currentFinishReason);
+    }
+
+    if (!hasImages && !streamedLive && completeness.isComplete) {
       const qc = validateAnswerQuality({ userText, reply: finalReply, domain: domainRes.domain });
       if (!qc.passed && qc.correctiveInstruction) {
-        const retry = await invoke(qc.correctiveInstruction, false);
-        if (retry.ok && retry.reply) finalReply = retry.reply;
+        const retry: any = await invoke(qc.correctiveInstruction, false);
+        if (
+          retry.ok &&
+          retry.reply &&
+          inspectResponseCompleteness(retry.reply, retry?.finishReason ?? null).isComplete &&
+          retry.reply.length >= finalReply.length
+        ) {
+          finalReply = sanitizePublicMathAndText(retry.reply);
+          currentFinishReason = retry?.finishReason ?? null;
+          completeness = inspectResponseCompleteness(finalReply, currentFinishReason);
+        }
       }
     }
+
     if (!streamedLive) {
       emitSentenceChunksEdge(finalReply);
     }
@@ -2246,6 +2379,8 @@ async function handleChatEdge(
     const codeArtifacts = extractCodeArtifactsFromReply(finalReply);
     const outObj = {
       reply: finalReply,
+      incomplete: !completeness.isComplete,
+      incompleteReason: completeness.reasons[0] || null,
       detectedLanguage: effectiveLang,
       sources: [],
       answerCard: domainRes.shouldUseCareerKb && !hasImages ? careerKb.answerCard : null,
@@ -2273,7 +2408,7 @@ async function handleChatEdge(
         capabilityGroup: matchedCap?.group ?? null,
       },
     };
-    if (edgeCacheEligible && edgeCacheKey && i === 0) {
+    if (edgeCacheEligible && edgeCacheKey && i === 0 && completeness.isComplete) {
       if (workerResponseCache.size >= WORKER_CACHE_MAX) {
         const oldest = workerResponseCache.keys().next().value;
         if (oldest) workerResponseCache.delete(oldest);
@@ -2281,6 +2416,35 @@ async function handleChatEdge(
       workerResponseCache.set(edgeCacheKey, { result: outObj, ts: Date.now() });
     }
     return outObj;
+  }
+
+  if (!hasImages) {
+    const trigFallback = synthesizeTrigGeneralSolutionFallback(userText, effectiveLang);
+    if (trigFallback.matched && trigFallback.reply) {
+      emitSentenceChunksEdge(trigFallback.reply);
+      return {
+        reply: trigFallback.reply,
+        incomplete: false,
+        incompleteReason: null,
+        detectedLanguage: effectiveLang,
+        sources: [],
+        answerCard: null,
+        needsLocationPermission: false,
+        routing: {
+          activeProvider: 'knowledge' as ApiProviderId,
+          activeProviderName: 'Verified Mathematics Core',
+          routingMode: requestedMode,
+          intent: domainRes.domain,
+          intelligenceMode: orchestration.intelligenceMode,
+          specialistAgent: orchestration.agentId,
+          answerDepth: 'detailed',
+          fallbackUsed: true,
+          fallbackReason: errors.join('; ') || 'Answered from verified trigonometry general solution core.',
+          attemptedProviders: attempted,
+          verificationStatus: 'verified',
+        },
+      };
+    }
   }
 
   recordWorkerPerfSample({
@@ -2293,6 +2457,8 @@ async function handleChatEdge(
     reply: hasImages
       ? `Vision analysis could not complete right now because no multimodal AI provider responded (${errors.join('; ') || 'keys not configured'}).`
       : 'No configured AI provider responded (check Gemini, Groq, Cerebras, OpenRouter, OpenAI, Claude, or Grok keys in Cloudflare Secrets).',
+    incomplete: true,
+    incompleteReason: errors.join('; ') || 'No configured AI provider responded.',
     detectedLanguage: effectiveLang,
     sources: [],
     answerCard: null,
@@ -3449,6 +3615,8 @@ export default {
           await writeEvent({
             done: true,
             fullText: res.reply,
+            incomplete: Boolean(res.incomplete),
+            incompleteReason: res.incompleteReason ?? null,
             sources: res.sources || [],
             answerCard: res.answerCard || null,
             codeArtifacts: res.codeArtifacts || [],

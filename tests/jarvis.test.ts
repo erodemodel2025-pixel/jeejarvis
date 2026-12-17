@@ -20,12 +20,23 @@ import {
   orchestrateQuery,
   SPECIALIST_AGENTS,
 } from '../src/intelligence/agentOrchestrator';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  completeWithAutoContinuation,
   getProvidersStatus,
   routeAndExecuteChat,
   runProvidersHealthCheck,
   updateModelRouterConfig,
 } from '../src/router/apiRouter';
+import {
+  inspectResponseCompleteness,
+  isMathOrStemQuery,
+  mergeContinuationReply,
+  sanitizePublicMathAndText,
+  synthesizeTrigGeneralSolutionFallback,
+} from '../src/intelligence/mathResponseGuard';
+import { ResponsePanel, renderKatexMarkup, splitResponseMathBlocks } from '../src/components/ResponsePanel';
 import { closeJarvisDatabase, getJarvisDatabase } from '../src/db/jarvisDatabase';
 import {
   FEATURE_CATALOG_1000,
@@ -1579,40 +1590,59 @@ test('Emotional Intelligence context detection and Universal Keyless API Router 
   }
 });
 
-test('Google Search visibility: canonical SEO metadata, Schema.org WebSite JSON-LD, robots.txt, sitemap.xml & crawlable homepage', () => {
+test('Google Search visibility: canonical SEO metadata, Schema.org WebSite & Person JSON-LD, favicons, og-preview, robots.txt, sitemap.xml & creator attribution', () => {
   const canonicalUrl = 'https://jeejarvis.edgms.workers.dev/';
+  const expectedTitle = 'JEEJARVIS | AI-Powered Learning Assistant';
   const expectedDescription =
-    'JEE JARVIS is an AI-powered study assistant designed to help students understand concepts, solve JEE questions and prepare smarter.';
+    'JEEJARVIS is an AI-powered learning assistant created by SHARAN V, a student developer from Government Model School, Erode District, Tamil Nadu, India. Explore intelligent learning, concept explanations and interactive academic assistance.';
 
   const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('<title>JEE JARVIS – AI-Powered JEE Study Assistant</title>'));
+  assert.ok(indexHtml.includes(`<title>${expectedTitle}</title>`));
   assert.ok(indexHtml.includes(expectedDescription));
   assert.ok(indexHtml.includes(`<link rel="canonical" href="${canonicalUrl}" />`));
   assert.ok(indexHtml.includes('<meta name="robots" content="index, follow" />'));
+  assert.ok(indexHtml.includes('<meta name="theme-color" content="#05070e" />'));
   assert.ok(!/noindex/i.test(indexHtml));
   assert.ok(!/jeejarvis\.ai\.studio/i.test(indexHtml));
-  assert.ok(indexHtml.includes('<link rel="icon" type="image/svg+xml" href="/icon.svg" />'));
 
-  // Open Graph metadata
+  // Favicon references
+  assert.ok(indexHtml.includes('<link rel="icon" href="/favicon.ico" sizes="any" />'));
+  assert.ok(indexHtml.includes('<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />'));
+  assert.ok(indexHtml.includes('<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />'));
+  assert.ok(indexHtml.includes('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />'));
+
+  // Open Graph & Twitter metadata
+  assert.ok(indexHtml.includes('<meta property="og:site_name" content="JEEJARVIS" />'));
   assert.ok(indexHtml.includes(`<meta property="og:url" content="${canonicalUrl}" />`));
-  assert.ok(indexHtml.includes('<meta property="og:title" content="JEE JARVIS – AI-Powered JEE Study Assistant" />'));
-  assert.ok(indexHtml.includes(`property="og:description"`));
-  assert.ok(indexHtml.includes('https://jeejarvis.edgms.workers.dev/pwa-512x512.png'));
+  assert.ok(indexHtml.includes(`<meta property="og:title" content="${expectedTitle}" />`));
+  assert.ok(indexHtml.includes('property="og:description"'));
+  assert.ok(indexHtml.includes('https://jeejarvis.edgms.workers.dev/og-preview.png'));
+  assert.ok(indexHtml.includes(`<meta name="twitter:title" content="${expectedTitle}" />`));
+  assert.ok(indexHtml.includes('<meta name="twitter:image" content="https://jeejarvis.edgms.workers.dev/og-preview.png" />'));
 
-  // Schema.org WebSite JSON-LD without fabricated ratings/reviews
+  // Schema.org WebSite + Person JSON-LD without fabricated awards/endorsements
   const jsonLdMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(jsonLdMatch, 'Expected Schema.org JSON-LD script block in index.html');
   const jsonLd = JSON.parse(jsonLdMatch![1]);
   assert.equal(jsonLd['@context'], 'https://schema.org');
-  assert.equal(jsonLd['@type'], 'WebSite');
-  assert.equal(jsonLd.name, 'JEE JARVIS');
-  assert.equal(jsonLd.alternateName, 'JEE Jarvis AI');
-  assert.equal(jsonLd.url, canonicalUrl);
-  assert.equal(jsonLd.aggregateRating, undefined);
+  const graph = Array.isArray(jsonLd['@graph']) ? jsonLd['@graph'] : [jsonLd];
+  const webSite = graph.find((n: any) => n['@type'] === 'WebSite');
+  const person = graph.find((n: any) => n['@type'] === 'Person');
+  assert.ok(webSite, 'Expected WebSite schema node');
+  assert.equal(webSite.name, 'JEEJARVIS');
+  assert.equal(webSite.alternateName, 'JEE JARVIS');
+  assert.equal(webSite.url, canonicalUrl);
+  assert.equal(webSite.aggregateRating, undefined);
+  assert.ok(person, 'Expected Person schema node');
+  assert.equal(person.name, 'SHARAN V');
+  assert.equal(person.jobTitle, 'Student Developer');
+  assert.equal(person.affiliation?.name, 'Government Model School, Erode District');
 
-  // Crawlable homepage HTML copy
-  assert.ok(indexHtml.includes('<h1>JEE JARVIS – AI-Powered JEE Study Assistant</h1>'));
-  assert.ok(indexHtml.includes('JEE Jarvis AI'));
+  // Crawlable homepage HTML copy + Creator attribution
+  assert.ok(indexHtml.includes(`<h1>${expectedTitle}</h1>`));
+  assert.ok(indexHtml.includes('Created and Developed by SHARAN V'));
+  assert.ok(indexHtml.includes('Government Model School, Erode District, Tamil Nadu, India.'));
+  assert.ok(indexHtml.includes('JEEJARVIS is an independent student-built AI learning project.'));
 
   // robots.txt & sitemap.xml
   const robotsTxt = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
@@ -1625,10 +1655,11 @@ test('Google Search visibility: canonical SEO metadata, Schema.org WebSite JSON-
   assert.ok(sitemapXml.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
   assert.ok(sitemapXml.includes(`<loc>${canonicalUrl}</loc>`));
 
-  // VitePWA excludes robots.txt and sitemap.xml from SPA navigateFallback
+  // VitePWA excludes robots.txt, sitemap.xml, favicons, and og-preview from SPA navigateFallback
   const viteConfig = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
   assert.ok(viteConfig.includes('robots\\.txt'));
   assert.ok(viteConfig.includes('sitemap\\.xml'));
+  assert.ok(viteConfig.includes('og-preview.png'));
 });
 
 test('Theme-adaptive JEE JARVIS logo switches cleanly between white-background day mode and dark-background night mode', () => {
@@ -1646,6 +1677,9 @@ test('Theme-adaptive JEE JARVIS logo switches cleanly between white-background d
     'public/pwa-maskable-512x512.png',
     'public/apple-touch-icon.png',
     'public/favicon.ico',
+    'public/favicon-32x32.png',
+    'public/favicon-48x48.png',
+    'public/og-preview.png',
     'public/icon.svg',
   ]) {
     assert.ok(fs.existsSync(path.resolve(process.cwd(), rel)), `Expected logo asset ${rel}`);
@@ -1885,6 +1919,341 @@ test('Cloudflare Worker serves JEEJARVIS X Feature Catalog and Ultimate Five rou
   const ucmdJson: any = await ucmdRes.json();
   assert.ok(ucmdJson.summary.includes('144'));
 });
+
+test('Math Guard & Pedagogy: sin, cos, tan general solutions, special cases cos(x)=0 & tan(x)=0, and Tamil-English math explanations', async () => {
+  const originalFetch = globalThis.fetch;
+  const origEnv = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GROQ_API_KEY: process.env.GROQ_API_KEY,
+    CEREBRAS_API_KEY: process.env.CEREBRAS_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+  };
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.CEREBRAS_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  globalThis.fetch = (async () => new Response('offline', { status: 503 })) as typeof fetch;
+
+  try {
+    // Test Case 1: General solution of sin(x) = sin(a)
+    const sinRes = await routeAndExecuteChat({
+      userText: 'Give the general solution for sin(x) = sin(a).',
+      effectiveLang: 'en',
+      voiceMode: 'jee',
+      isVoiceQuery: true,
+      intelligenceMode: 'fast',
+    });
+    assert.equal(sinRes.incomplete, false);
+    assert.match(sinRes.reply, /GENERAL SOLUTION OF SINE/i);
+    assert.match(sinRes.reply, /n\\pi \+ \(-1\)\^n a/);
+    assert.match(sinRes.reply, /n \\in \\mathbb\{Z\}/);
+    assert.match(sinRes.reply, /radians/i);
+
+    // Test Case 2 & 4: Exact prompt "Give the general solutions for cos and tan." + special cases cos(x)=0 & tan(x)=0
+    const cosTanRes = await routeAndExecuteChat({
+      userText: 'Give the general solutions for cos and tan.',
+      effectiveLang: 'en',
+      voiceMode: 'jee',
+      isVoiceQuery: true,
+      intelligenceMode: 'fast',
+    });
+    assert.equal(cosTanRes.incomplete, false);
+    assert.match(cosTanRes.reply, /GENERAL SOLUTION OF COSINE/i);
+    assert.match(cosTanRes.reply, /2n\\pi \\pm a/);
+    assert.match(cosTanRes.reply, /GENERAL SOLUTION OF TANGENT/i);
+    assert.match(cosTanRes.reply, /n\\pi \+ a/);
+    assert.match(cosTanRes.reply, /SPECIAL CASES/i);
+    assert.match(cosTanRes.reply, /\(2n \+ 1\)\\frac\{\\pi\}\{2\}/);
+    assert.match(cosTanRes.reply, /\\tan\(x\) = 0/);
+    assert.match(cosTanRes.reply, /WORKED EXAMPLE/i);
+    assert.equal(inspectResponseCompleteness(cosTanRes.reply).isComplete, true);
+
+    // Test Case 3: General solution of tan(x) = tan(a) with degree equivalents requested
+    const tanDeg = synthesizeTrigGeneralSolutionFallback(
+      'Give the general solution for tan(x) = tan(a) in degrees and radians',
+      'en'
+    );
+    assert.equal(tanDeg.matched, true);
+    assert.match(tanDeg.reply, /180\^\\circ n \+ a/);
+    assert.match(tanDeg.reply, /n\\pi \+ a/);
+
+    // Test Case 7: Mixed Tamil-English mathematical explanations
+    const tamilRes = await routeAndExecuteChat({
+      userText: 'cos மற்றும் tan பொதுத் தீர்வுகள்: Give the general solutions for cos and tan.',
+      effectiveLang: 'ta',
+      voiceMode: 'study',
+      isVoiceQuery: false,
+    });
+    assert.equal(tamilRes.incomplete, false);
+    assert.match(tamilRes.reply, /முக்கோணவியல் பொதுத் தீர்வுகள்/);
+    assert.match(tamilRes.reply, /2n\\pi \\pm a/);
+    assert.match(tamilRes.reply, /n\\pi \+ a/);
+
+    // Worker offline parity check for exact prompt
+    const workerRes = await worker.fetch(
+      new Request('https://jeejarvis.edgms.workers.dev/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Give the general solutions for cos and tan.', languageMode: 'en' }),
+      }),
+      {} as WorkerEnv
+    );
+    assert.equal(workerRes.status, 200);
+    const workerJson: any = await workerRes.json();
+    assert.equal(workerJson.incomplete, false);
+    assert.match(workerJson.reply, /GENERAL SOLUTION OF COSINE/);
+    assert.match(workerJson.reply, /GENERAL SOLUTION OF TANGENT/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [k, v] of Object.entries(origEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('Math Guard & Continuation: long derivations, token limits near max length, auto-continuation, and interrupted stream detection', async () => {
+  assert.equal(isMathOrStemQuery('Derive the quadratic formula step by step'), true);
+
+  // Completeness detector catches structural & finishReason truncation
+  assert.equal(inspectResponseCompleteness('$$x = 2n\\pi', 'STOP').needsContinuation, true);
+  assert.equal(inspectResponseCompleteness('\\( \\cos(x) = ', 'STOP').needsContinuation, true);
+  assert.equal(inspectResponseCompleteness('\\begin{cases} x & x \\ge 0', 'STOP').needsContinuation, true);
+  assert.equal(inspectResponseCompleteness('Therefore x =', 'STOP').needsContinuation, true);
+  assert.equal(inspectResponseCompleteness('The answer is $x = n\\pi$.', 'MAX_TOKENS').needsContinuation, true);
+  assert.equal(inspectResponseCompleteness('The answer is $x = n\\pi$.', 'STOP').isComplete, true);
+
+  // Overlap-safe continuation merge
+  const mergedDirect = mergeContinuationReply(
+    '### GENERAL SOLUTION OF COSINE\n$$x = 2n\\pi',
+    '2n\\pi \\pm a, \\quad n \\in \\mathbb{Z}$$'
+  );
+  assert.ok(mergedDirect.includes('$$x = 2n\\pi \\pm a'));
+  assert.equal(inspectResponseCompleteness(mergedDirect, 'STOP').isComplete, true);
+
+  // Test Case 8: Auto-continuation loop completes truncated MAX_TOKENS math answer cleanly
+  let callCount = 0;
+  const contOk = await completeWithAutoContinuation({
+    initialReply: '### GENERAL SOLUTION OF COSINE\n$$x = 2n\\pi',
+    initialFinishReason: 'MAX_TOKENS',
+    initialTokens: 320,
+    requestContinuation: async () => {
+      callCount += 1;
+      return {
+        ok: true,
+        reply: ' \\pm a, \\quad n \\in \\mathbb{Z}$$\n\n### SPECIAL CASES\n$$\\cos(x) = 0 \\implies x = (2n+1)\\frac{\\pi}{2}$$',
+        finishReason: 'STOP',
+        estimatedTokens: 180,
+      };
+    },
+  });
+  assert.equal(callCount, 1);
+  assert.equal(contOk.incomplete, false);
+  assert.equal(contOk.continuationsUsed, 1);
+  assert.equal(contOk.estimatedTokens, 500);
+  assert.match(contOk.reply, /SPECIAL CASES/);
+
+  // Test Case 9: Interrupted/failed continuation marks incomplete=true rather than silent truncation
+  const contFailed = await completeWithAutoContinuation({
+    initialReply: 'Step 1: $\\int_0^\\pi \\sin(x)\\,dx =',
+    initialFinishReason: 'length',
+    initialTokens: 120,
+    requestContinuation: async () => ({ ok: false }),
+  });
+  assert.equal(contFailed.incomplete, true);
+  assert.ok(contFailed.incompleteReason);
+
+  // Test Case 5 & 8 (End-to-end Worker & Router with simulated MAX_TOKENS -> STOP continuation & high math token budget)
+  const originalFetch = globalThis.fetch;
+  const origEnv = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GROQ_API_KEY: process.env.GROQ_API_KEY,
+    CEREBRAS_API_KEY: process.env.CEREBRAS_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+  };
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.CEREBRAS_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  process.env.GROQ_API_KEY = 'gsk_test_math_continuation_1234567890';
+  updateModelRouterConfig({ freeOnlyMode: true, allowFreeExternalFallback: true });
+
+  const requestedMaxTokens: number[] = [];
+  let groqAttempt = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr === 'https://api.groq.com/openai/v1/chat/completions') {
+      groqAttempt += 1;
+      const body = JSON.parse(String(init?.body || '{}'));
+      requestedMaxTokens.push(Number(body.max_tokens || 0));
+      if (groqAttempt === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '### DERIVATION\nFirst, write the identity:\n$$\\int_{0}^{\\pi} \\sin(x)\\,dx',
+                },
+                finish_reason: 'length',
+              },
+            ],
+            usage: { total_tokens: 2100 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '= \\left[-\\cos(x)\\right]_0^\\pi = 2$$\nDone cleanly.',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: { total_tokens: 90 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response(JSON.stringify({ error: 'unexpected' }), { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const mathDeriv = await routeAndExecuteChat({
+      userText: 'Derive Euler identity step by step using Taylor series expansion.',
+      effectiveLang: 'en',
+      voiceMode: 'jee',
+      isVoiceQuery: true,
+      intelligenceMode: 'fast',
+    });
+    assert.ok(requestedMaxTokens[0] >= 2048, `Expected math token budget >= 2048 even in fast/voice mode, got ${requestedMaxTokens[0]}`);
+    assert.equal(groqAttempt, 2);
+    assert.equal(mathDeriv.incomplete, false);
+    assert.match(mathDeriv.reply, /\\left\[-\\cos\(x\)\\right\]_0\^\\pi = 2\$\$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [k, v] of Object.entries(origEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('KaTeX Rendering, Mobile/Desktop Responsive Containers, Incomplete Banner, and Zero Internal Telemetry Exposure', () => {
+  // Test Case 6: Fractions, trig nested parens, subscripts/superscripts, Greek, matrices, limits, integrals, summations, piecewise, aligned
+  const latexExpressions: Array<{ expr: string; display: boolean }> = [
+    { expr: '\\cos(x) = \\cos(a) \\implies x = 2n\\pi \\pm a,\\; n \\in \\mathbb{Z}', display: true },
+    { expr: '\\frac{a + b}{c^2 + d_1}', display: false },
+    { expr: '\\begin{pmatrix} \\cos\\theta & -\\sin\\theta \\\\ \\sin\\theta & \\cos\\theta \\end{pmatrix}', display: true },
+    { expr: '\\lim_{x \\to 0} \\frac{\\sin(x)}{x} = 1', display: false },
+    { expr: '\\int_{0}^{\\pi/2} \\cos(x)\\,dx = 1', display: true },
+    { expr: '\\sum_{k=1}^{n} k^2 = \\frac{n(n+1)(2n+1)}{6}', display: true },
+    { expr: '|x| = \\begin{cases} x, & x \\ge 0 \\\\ -x, & x < 0 \\end{cases}', display: true },
+    { expr: '\\begin{aligned} \\tan(x) &= \\tan(a) \\\\ x &= n\\pi + a,\\; n \\in \\mathbb{Z} \\end{aligned}', display: true },
+  ];
+
+  for (const item of latexExpressions) {
+    const katexHtml = renderKatexMarkup(item.expr, item.display);
+    assert.ok(katexHtml.includes('class="katex'), `Expected KaTeX output for ${item.expr}`);
+    assert.equal(katexHtml.includes('katex-error'), false, `Unexpected KaTeX error on ${item.expr}`);
+  }
+
+  // Test standalone \begin{aligned} splitting
+  const blocks = splitResponseMathBlocks(
+    'Intro text\n\\begin{aligned}\na &= b\\\\\nc &= d\n\\end{aligned}\nOutro'
+  );
+  assert.equal(blocks.some((b) => b.startsWith('\\begin{aligned}') && b.endsWith('\\end{aligned}')), true);
+
+  // Test Case 10: Render full ResponsePanel with nested \(\cos(x)\), bold math, fractions, display blocks + verify NO internal telemetry leaks
+  const sampleTrigReply = [
+    '### GENERAL SOLUTION OF COSINE',
+    'If \\(\\cos(x) = \\cos(a)\\), then:',
+    '$$x = 2n\\pi \\pm a, \\quad n \\in \\mathbb{Z}$$',
+    '**Special case — $\\cos(x) = 0$:** $x = (2n + 1)\\frac{\\pi}{2}$',
+  ].join('\n\n');
+
+  const panelHtml = renderToStaticMarkup(
+    React.createElement(ResponsePanel, {
+      lastUserPrompt: 'Give the general solutions for cos and tan.',
+      lastAssistantReply: sanitizePublicMathAndText(
+        `${sampleTrigReply}\n[EVALUATOR: internal-judge-v2]\nTTFT: 45ms`
+      ),
+      isProcessing: false,
+      isResponseCollapsed: false,
+      onToggleCollapse: () => {},
+      onSpeakReply: () => {},
+      requestError: null,
+      onRetryConnection: () => {},
+      lastReplySources: [],
+      lastRouting: {
+        activeProvider: 'gemini',
+        activeProviderName: 'Google Gemini',
+        routingMode: 'auto',
+        intent: 'math',
+        intelligenceMode: 'fast',
+        specialistAgent: 'math',
+        answerDepth: 'detailed',
+        fallbackUsed: false,
+        ttftMs: 42,
+        cached: true,
+        capabilityName: 'Internal Math Routing Engine',
+      },
+      lastLatencyMs: 350,
+      lastTtftMs: 42,
+      activeCapability: { id: 'cap_math', name: 'Internal Math Routing Engine', group: 'STEM' },
+      smartBoardMode: false,
+      isIncomplete: false,
+      incompleteReason: null,
+      onRegenerate: () => {},
+    })
+  );
+
+  // Must render KaTeX (including nested parentheses \(\cos(x) = \cos(a)\) and bold **$\cos(x) = 0$:**)
+  assert.ok(panelHtml.includes('class="katex"'));
+  assert.ok(panelHtml.includes('katex-html'));
+  assert.equal(panelHtml.includes('katex-error'), false, 'KaTeX must render without error spans');
+  assert.equal(panelHtml.includes('\\(\\cos(x)'), false, 'Raw \\(...\\) delimiters must be converted to KaTeX');
+  assert.equal(panelHtml.includes('$\\cos(x)'), false, 'Raw $...$ delimiters inside bold markdown must be converted to KaTeX');
+  assert.ok(panelHtml.includes('overflow-x-auto') && panelHtml.includes('max-w-full'), 'Mobile & desktop responsive overflow container required');
+
+  // Must NEVER expose internal telemetry / routing tags / TTFT / evaluator / latency to users
+  assert.equal(panelHtml.includes('TTFT'), false);
+  assert.equal(panelHtml.includes('42ms'), false);
+  assert.equal(panelHtml.includes('350ms total'), false);
+  assert.equal(panelHtml.includes('FAST / MATH'), false);
+  assert.equal(panelHtml.includes('Internal Math Routing Engine'), false);
+  assert.equal(panelHtml.includes('internal-judge-v2'), false);
+  assert.equal(panelHtml.includes('Cached'), false);
+
+  // Test Case 9 (UI): Incomplete flag renders explicit incomplete banner + Complete Answer button
+  const incompleteHtml = renderToStaticMarkup(
+    React.createElement(ResponsePanel, {
+      lastUserPrompt: 'Long derivation',
+      lastAssistantReply: '$$x = 2n\\pi',
+      isProcessing: false,
+      isResponseCollapsed: false,
+      onToggleCollapse: () => {},
+      onSpeakReply: () => {},
+      requestError: null,
+      onRetryConnection: () => {},
+      lastReplySources: [],
+      lastRouting: null,
+      lastLatencyMs: null,
+      smartBoardMode: false,
+      isIncomplete: true,
+      incompleteReason: 'Response ended unexpectedly before completion.',
+      onRegenerate: () => {},
+    })
+  );
+  assert.match(incompleteHtml, /This answer may be incomplete or was interrupted before finishing\./);
+  assert.match(incompleteHtml, /Complete Answer/);
+});
+
 
 
 
