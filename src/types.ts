@@ -1415,7 +1415,10 @@ export type WidgetId =
   | 'workspace_tasks'
   | 'flow_automation'
   | 'knowledge_graph'
-  | 'system_center';
+  | 'system_center'
+  | 'mission_control'
+  | 'project_continuity'
+  | 'feature_explorer';
 
 // ============================================================
 // J.A.R.V.I.S. — NEXT EVOLUTION AUTONOMOUS AI OS INTERFACES
@@ -1680,7 +1683,7 @@ export interface NotificationPreferencesRecord {
   updatedAt: string;
 }
 
-export type SyncEntityType = 'conversation' | 'message' | 'memory' | 'reminder' | 'task' | 'preferences';
+export type SyncEntityType = 'conversation' | 'message' | 'memory' | 'reminder' | 'task' | 'preferences' | 'project' | 'mission';
 
 export interface SyncEventRecord {
   seq: number;
@@ -1796,4 +1799,228 @@ export interface PermissionItemState {
   lastCheckedAt: string;
   detail?: string;
 }
+
+// ============================================================
+// JEEJARVIS X & ULTIMATE FIVE — UNIFIED AI OS TYPES
+// ============================================================
+
+export type FeatureCatalogStatus =
+  | 'implemented_verified'
+  | 'implemented_partial'
+  | 'planned'
+  | 'blocked_permissions'
+  | 'unsupported';
+
+export interface FeatureSpecification {
+  id: string;
+  categoryNumber: number;
+  categoryName: string;
+  name: string;
+  description: string;
+  userProblem: string;
+  requiredInputs: string[];
+  expectedOutput: string;
+  requiredBackendServices: string[];
+  uiLocation: string;
+  dependencies: string[];
+  privacyRequirements: string;
+  status: FeatureCatalogStatus;
+  automatedTest: string;
+  acceptanceCriteria: string;
+}
+
+export type MissionControlAgentId =
+  | 'mission_commander'
+  | 'research_agent'
+  | 'coding_agent'
+  | 'debugging_agent'
+  | 'architecture_agent'
+  | 'ui_ux_agent'
+  | 'mathematics_agent'
+  | 'science_agent'
+  | 'writing_agent'
+  | 'data_analysis_agent'
+  | 'file_intelligence_agent'
+  | 'vision_agent'
+  | 'voice_agent'
+  | 'planning_agent'
+  | 'quality_assurance_agent'
+  | 'security_agent'
+  | 'browser_agent'
+  | 'integration_agent'
+  | 'documentation_agent'
+  | 'final_review_agent';
+
+export type MissionStepStatus =
+  | 'pending'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'awaiting_approval'
+  | 'cancelled';
+
+export interface MissionStepRecord {
+  id: string;
+  index: number;
+  title: string;
+  description: string;
+  agentId: MissionControlAgentId;
+  tool: string;
+  dependsOn: string[];
+  requiresApproval: boolean;
+  riskAction?: string | null;
+  status: MissionStepStatus;
+  attempts: number;
+  findings?: string | null;
+  sources?: VerifiedSourceRef[];
+  output?: string | null;
+  error?: string | null;
+  confidence?: number | null;
+  limitations?: string | null;
+  nextStepHint?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+}
+
+export interface MissionApprovalRecord {
+  id: string;
+  stepId: string;
+  actionType: string;
+  summary: string;
+  impactDetail: string;
+  status: 'pending' | 'approved' | 'rejected';
+  decidedAt?: string | null;
+}
+
+export type MissionStatus =
+  | 'pending'
+  | 'running'
+  | 'paused'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface MissionRecord {
+  id: string;
+  userId: string;
+  sessionId: string;
+  projectId?: string | null;
+  name: string;
+  objective: string;
+  assumptions: string[];
+  status: MissionStatus;
+  progressPct: number;
+  activeAgentId: MissionControlAgentId | null;
+  steps: MissionStepRecord[];
+  approvals: MissionApprovalRecord[];
+  deliverables: Array<{ title: string; format: 'markdown' | 'json' | 'code' | 'report'; content: string }>;
+  timeSpentMs: number;
+  tokenEstimate: number;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string | null;
+}
+
+export type ProjectMemoryCategory =
+  | 'identity'
+  | 'preferences'
+  | 'technical_decision'
+  | 'architecture'
+  | 'file'
+  | 'task'
+  | 'bug'
+  | 'milestone'
+  | 'pending_work'
+  | 'dependency'
+  | 'deployment'
+  | 'constraint'
+  | 'visual_ref';
+
+export interface ProjectMemoryRecord {
+  id: string;
+  projectId: string;
+  userId: string;
+  category: ProjectMemoryCategory;
+  title: string;
+  content: string;
+  origin: string;
+  confirmedByUser: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectTimelineEvent {
+  id: string;
+  projectId: string;
+  userId: string;
+  eventType: 'created' | 'decision' | 'feature' | 'bug_fix' | 'file' | 'mission' | 'approval' | 'note' | 'deployment';
+  summary: string;
+  detail?: string | null;
+  createdAt: string;
+}
+
+export interface ProjectFileRef {
+  id: string;
+  projectId: string;
+  name: string;
+  fileType: string;
+  summary: string;
+  sourceRef?: string | null;
+  createdAt: string;
+}
+
+export interface ProjectWorkspaceRecord {
+  id: string;
+  userId: string;
+  name: string;
+  objective: string;
+  description: string;
+  status: 'active' | 'paused' | 'completed' | 'archived';
+  memoryPaused: boolean;
+  architectureSummary: string;
+  importantUrls: string[];
+  knownProblems: string[];
+  nextRecommendedAction: string;
+  memories: ProjectMemoryRecord[];
+  timeline: ProjectTimelineEvent[];
+  files: ProjectFileRef[];
+  linkedMissionIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VisualInspectionReport {
+  ok: boolean;
+  captureSource: VisionCaptureSource;
+  observedFacts: string[];
+  uncertainInterpretations: string[];
+  detectedErrors: string[];
+  extractedText: string | null;
+  ocrEngineUsed: VisionAnalysisResult['ocrEngineUsed'];
+  recommendedNextSteps: string[];
+  matchedProjectId?: string | null;
+  matchedProjectName?: string | null;
+  analysisSummary: string;
+  limitations: string;
+}
+
+export interface UniversalCommandResult {
+  ok: boolean;
+  command: string;
+  executionMode: 'quick' | 'balanced' | 'deep' | 'autonomous';
+  intent: string;
+  riskClassification: 'low_risk' | 'requires_confirmation';
+  requiresConfirmation: boolean;
+  confirmationPrompt?: string | null;
+  toolsUsed: string[];
+  matchedProject?: { id: string; name: string; status: string } | null;
+  mission?: MissionRecord | null;
+  visualReport?: VisualInspectionReport | null;
+  summary: string;
+  technicalTrace: Array<{ stage: string; status: 'completed' | 'skipped' | 'blocked' | 'failed'; detail: string }>;
+  nextSteps: string[];
+}
+
 

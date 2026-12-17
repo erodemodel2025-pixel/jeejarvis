@@ -26,7 +26,18 @@ import {
   runProvidersHealthCheck,
   updateModelRouterConfig,
 } from '../src/router/apiRouter';
-import { getJarvisDatabase } from '../src/db/jarvisDatabase';
+import { closeJarvisDatabase, getJarvisDatabase } from '../src/db/jarvisDatabase';
+import {
+  FEATURE_CATALOG_1000,
+  FEATURE_CATEGORIES_100,
+  getFeatureById,
+  getFeatureCatalogStats,
+  listFeatureCatalog,
+} from '../src/intelligence/featureCatalog1000';
+import { ProjectContinuityEngine } from '../src/services/projectContinuityEngine';
+import { MISSION_AGENTS_20, MissionControlEngine } from '../src/services/missionControlEngine';
+import { UniversalVisualEngine } from '../src/services/universalVisualEngine';
+import { UniversalCommandEngine } from '../src/services/universalCommandEngine';
 import { parseEmailWorkspaceCommand, parseGmailNluIntent } from '../src/services/gmailNlu';
 import {
   buildNaturalEmailFromInstruction,
@@ -1654,7 +1665,227 @@ test('Theme-adaptive JEE JARVIS logo switches cleanly between white-background d
     assert.ok(src.includes('JarvisBrandLogo'), `Expected JarvisBrandLogo in ${uiFile}`);
     assert.ok(!src.includes('jarvis_guardian_logo.png'), `Old logo reference remained in ${uiFile}`);
   }
+  const appTsx = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok(appTsx.includes('w-10 h-10 sm:w-12 sm:h-12'), 'Header logo must remain enlarged for high visibility');
 });
+
+test('JEEJARVIS X 1,000-Feature Catalogue enforces exact 100 categories x 10 unique specs & honest statuses', () => {
+  assert.equal(FEATURE_CATEGORIES_100.length, 100);
+  assert.equal(FEATURE_CATALOG_1000.length, 1000);
+
+  const uniqueIds = new Set(FEATURE_CATALOG_1000.map((f) => f.id));
+  assert.equal(uniqueIds.size, 1000);
+
+  const stats = getFeatureCatalogStats();
+  assert.equal(stats.totalCategories, 100);
+  assert.equal(stats.totalFeatures, 1000);
+  assert.ok(stats.statusCounts.implemented_verified > 0);
+  assert.ok(stats.statusCounts.planned > 0);
+  assert.ok(stats.statusCounts.blocked_permissions > 0);
+  assert.ok(stats.statusCounts.unsupported > 0);
+
+  for (const f of FEATURE_CATALOG_1000) {
+    assert.ok(f.name.trim().length > 0);
+    assert.ok(f.description.trim().length > 0);
+    assert.ok(f.userProblem.trim().length > 0);
+    assert.ok(f.requiredInputs.length > 0);
+    assert.ok(f.expectedOutput.trim().length > 0);
+    assert.ok(f.requiredBackendServices.length > 0);
+    assert.ok(f.uiLocation.trim().length > 0);
+    assert.ok(f.privacyRequirements.trim().length > 0);
+    assert.ok(f.automatedTest.trim().length > 0);
+    assert.ok(f.acceptanceCriteria.trim().length > 0);
+  }
+
+  const first = getFeatureById('JJX-01-01');
+  assert.ok(first && first.status === 'implemented_verified');
+  const paged = listFeatureCatalog({ query: 'Mission Control', limit: 25, offset: 0 });
+  assert.ok(paged.total >= 1);
+});
+
+test('Mission Control defines all 20 specialist agents, calculates honest progress, and enforces approval gates', async () => {
+  assert.equal(MISSION_AGENTS_20.length, 20);
+  const userId = `u_msn_${Date.now()}`;
+
+  const mission = await MissionControlEngine.createMission({
+    userId,
+    sessionId: 'test-session',
+    objective: 'Build an audit plan and publish report to staging',
+    autoExecute: true,
+  });
+
+  // Consequential 'publish' keyword triggers approval gate instead of auto-executing
+  assert.equal(mission.status, 'awaiting_approval');
+  assert.ok(mission.approvals.some((a) => a.status === 'pending' && a.actionType === 'publish'));
+  assert.ok(mission.progressPct > 0 && mission.progressPct < 100);
+
+  // Pause & Resume check on another mission
+  const pausedMission = await MissionControlEngine.createMission({
+    userId,
+    sessionId: 'test-session',
+    objective: 'Research JEE electrostatics formulas',
+    autoExecute: false,
+  });
+  MissionControlEngine.pauseMission(pausedMission.id, userId);
+  assert.equal(MissionControlEngine.getMission(pausedMission.id, userId)?.status, 'paused');
+
+  const pendingAppr = mission.approvals.find((a) => a.status === 'pending')!;
+  const approvedMission = await MissionControlEngine.resolveApproval(mission.id, userId, pendingAppr.id, 'approved');
+  assert.equal(approvedMission?.status, 'completed');
+  assert.equal(approvedMission?.progressPct, 100);
+  assert.ok((approvedMission?.deliverables.length || 0) >= 1);
+});
+
+test('See What I See validates PNG binary, rejects forged frames, and separates observedFacts vs limitations', async () => {
+  const tinyPngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2Z0AAAAASUVORK5CYII=';
+
+  const badReport = await UniversalVisualEngine.analyzeSharedVisual({
+    imageBase64: 'not-valid-base64!!!',
+    mimeType: 'image/png',
+    captureSource: 'screen_capture',
+  });
+  assert.equal(badReport.ok, false);
+
+  const report = await UniversalVisualEngine.analyzeSharedVisual({
+    imageBase64: tinyPngBase64,
+    mimeType: 'image/png',
+    captureSource: 'screen_capture',
+    prompt: 'Inspect this screenshot',
+  });
+  assert.equal(report.ok, true);
+  assert.ok(report.observedFacts.length >= 1);
+  assert.ok(report.limitations.toLowerCase().includes('single frame'));
+});
+
+test('15-Step End-to-End Integration: Project Continuity + Universal Command + Screen Vision + Mission Control + DB Restart Persistence', async () => {
+  const userA = `simps_user_a_${Date.now()}`;
+  const userB = `simps_user_b_${Date.now()}`;
+
+  // Step 1-2: Create project & record decision + active bug
+  const proj = ProjectContinuityEngine.createProject({
+    userId: userA,
+    name: 'SIMPS AI',
+    objective: 'Build multi-agent AI study assistant with strict voice selection',
+    architectureSummary: 'React Vite frontend + Express SQLite + Cloudflare Worker parity',
+    knownProblems: ['Fish Audio voice cache collision across voices'],
+    nextRecommendedAction: 'Run integration verification on /api/tts',
+  });
+  const mem = ProjectContinuityEngine.addMemory({
+    projectId: proj.id,
+    userId: userA,
+    category: 'technical_decision',
+    title: 'Strict Voice Key',
+    content: 'Include selectedVoiceId in TTS audio cache key so voices never cross-play.',
+  });
+  assert.ok(mem.ok && mem.memory);
+
+  // User isolation check: User B must not see or access User A's project
+  assert.equal(ProjectContinuityEngine.getProject(proj.id, userB), null);
+  assert.equal(ProjectContinuityEngine.listProjects(userB).length, 0);
+
+  // Pause memory toggle blocks non-override writes
+  ProjectContinuityEngine.toggleMemoryPaused(proj.id, userA, true);
+  const pausedWrite = ProjectContinuityEngine.addMemory({
+    projectId: proj.id,
+    userId: userA,
+    category: 'note' as any,
+    title: 'Blocked while paused',
+    content: 'Should not persist',
+  });
+  assert.equal(pausedWrite.ok, false);
+  ProjectContinuityEngine.toggleMemoryPaused(proj.id, userA, false);
+
+  // Step 3-8: Universal Command routes screen inspection + links project + resolves "Resume SIMPS AI"
+  const tinyPngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2Z0AAAAASUVORK5CYII=';
+
+  const cmdVisual = await UniversalCommandEngine.execute({
+    command: 'See what I see in SIMPS AI screenshot and save reference',
+    userId: userA,
+    sessionId: 'e2e-session',
+    projectId: proj.id,
+    visualAttachment: {
+      imageBase64: tinyPngBase64,
+      mimeType: 'image/png',
+      captureSource: 'screen_capture',
+      saveToProject: true,
+    },
+  });
+  assert.equal(cmdVisual.ok, true);
+  assert.equal(cmdVisual.matchedProject?.id, proj.id);
+  assert.ok(cmdVisual.visualReport?.ok);
+
+  // Consequential Universal Command pauses for confirmation
+  const cmdRisky = await UniversalCommandEngine.execute({
+    command: 'Publish release notes externally',
+    userId: userA,
+    sessionId: 'e2e-session',
+    projectId: proj.id,
+  });
+  assert.equal(cmdRisky.requiresConfirmation, true);
+
+  // Step 9-12: Launch Mission Control linked to project
+  const cmdMission = await UniversalCommandEngine.execute({
+    command: 'Launch mission: calculate 25 * 40 and compile verification notes for SIMPS AI',
+    userId: userA,
+    sessionId: 'e2e-session',
+    projectId: proj.id,
+    intelligenceMode: 'autonomous',
+  });
+  assert.equal(cmdMission.ok, true);
+  assert.equal(cmdMission.mission?.status, 'completed');
+  assert.equal(cmdMission.mission?.progressPct, 100);
+  const mdExport = ProjectContinuityEngine.exportProject(proj.id, userA, 'markdown');
+  assert.ok(mdExport && mdExport.content.includes('SIMPS AI'));
+
+  // Step 13-15: Close & reopen SQLite DB and verify persistence + "Resume SIMPS AI"
+  closeJarvisDatabase();
+  const reopenedDb = getJarvisDatabase();
+  const reloadedProj = reopenedDb.getProjectWorkspace(proj.id, userA);
+  assert.ok(reloadedProj, 'Project must survive DB close & reopen');
+  assert.ok(reloadedProj.files.length >= 1, 'Attached visual ref must persist');
+  assert.ok(reloadedProj.linkedMissionIds.includes(cmdMission.mission!.id), 'Linked mission must persist');
+
+  const resumed = await UniversalCommandEngine.execute({
+    command: 'Resume SIMPS AI',
+    userId: userA,
+    sessionId: 'e2e-session-2',
+  });
+  assert.equal(resumed.ok, true);
+  assert.equal(resumed.matchedProject?.name, 'SIMPS AI');
+  assert.ok(resumed.summary.includes('SIMPS AI'));
+});
+
+test('Cloudflare Worker serves JEEJARVIS X Feature Catalog and Ultimate Five routes cleanly', async () => {
+  const env: WorkerEnv = {};
+  const catReq = new Request('https://jeejarvis.edgms.workers.dev/api/features/catalog?q=Mission');
+  const catRes = await worker.fetch(catReq, env);
+  assert.equal(catRes.status, 200);
+  const catJson: any = await catRes.json();
+  assert.equal(catJson.stats.totalFeatures, 1000);
+
+  const projCreate = new Request('https://jeejarvis.edgms.workers.dev/api/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-jarvis-user-id': 'worker_u1' },
+    body: JSON.stringify({ name: 'Worker Orbit', objective: 'Edge persistence test' }),
+  });
+  const projRes = await worker.fetch(projCreate, env);
+  assert.equal(projRes.status, 201);
+  const projJson: any = await projRes.json();
+  assert.equal(projJson.project.name, 'Worker Orbit');
+
+  const ucmdReq = new Request('https://jeejarvis.edgms.workers.dev/api/universal-command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command: 'calculate 12 * 12' }),
+  });
+  const ucmdRes = await worker.fetch(ucmdReq, env);
+  assert.equal(ucmdRes.status, 200);
+  const ucmdJson: any = await ucmdRes.json();
+  assert.ok(ucmdJson.summary.includes('144'));
+});
+
 
 
 

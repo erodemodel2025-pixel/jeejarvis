@@ -71,6 +71,16 @@ import type {
   WorkflowEdgeDef,
   WorkflowExecutionRecord,
   WorkflowNodeDef,
+  MissionControlAgentId,
+  MissionRecord,
+  MissionStatus,
+  MissionStepRecord,
+  MissionApprovalRecord,
+  ProjectFileRef,
+  ProjectMemoryCategory,
+  ProjectMemoryRecord,
+  ProjectTimelineEvent,
+  ProjectWorkspaceRecord,
 } from '../types';
 import { DEFAULT_USER_PREFERENCES } from '../config/modelConfig';
 
@@ -1093,6 +1103,94 @@ export class JarvisDatabase {
           );
 
           CREATE INDEX IF NOT EXISTS idx_mem_embed_user ON user_memory_embeddings(user_id, updated_at DESC);
+        `,
+      },
+      {
+        version: 16,
+        name: 'ultimate_five_projects_and_missions',
+        sql: `
+          CREATE TABLE IF NOT EXISTS project_workspaces (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            name TEXT NOT NULL,
+            objective TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'active',
+            memory_paused INTEGER NOT NULL DEFAULT 0,
+            architecture_summary TEXT NOT NULL DEFAULT '',
+            important_urls_json TEXT NOT NULL DEFAULT '[]',
+            known_problems_json TEXT NOT NULL DEFAULT '[]',
+            next_recommended_action TEXT NOT NULL DEFAULT '',
+            linked_mission_ids_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_pw_user_updated ON project_workspaces(user_id, updated_at DESC);
+
+          CREATE TABLE IF NOT EXISTS project_memories (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES project_workspaces(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            category TEXT NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            origin TEXT NOT NULL DEFAULT 'user',
+            confirmed_by_user INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_pm_project ON project_memories(project_id, updated_at DESC);
+
+          CREATE TABLE IF NOT EXISTS project_timeline (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES project_workspaces(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            event_type TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            detail TEXT,
+            created_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_pt_project ON project_timeline(project_id, created_at DESC);
+
+          CREATE TABLE IF NOT EXISTS project_files (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES project_workspaces(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            name TEXT NOT NULL,
+            file_type TEXT NOT NULL DEFAULT 'text',
+            summary TEXT NOT NULL DEFAULT '',
+            source_ref TEXT,
+            created_at TEXT NOT NULL
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_pf_project ON project_files(project_id, created_at DESC);
+
+          CREATE TABLE IF NOT EXISTS mission_runs (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'default',
+            session_id TEXT NOT NULL DEFAULT 'default',
+            project_id TEXT,
+            name TEXT NOT NULL,
+            objective TEXT NOT NULL,
+            assumptions_json TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'pending',
+            progress_pct INTEGER NOT NULL DEFAULT 0,
+            active_agent_id TEXT,
+            steps_json TEXT NOT NULL DEFAULT '[]',
+            approvals_json TEXT NOT NULL DEFAULT '[]',
+            deliverables_json TEXT NOT NULL DEFAULT '[]',
+            time_spent_ms INTEGER NOT NULL DEFAULT 0,
+            token_estimate INTEGER NOT NULL DEFAULT 0,
+            error_message TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            completed_at TEXT
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_mr_user_updated ON mission_runs(user_id, updated_at DESC);
         `,
       },
     ];
@@ -6694,6 +6792,483 @@ export class JarvisDatabase {
     }
 
     return { applied, deduplicated, conflict: false, syncEvent: event };
+  }
+
+  // ============================================================
+  // INFINITE PROJECT CONTINUITY & MISSION CONTROL PERSISTENCE
+  // ============================================================
+
+  public createProjectWorkspace(input: {
+    id?: string;
+    userId?: string;
+    name: string;
+    objective?: string;
+    description?: string;
+    architectureSummary?: string;
+    importantUrls?: string[];
+    knownProblems?: string[];
+    nextRecommendedAction?: string;
+  }): ProjectWorkspaceRecord {
+    const uid = String(input.userId || 'default').slice(0, 120);
+    const id = input.id || `proj_${crypto.randomBytes(6).toString('hex')}`;
+    const now = new Date().toISOString();
+    const name = String(input.name || 'Untitled Project').trim().slice(0, 140);
+    const objective = String(input.objective || '').trim().slice(0, 600);
+    const description = String(input.description || '').trim().slice(0, 1200);
+    const architectureSummary = String(input.architectureSummary || '').trim().slice(0, 2000);
+    const importantUrls = Array.isArray(input.importantUrls) ? input.importantUrls.slice(0, 20) : [];
+    const knownProblems = Array.isArray(input.knownProblems) ? input.knownProblems.slice(0, 30) : [];
+    const nextAction = String(input.nextRecommendedAction || 'Define initial milestone or attach project context.').slice(0, 400);
+
+    this.db
+      .prepare(
+        `INSERT INTO project_workspaces (
+          id, user_id, name, objective, description, status, memory_paused,
+          architecture_summary, important_urls_json, known_problems_json,
+          next_recommended_action, linked_mission_ids_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?, '[]', ?, ?)`
+      )
+      .run(
+        id,
+        uid,
+        name,
+        objective,
+        description,
+        architectureSummary,
+        JSON.stringify(importantUrls),
+        JSON.stringify(knownProblems),
+        nextAction,
+        now,
+        now
+      );
+
+    this.addProjectTimelineEvent({
+      projectId: id,
+      userId: uid,
+      eventType: 'created',
+      summary: `Project "${name}" workspace initialized.`,
+      detail: objective || null,
+    });
+
+    return this.getProjectWorkspace(id, uid)!;
+  }
+
+  public getProjectWorkspace(projectId: string, userId = 'default'): ProjectWorkspaceRecord | null {
+    if (this.closed) return null;
+    const uid = String(userId || 'default');
+    const row = this.db
+      .prepare('SELECT * FROM project_workspaces WHERE id = ? AND user_id = ?')
+      .get(projectId, uid) as any;
+    if (!row) return null;
+
+    const memRows = this.db
+      .prepare('SELECT * FROM project_memories WHERE project_id = ? AND user_id = ? ORDER BY updated_at DESC LIMIT 120')
+      .all(projectId, uid) as any[];
+    const tlRows = this.db
+      .prepare('SELECT * FROM project_timeline WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 120')
+      .all(projectId, uid) as any[];
+    const fileRows = this.db
+      .prepare('SELECT * FROM project_files WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 80')
+      .all(projectId, uid) as any[];
+
+    const safeArr = (raw: any): string[] => {
+      try {
+        const parsed = JSON.parse(String(raw || '[]'));
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      name: String(row.name),
+      objective: String(row.objective || ''),
+      description: String(row.description || ''),
+      status: (row.status || 'active') as ProjectWorkspaceRecord['status'],
+      memoryPaused: Boolean(row.memory_paused),
+      architectureSummary: String(row.architecture_summary || ''),
+      importantUrls: safeArr(row.important_urls_json),
+      knownProblems: safeArr(row.known_problems_json),
+      nextRecommendedAction: String(row.next_recommended_action || ''),
+      linkedMissionIds: safeArr(row.linked_mission_ids_json),
+      memories: memRows.map((m) => ({
+        id: String(m.id),
+        projectId: String(m.project_id),
+        userId: String(m.user_id),
+        category: String(m.category) as ProjectMemoryCategory,
+        title: String(m.title),
+        content: String(m.content),
+        origin: String(m.origin || 'user'),
+        confirmedByUser: Boolean(m.confirmed_by_user),
+        createdAt: String(m.created_at),
+        updatedAt: String(m.updated_at),
+      })),
+      timeline: tlRows.map((t) => ({
+        id: String(t.id),
+        projectId: String(t.project_id),
+        userId: String(t.user_id),
+        eventType: String(t.event_type) as ProjectTimelineEvent['eventType'],
+        summary: String(t.summary),
+        detail: t.detail ?? null,
+        createdAt: String(t.created_at),
+      })),
+      files: fileRows.map((f) => ({
+        id: String(f.id),
+        projectId: String(f.project_id),
+        name: String(f.name),
+        fileType: String(f.file_type),
+        summary: String(f.summary),
+        sourceRef: f.source_ref ?? null,
+        createdAt: String(f.created_at),
+      })),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public listProjectWorkspaces(userId = 'default', limit = 40): ProjectWorkspaceRecord[] {
+    if (this.closed) return [];
+    const uid = String(userId || 'default');
+    const rows = this.db
+      .prepare('SELECT id FROM project_workspaces WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
+      .all(uid, Math.max(1, Math.min(100, limit))) as Array<{ id: string }>;
+    return rows
+      .map((r) => this.getProjectWorkspace(r.id, uid))
+      .filter((p): p is ProjectWorkspaceRecord => Boolean(p));
+  }
+
+  public updateProjectWorkspace(
+    projectId: string,
+    userId: string,
+    patch: Partial<{
+      name: string;
+      objective: string;
+      description: string;
+      status: ProjectWorkspaceRecord['status'];
+      memoryPaused: boolean;
+      architectureSummary: string;
+      importantUrls: string[];
+      knownProblems: string[];
+      nextRecommendedAction: string;
+      linkedMissionIds: string[];
+    }>
+  ): ProjectWorkspaceRecord | null {
+    const existing = this.getProjectWorkspace(projectId, userId);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE project_workspaces SET
+          name = ?, objective = ?, description = ?, status = ?, memory_paused = ?,
+          architecture_summary = ?, important_urls_json = ?, known_problems_json = ?,
+          next_recommended_action = ?, linked_mission_ids_json = ?, updated_at = ?
+        WHERE id = ? AND user_id = ?`
+      )
+      .run(
+        patch.name !== undefined ? String(patch.name).trim().slice(0, 140) : existing.name,
+        patch.objective !== undefined ? String(patch.objective).trim().slice(0, 600) : existing.objective,
+        patch.description !== undefined ? String(patch.description).trim().slice(0, 1200) : existing.description,
+        patch.status !== undefined ? patch.status : existing.status,
+        patch.memoryPaused !== undefined ? (patch.memoryPaused ? 1 : 0) : existing.memoryPaused ? 1 : 0,
+        patch.architectureSummary !== undefined ? String(patch.architectureSummary).slice(0, 2000) : existing.architectureSummary,
+        JSON.stringify(patch.importantUrls !== undefined ? patch.importantUrls.slice(0, 20) : existing.importantUrls),
+        JSON.stringify(patch.knownProblems !== undefined ? patch.knownProblems.slice(0, 30) : existing.knownProblems),
+        patch.nextRecommendedAction !== undefined ? String(patch.nextRecommendedAction).slice(0, 400) : existing.nextRecommendedAction,
+        JSON.stringify(patch.linkedMissionIds !== undefined ? patch.linkedMissionIds.slice(0, 50) : existing.linkedMissionIds),
+        now,
+        projectId,
+        userId
+      );
+    return this.getProjectWorkspace(projectId, userId);
+  }
+
+  public deleteProjectWorkspace(projectId: string, userId = 'default'): boolean {
+    if (this.closed) return false;
+    const info = this.db
+      .prepare('DELETE FROM project_workspaces WHERE id = ? AND user_id = ?')
+      .run(projectId, String(userId || 'default'));
+    return Number(info.changes || 0) > 0;
+  }
+
+  public addProjectMemory(input: {
+    projectId: string;
+    userId?: string;
+    category: ProjectMemoryCategory;
+    title: string;
+    content: string;
+    origin?: string;
+    confirmedByUser?: boolean;
+  }): ProjectMemoryRecord | null {
+    const uid = String(input.userId || 'default');
+    const proj = this.getProjectWorkspace(input.projectId, uid);
+    if (!proj) return null;
+    if (proj.memoryPaused && input.origin !== 'explicit_user_override') {
+      return null;
+    }
+    const id = `pmem_${crypto.randomBytes(6).toString('hex')}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO project_memories (id, project_id, user_id, category, title, content, origin, confirmed_by_user, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.projectId,
+        uid,
+        input.category,
+        String(input.title).trim().slice(0, 140),
+        String(input.content).trim().slice(0, 2000),
+        String(input.origin || 'user').slice(0, 80),
+        input.confirmedByUser === false ? 0 : 1,
+        now,
+        now
+      );
+    this.db
+      .prepare('UPDATE project_workspaces SET updated_at = ? WHERE id = ? AND user_id = ?')
+      .run(now, input.projectId, uid);
+    return {
+      id,
+      projectId: input.projectId,
+      userId: uid,
+      category: input.category,
+      title: String(input.title).trim().slice(0, 140),
+      content: String(input.content).trim().slice(0, 2000),
+      origin: String(input.origin || 'user').slice(0, 80),
+      confirmedByUser: input.confirmedByUser !== false,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  public updateProjectMemory(
+    projectId: string,
+    memId: string,
+    userId: string,
+    patch: { title?: string; content?: string; category?: ProjectMemoryCategory; confirmedByUser?: boolean }
+  ): boolean {
+    if (this.closed) return false;
+    const row = this.db
+      .prepare('SELECT * FROM project_memories WHERE id = ? AND project_id = ? AND user_id = ?')
+      .get(memId, projectId, String(userId || 'default')) as any;
+    if (!row) return false;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE project_memories SET title = ?, content = ?, category = ?, confirmed_by_user = ?, updated_at = ?
+         WHERE id = ? AND project_id = ? AND user_id = ?`
+      )
+      .run(
+        patch.title !== undefined ? String(patch.title).trim().slice(0, 140) : row.title,
+        patch.content !== undefined ? String(patch.content).trim().slice(0, 2000) : row.content,
+        patch.category !== undefined ? patch.category : row.category,
+        patch.confirmedByUser !== undefined ? (patch.confirmedByUser ? 1 : 0) : row.confirmed_by_user,
+        now,
+        memId,
+        projectId,
+        String(userId || 'default')
+      );
+    this.db.prepare('UPDATE project_workspaces SET updated_at = ? WHERE id = ?').run(now, projectId);
+    return true;
+  }
+
+  public deleteProjectMemory(projectId: string, memId: string, userId = 'default'): boolean {
+    if (this.closed) return false;
+    const info = this.db
+      .prepare('DELETE FROM project_memories WHERE id = ? AND project_id = ? AND user_id = ?')
+      .run(memId, projectId, String(userId || 'default'));
+    return Number(info.changes || 0) > 0;
+  }
+
+  public addProjectTimelineEvent(input: {
+    projectId: string;
+    userId?: string;
+    eventType: ProjectTimelineEvent['eventType'];
+    summary: string;
+    detail?: string | null;
+  }): ProjectTimelineEvent | null {
+    if (this.closed) return null;
+    const uid = String(input.userId || 'default');
+    const id = `ptl_${crypto.randomBytes(6).toString('hex')}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO project_timeline (id, project_id, user_id, event_type, summary, detail, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.projectId, uid, input.eventType, String(input.summary).slice(0, 300), input.detail ? String(input.detail).slice(0, 1200) : null, now);
+    this.db.prepare('UPDATE project_workspaces SET updated_at = ? WHERE id = ? AND user_id = ?').run(now, input.projectId, uid);
+    return {
+      id,
+      projectId: input.projectId,
+      userId: uid,
+      eventType: input.eventType,
+      summary: String(input.summary).slice(0, 300),
+      detail: input.detail ? String(input.detail).slice(0, 1200) : null,
+      createdAt: now,
+    };
+  }
+
+  public attachProjectFileRef(input: {
+    projectId: string;
+    userId?: string;
+    name: string;
+    fileType: string;
+    summary: string;
+    sourceRef?: string | null;
+  }): ProjectFileRef | null {
+    if (this.closed) return null;
+    const uid = String(input.userId || 'default');
+    const proj = this.getProjectWorkspace(input.projectId, uid);
+    if (!proj) return null;
+    const id = `pfile_${crypto.randomBytes(6).toString('hex')}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO project_files (id, project_id, user_id, name, file_type, summary, source_ref, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.projectId,
+        uid,
+        String(input.name).slice(0, 180),
+        String(input.fileType || 'text').slice(0, 40),
+        String(input.summary || '').slice(0, 1000),
+        input.sourceRef ? String(input.sourceRef).slice(0, 300) : null,
+        now
+      );
+    this.addProjectTimelineEvent({
+      projectId: input.projectId,
+      userId: uid,
+      eventType: 'file',
+      summary: `Attached ${input.name} (${input.fileType})`,
+      detail: input.summary,
+    });
+    return {
+      id,
+      projectId: input.projectId,
+      name: String(input.name).slice(0, 180),
+      fileType: String(input.fileType || 'text').slice(0, 40),
+      summary: String(input.summary || '').slice(0, 1000),
+      sourceRef: input.sourceRef ?? null,
+      createdAt: now,
+    };
+  }
+
+  public saveMissionRecord(mission: MissionRecord): MissionRecord {
+    const existing = this.getMissionRecord(mission.id, mission.userId);
+    if (!existing) {
+      this.db
+        .prepare(
+          `INSERT INTO mission_runs (
+            id, user_id, session_id, project_id, name, objective, assumptions_json,
+            status, progress_pct, active_agent_id, steps_json, approvals_json,
+            deliverables_json, time_spent_ms, token_estimate, error_message,
+            created_at, updated_at, completed_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          mission.id,
+          mission.userId,
+          mission.sessionId,
+          mission.projectId ?? null,
+          mission.name,
+          mission.objective,
+          JSON.stringify(mission.assumptions || []),
+          mission.status,
+          mission.progressPct,
+          mission.activeAgentId ?? null,
+          JSON.stringify(mission.steps || []),
+          JSON.stringify(mission.approvals || []),
+          JSON.stringify(mission.deliverables || []),
+          mission.timeSpentMs || 0,
+          mission.tokenEstimate || 0,
+          mission.errorMessage ?? null,
+          mission.createdAt,
+          mission.updatedAt,
+          mission.completedAt ?? null
+        );
+    } else {
+      this.db
+        .prepare(
+          `UPDATE mission_runs SET
+            project_id = ?, name = ?, objective = ?, assumptions_json = ?,
+            status = ?, progress_pct = ?, active_agent_id = ?, steps_json = ?,
+            approvals_json = ?, deliverables_json = ?, time_spent_ms = ?, token_estimate = ?,
+            error_message = ?, updated_at = ?, completed_at = ?
+          WHERE id = ? AND user_id = ?`
+        )
+        .run(
+          mission.projectId ?? null,
+          mission.name,
+          mission.objective,
+          JSON.stringify(mission.assumptions || []),
+          mission.status,
+          mission.progressPct,
+          mission.activeAgentId ?? null,
+          JSON.stringify(mission.steps || []),
+          JSON.stringify(mission.approvals || []),
+          JSON.stringify(mission.deliverables || []),
+          mission.timeSpentMs || 0,
+          mission.tokenEstimate || 0,
+          mission.errorMessage ?? null,
+          mission.updatedAt,
+          mission.completedAt ?? null,
+          mission.id,
+          mission.userId
+        );
+    }
+    return mission;
+  }
+
+  private mapMissionRow(row: any): MissionRecord {
+    const parseJson = <T>(raw: any, fallback: T): T => {
+      try {
+        return JSON.parse(String(raw || '')) as T;
+      } catch {
+        return fallback;
+      }
+    };
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      sessionId: String(row.session_id || 'default'),
+      projectId: row.project_id ?? null,
+      name: String(row.name),
+      objective: String(row.objective),
+      assumptions: parseJson<string[]>(row.assumptions_json, []),
+      status: String(row.status) as MissionStatus,
+      progressPct: Number(row.progress_pct || 0),
+      activeAgentId: (row.active_agent_id || null) as MissionControlAgentId | null,
+      steps: parseJson<MissionStepRecord[]>(row.steps_json, []),
+      approvals: parseJson<MissionApprovalRecord[]>(row.approvals_json, []),
+      deliverables: parseJson<MissionRecord['deliverables']>(row.deliverables_json, []),
+      timeSpentMs: Number(row.time_spent_ms || 0),
+      tokenEstimate: Number(row.token_estimate || 0),
+      errorMessage: row.error_message ?? null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      completedAt: row.completed_at ?? null,
+    };
+  }
+
+  public getMissionRecord(missionId: string, userId = 'default'): MissionRecord | null {
+    if (this.closed) return null;
+    const row = this.db
+      .prepare('SELECT * FROM mission_runs WHERE id = ? AND user_id = ?')
+      .get(missionId, String(userId || 'default')) as any;
+    return row ? this.mapMissionRow(row) : null;
+  }
+
+  public listMissionRecords(userId = 'default', limit = 40): MissionRecord[] {
+    if (this.closed) return [];
+    const rows = this.db
+      .prepare('SELECT * FROM mission_runs WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
+      .all(String(userId || 'default'), Math.max(1, Math.min(100, limit))) as any[];
+    return rows.map((r) => this.mapMissionRow(r));
   }
 
   public close(): void {

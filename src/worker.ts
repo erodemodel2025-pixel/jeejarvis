@@ -46,6 +46,7 @@ import {
   rescheduleEdgeCalendarEvent,
 } from './services/calendarEdgeService';
 import { ensureHybridTables, handleWorkerHybridRoutes, resolveWorkerSession } from './services/workerHybridSyncService';
+import { handleWorkerUltimateFiveRoutes } from './services/workerUltimateFiveService';
 import {
   buildSetCookieHeader,
   ensureFreshGmailToken,
@@ -2512,6 +2513,24 @@ export default {
     const hybridResp = await handleWorkerHybridRoutes(request, url, env, isHttps);
     if (hybridResp) {
       return hybridResp;
+    }
+
+    if (
+      url.pathname.startsWith('/api/features') ||
+      url.pathname.startsWith('/api/projects') ||
+      url.pathname.startsWith('/api/missions') ||
+      url.pathname === '/api/vision/screen-analyze' ||
+      url.pathname === '/api/universal-command'
+    ) {
+      const workerSession = env.DB ? await resolveWorkerSession(request, env).catch(() => null) : null;
+      const uid = workerSession?.accountId || String(request.headers.get('x-jarvis-user-id') || 'default').slice(0, 80);
+      const u5Resp = await handleWorkerUltimateFiveRoutes({
+        request,
+        url,
+        env,
+        userId: uid,
+      });
+      if (u5Resp) return u5Resp;
     }
 
     if (url.pathname === '/api/health') {

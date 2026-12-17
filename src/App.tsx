@@ -126,6 +126,9 @@ const FloatingEmailWidget = lazy(() =>
 const JarvisWidgetsHub = lazy(() =>
   import('./components/widgets/JarvisWidgetsHub').then((m) => ({ default: m.JarvisWidgetsHub }))
 );
+const EverywhereFloatingAssistant = lazy(() =>
+  import('./components/EverywhereFloatingAssistant').then((m) => ({ default: m.EverywhereFloatingAssistant }))
+);
 const AnswerCard = lazy(() =>
   import('./components/AnswerCard').then((m) => ({ default: m.AnswerCard }))
 );
@@ -333,6 +336,14 @@ export default function App() {
   const [activeCodeArtifact, setActiveCodeArtifact] = useState<CodeArtifactPayload | null>(null);
   const [suggestedWidgets, setSuggestedWidgets] = useState<WidgetId[]>([]);
   const [showWidgetMenu, setShowWidgetMenu] = useState<boolean>(false);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [everywhereVisible, setEverywhereVisible] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('jee_jarvis_everywhere_visible_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [liveClock, setLiveClock] = useState<string>(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   );
@@ -2722,12 +2733,12 @@ export default function App() {
 
       {/* Minimal Top Bar */}
       <header className="relative z-20 w-full px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
           <JarvisBrandLogo
             alt="JEE JARVIS Logo"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-slate-200 dark:border-cyan-400/30 shadow-sm dark:shadow-[0_0_14px_rgba(34,184,235,0.22)] shrink-0"
+            className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-contain p-0.5 border-2 border-sky-400/50 dark:border-cyan-400/50 shadow-md dark:shadow-[0_0_18px_rgba(34,211,238,0.34)] shrink-0 transition-transform hover:scale-105"
           />
-          <span className="font-brand text-[14px] sm:text-[16px] tracking-[0.16em] text-slate-900 dark:text-white select-none whitespace-nowrap">
+          <span className="font-brand text-[15px] sm:text-[18px] tracking-[0.16em] text-slate-900 dark:text-white select-none whitespace-nowrap">
             JEE JARVIS
           </span>
           <span className="hidden md:inline font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
@@ -4037,6 +4048,8 @@ export default function App() {
               setNoticeMessage('Hand tracking camera turned off.');
             }}
             onBindHandCanvas={(canvas) => handTrackingService.bindPreviewCanvas(canvas)}
+            activeProjectId={activeProjectId}
+            onChangeActiveProject={setActiveProjectId}
           />
         )}
       </Suspense>
@@ -4183,6 +4196,21 @@ export default function App() {
                   run: () => setShowHub(true),
                 },
                 {
+                  id: 'action:everywhere',
+                  group: 'System',
+                  label: everywhereVisible ? 'Hide Everywhere Floating Orb' : 'Show Everywhere Floating Orb',
+                  hint: 'Toggle persistent floating Universal Command & Screen Assistant orb (Alt+J)',
+                  run: () => {
+                    const next = !everywhereVisible;
+                    setEverywhereVisible(next);
+                    try {
+                      localStorage.setItem('jee_jarvis_everywhere_visible_v1', next ? '1' : '0');
+                    } catch {
+                      // ignore
+                    }
+                  },
+                },
+                {
                   id: 'action:history',
                   group: 'System',
                   label: 'Conversation History',
@@ -4222,6 +4250,36 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <Suspense fallback={null}>
+        <EverywhereFloatingAssistant
+          visible={everywhereVisible}
+          onToggleVisible={(next) => {
+            setEverywhereVisible(next);
+            try {
+              localStorage.setItem('jee_jarvis_everywhere_visible_v1', next ? '1' : '0');
+            } catch {
+              // ignore
+            }
+          }}
+          sessionId={sessionIdRef.current}
+          orbState={
+            !isOnline || effectiveConnectionState === 'offline'
+              ? 'offline'
+              : voiceState === 'listening'
+              ? 'listening'
+              : voiceState === 'speaking'
+              ? 'speaking'
+              : isProcessing
+              ? 'working'
+              : 'idle'
+          }
+          activeProjectId={activeProjectId}
+          onChangeActiveProject={setActiveProjectId}
+          onOpenWidget={(wid) => openWidget(wid)}
+          onTriggerMic={() => voiceController.handleOrbOrTapMic()}
+        />
+      </Suspense>
 
       <PWAInstallBanner isOffline={!isOnline || effectiveConnectionState === 'offline'} />
     </div>

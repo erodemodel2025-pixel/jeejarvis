@@ -66,7 +66,7 @@ export const PWAInstallBanner: React.FC<{ isOffline?: boolean }> = ({ isOffline 
         <div className="fixed bottom-16 sm:bottom-4 left-3 z-40 max-w-xs rounded-xl bg-white/95 dark:bg-[#0b1325]/95 border border-slate-200 dark:border-sky-500/35 text-slate-900 dark:text-slate-100 px-3 py-2.5 shadow-xl flex items-center gap-2.5 backdrop-blur-md">
           <JarvisBrandLogo
             alt="JEE JARVIS App Icon"
-            className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-cyan-400/30 shrink-0"
+            className="w-10 h-10 rounded-xl object-contain p-0.5 border border-sky-400/45 dark:border-cyan-400/45 shrink-0"
           />
           <div className="flex-1 min-w-0">
             <div className="text-xs font-medium text-slate-900 dark:text-white">Install JEE JARVIS App</div>

@@ -92,6 +92,15 @@ import { PluginRegistryService } from './src/services/pluginRegistryService';
 import { SystemIntelligenceService, type SafeSelfHealActionId } from './src/services/systemIntelligenceService';
 import { WorkflowFlowEngine } from './src/services/workflowFlowEngine';
 import {
+  getFeatureById,
+  getFeatureCatalogStats,
+  listFeatureCatalog,
+} from './src/intelligence/featureCatalog1000';
+import { ProjectContinuityEngine } from './src/services/projectContinuityEngine';
+import { MISSION_AGENTS_20, MissionControlEngine } from './src/services/missionControlEngine';
+import { UniversalVisualEngine } from './src/services/universalVisualEngine';
+import { UniversalCommandEngine } from './src/services/universalCommandEngine';
+import {
   buildSetCookieHeader,
   createOAuthAuthorizationRequest,
   ensureFreshGmailToken,
@@ -4338,7 +4347,7 @@ async function startServer() {
     const body = req.body || {};
     const originDeviceId = (typeof body.originDeviceId === 'string' && body.originDeviceId.trim()) || extractDeviceIdHeader(req);
     const rawMutations = Array.isArray(body.mutations) ? body.mutations.slice(0, 50) : [body];
-    const validEntities: SyncEntityType[] = ['conversation', 'message', 'memory', 'reminder', 'task', 'preferences'];
+    const validEntities: SyncEntityType[] = ['conversation', 'message', 'memory', 'reminder', 'task', 'preferences', 'project', 'mission'];
 
     const results = [];
     for (const m of rawMutations) {
@@ -4406,6 +4415,267 @@ async function startServer() {
       clearInterval(ping);
       unregister();
     });
+  });
+
+  // =========================================================================
+  // JEEJARVIS X (1,000 FEATURES) & ULTIMATE FIVE UNIFIED SYSTEMS
+  // =========================================================================
+  app.get('/api/features/catalog', readRateLimiter, (req, res) => {
+    const query = clampText(req.query.q, 120);
+    const categoryNumber = req.query.category ? Number(req.query.category) : undefined;
+    const status = typeof req.query.status === 'string' && req.query.status !== 'all' ? (req.query.status as any) : undefined;
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit || 50) || 50));
+    const offset = Math.max(0, Number(req.query.offset || 0) || 0);
+    const paged = listFeatureCatalog({ query, categoryNumber, status, limit, offset });
+    return res.json({ ok: true, ...paged });
+  });
+
+  app.get('/api/features/stats', readRateLimiter, (_req, res) => {
+    return res.json({ ok: true, stats: getFeatureCatalogStats() });
+  });
+
+  app.get('/api/features/:id', readRateLimiter, (req, res) => {
+    const feature = getFeatureById(clampText(req.params.id, 40));
+    if (!feature) return res.status(404).json({ ok: false, error: 'Feature ID not found.' });
+    return res.json({ ok: true, feature });
+  });
+
+  // SYSTEM 4 — INFINITE PROJECT CONTINUITY
+  app.get('/api/projects', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const projects = ProjectContinuityEngine.listProjects(userId, 50);
+    return res.json({ ok: true, projects });
+  });
+
+  app.post('/api/projects', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const name = clampText(body.name, 140);
+    if (!name) return res.status(400).json({ ok: false, error: 'Project name is required.' });
+    const project = ProjectContinuityEngine.createProject({
+      userId,
+      name,
+      objective: clampText(body.objective, 600),
+      description: clampText(body.description, 1200),
+      architectureSummary: clampText(body.architectureSummary, 2000),
+      importantUrls: Array.isArray(body.importantUrls) ? body.importantUrls.map(String) : [],
+      knownProblems: Array.isArray(body.knownProblems) ? body.knownProblems.map(String) : [],
+      nextRecommendedAction: clampText(body.nextRecommendedAction, 400),
+    });
+    return res.status(201).json({ ok: true, project });
+  });
+
+  app.get('/api/projects/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const project = ProjectContinuityEngine.getProject(clampText(req.params.id, 80), userId);
+    if (!project) return res.status(404).json({ ok: false, error: 'Project workspace not found.' });
+    return res.json({ ok: true, project });
+  });
+
+  app.patch('/api/projects/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const updated = ProjectContinuityEngine.updateProject(clampText(req.params.id, 80), userId, {
+      name: typeof body.name === 'string' ? body.name : undefined,
+      objective: typeof body.objective === 'string' ? body.objective : undefined,
+      description: typeof body.description === 'string' ? body.description : undefined,
+      status: ['active', 'paused', 'completed', 'archived'].includes(body.status) ? body.status : undefined,
+      memoryPaused: typeof body.memoryPaused === 'boolean' ? body.memoryPaused : undefined,
+      architectureSummary: typeof body.architectureSummary === 'string' ? body.architectureSummary : undefined,
+      importantUrls: Array.isArray(body.importantUrls) ? body.importantUrls.map(String) : undefined,
+      knownProblems: Array.isArray(body.knownProblems) ? body.knownProblems.map(String) : undefined,
+      nextRecommendedAction: typeof body.nextRecommendedAction === 'string' ? body.nextRecommendedAction : undefined,
+    });
+    if (!updated) return res.status(404).json({ ok: false, error: 'Project workspace not found.' });
+    return res.json({ ok: true, project: updated });
+  });
+
+  app.delete('/api/projects/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const deleted = ProjectContinuityEngine.deleteProject(clampText(req.params.id, 80), userId);
+    if (!deleted) return res.status(404).json({ ok: false, error: 'Project workspace not found.' });
+    return res.json({ ok: true, id: req.params.id });
+  });
+
+  app.post('/api/projects/:id/memory', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const title = clampText(body.title, 140);
+    const content = clampText(body.content, 2000);
+    if (!title || !content) return res.status(400).json({ ok: false, error: 'Memory title and content are required.' });
+    const out = ProjectContinuityEngine.addMemory({
+      projectId: clampText(req.params.id, 80),
+      userId,
+      category: body.category || 'technical_decision',
+      title,
+      content,
+      origin: clampText(body.origin, 60) || 'user',
+      confirmedByUser: body.confirmedByUser !== false,
+    });
+    if (!out.ok) return res.status(out.reason?.includes('paused') ? 409 : 404).json({ ok: false, error: out.reason });
+    return res.status(201).json({ ok: true, memory: out.memory });
+  });
+
+  app.patch('/api/projects/:id/memory/:memId', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const ok = ProjectContinuityEngine.updateMemory(clampText(req.params.id, 80), clampText(req.params.memId, 80), userId, {
+      title: typeof body.title === 'string' ? body.title : undefined,
+      content: typeof body.content === 'string' ? body.content : undefined,
+      category: typeof body.category === 'string' ? body.category : undefined,
+    });
+    if (!ok) return res.status(404).json({ ok: false, error: 'Project memory not found.' });
+    return res.json({ ok: true });
+  });
+
+  app.delete('/api/projects/:id/memory/:memId', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const ok = ProjectContinuityEngine.deleteMemory(clampText(req.params.id, 80), clampText(req.params.memId, 80), userId);
+    if (!ok) return res.status(404).json({ ok: false, error: 'Project memory not found.' });
+    return res.json({ ok: true });
+  });
+
+  app.post('/api/projects/:id/resume', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const project = ProjectContinuityEngine.getProject(clampText(req.params.id, 80), userId);
+    if (!project) return res.status(404).json({ ok: false, error: 'Project workspace not found.' });
+    return res.json({
+      ok: true,
+      project,
+      resumeBrief: ProjectContinuityEngine.buildResumeBrief(project),
+    });
+  });
+
+  app.get('/api/projects/:id/timeline', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const project = ProjectContinuityEngine.getProject(clampText(req.params.id, 80), userId);
+    if (!project) return res.status(404).json({ ok: false, error: 'Project workspace not found.' });
+    return res.json({ ok: true, timeline: project.timeline });
+  });
+
+  app.get('/api/projects/:id/export', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const format = req.query.format === 'markdown' ? 'markdown' : 'json';
+    const exported = ProjectContinuityEngine.exportProject(clampText(req.params.id, 80), userId, format);
+    if (!exported) return res.status(404).json({ ok: false, error: 'Project workspace not found.' });
+    return res.json(exported);
+  });
+
+  // SYSTEM 2 — MISSION CONTROL (20 AGENTS)
+  app.get('/api/missions/agents', readRateLimiter, (_req, res) => {
+    return res.json({ ok: true, count: MISSION_AGENTS_20.length, agents: MISSION_AGENTS_20 });
+  });
+
+  app.get('/api/missions', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const missions = MissionControlEngine.listMissions(userId, 40);
+    return res.json({ ok: true, missions });
+  });
+
+  app.post('/api/missions', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const sessionId = sanitizeSessionId(req.body?.sessionId || 'default');
+    const objective = clampText(req.body?.objective, 800);
+    if (!objective) return res.status(400).json({ ok: false, error: 'Mission objective is required.' });
+    const mission = await MissionControlEngine.createMission({
+      userId,
+      sessionId,
+      projectId: typeof req.body?.projectId === 'string' ? clampText(req.body.projectId, 80) : null,
+      name: typeof req.body?.name === 'string' ? clampText(req.body.name, 110) : undefined,
+      objective,
+      autoExecute: req.body?.autoExecute !== false,
+    });
+    return res.status(201).json({ ok: true, mission });
+  });
+
+  app.get('/api/missions/:id', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const mission = MissionControlEngine.getMission(clampText(req.params.id, 80), userId);
+    if (!mission) return res.status(404).json({ ok: false, error: 'Mission not found.' });
+    return res.json({ ok: true, mission });
+  });
+
+  app.post('/api/missions/:id/pause', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const mission = MissionControlEngine.pauseMission(clampText(req.params.id, 80), userId);
+    if (!mission) return res.status(404).json({ ok: false, error: 'Mission not found.' });
+    return res.json({ ok: true, mission });
+  });
+
+  app.post('/api/missions/:id/resume', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const mission = await MissionControlEngine.resumeMission(clampText(req.params.id, 80), userId);
+    if (!mission) return res.status(404).json({ ok: false, error: 'Mission not found.' });
+    return res.json({ ok: true, mission });
+  });
+
+  app.post('/api/missions/:id/cancel', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const mission = MissionControlEngine.cancelMission(clampText(req.params.id, 80), userId);
+    if (!mission) return res.status(404).json({ ok: false, error: 'Mission not found.' });
+    return res.json({ ok: true, mission });
+  });
+
+  app.post('/api/missions/:id/retry', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const stepId = typeof req.body?.stepId === 'string' ? clampText(req.body.stepId, 60) : undefined;
+    const mission = await MissionControlEngine.retryMissionStep(clampText(req.params.id, 80), userId, stepId);
+    if (!mission) return res.status(404).json({ ok: false, error: 'Mission not found.' });
+    return res.json({ ok: true, mission });
+  });
+
+  app.patch('/api/missions/:id/plan', readRateLimiter, (req, res) => {
+    const userId = extractRequestUserId(req);
+    const mission = MissionControlEngine.updateMissionPlan(clampText(req.params.id, 80), userId, req.body || {});
+    if (!mission) return res.status(404).json({ ok: false, error: 'Mission not found.' });
+    return res.json({ ok: true, mission });
+  });
+
+  app.post('/api/missions/:id/approve', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const approvalId = clampText(req.body?.approvalId, 80);
+    const decision = req.body?.decision === 'rejected' ? 'rejected' : 'approved';
+    const mission = await MissionControlEngine.resolveApproval(clampText(req.params.id, 80), userId, approvalId, decision);
+    if (!mission) return res.status(404).json({ ok: false, error: 'Mission not found.' });
+    return res.json({ ok: true, mission });
+  });
+
+  // SYSTEM 3 — SEE WHAT I SEE (Explicit Visual & Screen Analysis)
+  app.post('/api/vision/screen-analyze', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const body = req.body || {};
+    const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64 : typeof body.data === 'string' ? body.data : '';
+    if (!imageBase64) return res.status(400).json({ ok: false, error: 'Image payload (imageBase64) is required.' });
+    const report = await UniversalVisualEngine.analyzeSharedVisual({
+      imageBase64,
+      mimeType: clampText(body.mimeType, 40) || 'image/png',
+      captureSource: body.captureSource || 'screen_capture',
+      prompt: clampText(body.prompt, 600),
+      userId,
+      projectId: typeof body.projectId === 'string' ? clampText(body.projectId, 80) : null,
+      saveToProject: Boolean(body.saveToProject),
+      fileName: typeof body.fileName === 'string' ? clampText(body.fileName, 140) : undefined,
+    });
+    return res.status(report.ok ? 200 : 400).json(report);
+  });
+
+  // SYSTEM 5 — UNIVERSAL COMMAND PIPELINE
+  app.post('/api/universal-command', aiRateLimiter, async (req, res) => {
+    const userId = extractRequestUserId(req);
+    const sessionId = sanitizeSessionId(req.body?.sessionId || 'default');
+    const body = req.body || {};
+    const result = await UniversalCommandEngine.execute({
+      command: clampText(body.command, 1200),
+      userId,
+      sessionId,
+      projectId: typeof body.projectId === 'string' ? clampText(body.projectId, 80) : null,
+      intelligenceMode: ['quick', 'balanced', 'deep', 'autonomous'].includes(body.intelligenceMode)
+        ? body.intelligenceMode
+        : undefined,
+      confirmedApproval: Boolean(body.confirmedApproval),
+      visualAttachment: body.visualAttachment?.imageBase64 ? body.visualAttachment : null,
+    });
+    return res.status(result.ok ? 200 : 400).json(result);
   });
 
   // Vite middleware in dev or static files in production

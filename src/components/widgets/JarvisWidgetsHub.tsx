@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Bot,
   Calculator,
   Calendar,
   Check,
@@ -9,10 +10,12 @@ import {
   Clock,
   CloudSun,
   Code2,
+  Compass,
   Copy,
   Download,
   ExternalLink,
   FileText,
+  FolderKanban,
   Globe,
   GitBranch,
   Hand,
@@ -40,6 +43,11 @@ import {
   SystemCenterWidgetBody,
   WorkspaceTasksWidgetBody,
 } from './EvolutionHudWidgets';
+import {
+  FeatureExplorerWidgetBody,
+  MissionControlWidgetBody,
+  ProjectContinuityWidgetBody,
+} from './UltimateFiveWidgets';
 import { getScopedAuthHeaders } from '../../services/gmailAuthService';
 import type {
   HandCalibrationConfig,
@@ -84,6 +92,9 @@ export const JARVIS_WIDGET_CATALOG: Array<{
   { id: 'flow_automation', label: 'Workflow Flows', description: 'Visual DAG workflow automation & dry-run inspector' },
   { id: 'knowledge_graph', label: 'Knowledge Graph', description: 'Concepts, dependencies, Data Science & Model Eval Lab' },
   { id: 'system_center', label: 'System Center', description: 'Digital Twin telemetry, incidents, self-heal & plugins' },
+  { id: 'mission_control', label: 'Mission Control', description: '20-agent DAG orchestrator, approval gates & deliverables' },
+  { id: 'project_continuity', label: 'Project Continuity', description: 'Infinite multi-project memory, timelines & exports' },
+  { id: 'feature_explorer', label: '1,000-Feature Explorer', description: 'Browse & filter all 100 JEEJARVIS X categories (1,000 specs)' },
 ];
 
 export const JARVIS_WIDGET_DEFINITIONS: WidgetDefinition[] = [
@@ -171,6 +182,21 @@ export const JARVIS_WIDGET_DEFINITIONS: WidgetDefinition[] = [
     id: 'system_center',
     title: 'System Intelligence Center',
     defaultBounds: (vw, vh) => ({ x: Math.max(24, vw - 520), y: 76, width: Math.min(500, vw - 48), height: Math.min(560, vh - 120) }),
+  },
+  {
+    id: 'mission_control',
+    title: 'Mission Control (20 Agents)',
+    defaultBounds: (vw, vh) => ({ x: Math.max(24, Math.round(vw * 0.12)), y: 70, width: Math.min(760, vw - 48), height: Math.min(600, vh - 110) }),
+  },
+  {
+    id: 'project_continuity',
+    title: 'Infinite Project Continuity',
+    defaultBounds: (vw, vh) => ({ x: Math.max(24, Math.round(vw * 0.15)), y: 74, width: Math.min(700, vw - 48), height: Math.min(580, vh - 115) }),
+  },
+  {
+    id: 'feature_explorer',
+    title: 'JEEJARVIS X · 1,000-Feature Explorer',
+    defaultBounds: (vw, vh) => ({ x: Math.max(24, Math.round(vw * 0.1)), y: 68, width: Math.min(820, vw - 48), height: Math.min(620, vh - 108) }),
   },
 ];
 
@@ -1930,6 +1956,8 @@ interface JarvisWidgetsHubProps {
   onStartHandControl?: () => Promise<void>;
   onStopHandControl?: () => void;
   onBindHandCanvas?: (canvas: HTMLCanvasElement | null) => void;
+  activeProjectId?: string | null;
+  onChangeActiveProject?: (projectId: string | null) => void;
 }
 
 export const JarvisWidgetsHub: React.FC<JarvisWidgetsHubProps> = ({
@@ -1963,6 +1991,8 @@ export const JarvisWidgetsHub: React.FC<JarvisWidgetsHubProps> = ({
   onStartHandControl,
   onStopHandControl,
   onBindHandCanvas,
+  activeProjectId = null,
+  onChangeActiveProject,
 }) => {
   const wrap = (id: string, icon: React.ReactNode, subtitle: string, body: React.ReactNode) => {
     const win = widgets[id];
@@ -2106,6 +2136,9 @@ export const JarvisWidgetsHub: React.FC<JarvisWidgetsHubProps> = ({
       {wrap('flow_automation', <GitBranch className="w-4 h-4 text-sky-500 shrink-0" />, 'DAG Flow & Dry-Run Engine', <FlowAutomationWidgetBody />)}
       {wrap('knowledge_graph', <Search className="w-4 h-4 text-sky-500 shrink-0" />, 'Graph, Data Lab & Model Eval', <KnowledgeGraphWidgetBody />)}
       {wrap('system_center', <ShieldAlert className="w-4 h-4 text-sky-500 shrink-0" />, 'Digital Twin, Self-Heal & Plugins', <SystemCenterWidgetBody />)}
+      {wrap('mission_control', <Bot className="w-4 h-4 text-sky-500 shrink-0" />, '20-Agent Autonomous DAG Engine', <MissionControlWidgetBody sessionId={sessionId} activeProjectId={activeProjectId} />)}
+      {wrap('project_continuity', <FolderKanban className="w-4 h-4 text-sky-500 shrink-0" />, 'Infinite Memory & Timeline', <ProjectContinuityWidgetBody activeProjectId={activeProjectId} onSelectActiveProject={onChangeActiveProject} />)}
+      {wrap('feature_explorer', <Compass className="w-4 h-4 text-sky-500 shrink-0" />, '100 Categories × 10 Specs', <FeatureExplorerWidgetBody />)}
     </>
   );
 };

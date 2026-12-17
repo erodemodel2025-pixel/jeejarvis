@@ -1,0 +1,1390 @@
+# JEEJARVIS ULTIMATE FIVE — MASSIVE MASTER IMPLEMENTATION PROMPT
+## EVERYWHERE JARVIS + MISSION CONTROL + SEE WHAT I SEE + INFINITE PROJECT CONTINUITY + UNIVERSAL COMMAND
+
+### PROJECT OBJECTIVE
+
+Transform JEEJARVIS into an advanced, multimodal, cross-platform AI assistant capable of operating as a floating personal assistant, coordinating autonomous agents, understanding visual information, maintaining project continuity and executing complex user-approved tasks through connected tools.
+
+These five systems must operate through one unified intelligence architecture.
+
+This is NOT a request to create five decorative pages.
+
+Every feature must have real functionality, a backend implementation where required, proper error handling, meaningful user interaction and tests.
+
+The ultimate experience should feel like a sophisticated personal AI operating environment inspired by futuristic AI assistants, while respecting actual operating-system capabilities and permissions.
+
+============================================================
+SYSTEM 1 — EVERYWHERE JARVIS
+THE UNIVERSAL FLOATING AI ASSISTANT
+============================================================
+
+### 1. CORE VISION
+
+Build JEEJARVIS as an assistant that users can access conveniently without constantly opening its main website.
+
+Create a floating JARVIS orb that acts as the entry point to the entire AI ecosystem.
+
+The orb must connect to the same central JEEJARVIS intelligence backend.
+
+It must not become a separate chatbot with limited capabilities.
+
+Everywhere JARVIS should support:
+- Windows desktop.
+- Android.
+- iOS integrations.
+- Web browsers.
+- Supported desktop environments.
+
+Implement the appropriate technology separately for each platform.
+
+### 2. WINDOWS FLOATING ASSISTANT
+
+Build a native Windows companion application.
+
+Evaluate Tauri and Electron and select the architecture that best supports the required capabilities, security, performance and maintainability.
+
+Required features:
+
+A. Floating orb:
+- Always-on-top mode.
+- Transparent window.
+- Draggable orb.
+- Resizable window.
+- Smooth animations.
+- Customisable size.
+- Customisable appearance.
+- Position memory.
+- Multiple monitor support.
+- Automatic screen-edge positioning.
+- Minimise to orb.
+- Expand to full assistant.
+- Hide and show.
+- Optional startup launch.
+- Quick exit.
+
+B. Quick interaction:
+- Click orb to open chat.
+- Double-click for expanded mode.
+- Right-click context menu.
+- Keyboard shortcut to open.
+- Quick voice command.
+- Quick text command.
+- File drag and drop.
+- Clipboard-based assistance.
+- Recent task access.
+- Recent project access.
+
+C. Window awareness:
+- Allow users to explicitly share the active window or screenshot.
+- Analyse a selected region of the screen.
+- Explain visible content.
+- Help troubleshoot visible errors.
+- Extract text from shared screenshots.
+- Explain software interfaces.
+- Offer contextual suggestions.
+
+Never secretly capture the screen or monitor applications.
+
+Screen access must be explicit, visible and user-controlled.
+
+D. Desktop assistant controls:
+- Enable or disable floating mode.
+- Configure shortcut.
+- Configure microphone.
+- Configure voice.
+- Configure notifications.
+- Set startup behaviour.
+- Configure screen-sharing permissions.
+- View recent actions.
+- Revoke permissions.
+
+### 3. ANDROID FLOATING ASSISTANT
+
+Build a native Android companion.
+
+Use supported Android APIs.
+
+Implement a floating assistant where permitted by the operating system.
+
+Features:
+- Floating orb.
+- Drag and reposition.
+- Tap to open.
+- Expand and collapse.
+- Voice input.
+- Text input.
+- Quick commands.
+- Notification actions.
+- Background task status notifications.
+- App launch shortcuts where supported.
+- File sharing.
+- Share Sheet integration.
+- Clipboard assistance when explicitly requested.
+- Customisable appearance.
+- Battery-efficient operation.
+
+Permission management:
+- Request overlay permission only when needed.
+- Explain the reason for every permission.
+- Handle permission denial.
+- Detect permission revocation.
+- Provide a settings guide.
+- Allow users to turn off the overlay.
+
+Do not secretly read other apps, record audio or capture screen content.
+
+### 4. IOS ASSISTANT INTEGRATION
+
+Create the strongest practical iOS integration possible.
+
+Implement:
+- Home Screen widgets.
+- Lock Screen widgets where supported.
+- Siri Shortcuts.
+- App Intents.
+- Action Button integration where supported.
+- Share Sheet actions.
+- Quick-launch actions.
+- Voice interaction inside the app.
+- Notification actions.
+- Live Activities when appropriate.
+- Project quick access.
+- Recent mission access.
+
+Respect iOS limitations.
+
+Do not claim that JEEJARVIS can replace Siri or freely display an unrestricted third-party system-wide overlay.
+
+### 5. WEB FLOATING ASSISTANT
+
+Inside the JEEJARVIS website implement:
+- Floating orb.
+- Expandable mini-chat.
+- Draggable assistant panel.
+- Keyboard shortcut.
+- Quick voice input.
+- File upload.
+- Screenshot upload.
+- Recent conversations.
+- Mission progress.
+- Project shortcuts.
+- Persistent user preferences.
+
+The assistant must not cover important website controls.
+
+### 6. ORB INTELLIGENCE AND ANIMATION
+
+Create an advanced animated JARVIS orb.
+
+States:
+
+- Idle.
+- Listening.
+- Understanding.
+- Thinking.
+- Researching.
+- Working.
+- Waiting for permission.
+- Speaking.
+- Completed.
+- Error.
+- Offline.
+
+Each state must have a distinct animation.
+
+Use the existing JEEJARVIS visual identity as the foundation.
+
+Create fluid, premium animations without unnecessary GPU usage.
+
+The orb must react to voice input and output where supported.
+
+Add:
+- Audio waveform.
+- Voice activity visualisation.
+- Processing indicators.
+- Progress animation.
+- Subtle idle motion.
+- Expand and collapse animation.
+
+Do not replace the existing interface unnecessarily.
+
+### 7. EVERYWHERE SYNCHRONISATION
+
+All platforms must share:
+- User-approved memory.
+- Conversation history.
+- Project data.
+- Mission history.
+- Preferences.
+- Connected tool status.
+- Recent files where synchronisation is enabled.
+
+A mission started on the website should be viewable in the desktop application.
+
+A project opened on Android should reflect synchronised project state.
+
+Use secure authentication and synchronisation.
+
+Handle offline states gracefully.
+
+============================================================
+SYSTEM 2 — MISSION CONTROL
+AUTONOMOUS MULTI-AGENT COMMAND CENTRE
+============================================================
+
+### 1. CORE VISION
+
+Build Mission Control as the system that transforms complicated natural-language objectives into coordinated, executable projects.
+
+The user should be able to describe an objective in ordinary language.
+
+Example:
+
+"Build a complete English learning website with a dictionary, grammar tutor, image intelligence and natural pronunciation."
+
+JEEJARVIS must understand the objective, create a plan, assign work to specialised agents, coordinate their results, perform permitted actions, test the output and produce finished deliverables.
+
+This must be a real task execution system.
+
+### 2. MISSION UNDERSTANDING ENGINE
+
+When the user submits a mission:
+
+1. Understand the objective.
+2. Identify expected deliverables.
+3. Extract constraints.
+4. Detect available information.
+5. Identify missing information.
+6. Reuse relevant approved project context.
+7. Identify dependencies.
+8. Estimate task complexity.
+9. Create a structured plan.
+10. Identify actions requiring approval.
+
+Do not ask unnecessary questions.
+
+If sufficient information exists, begin.
+
+If a critical detail is missing, ask one concise clarification.
+
+Make safe, reversible assumptions when appropriate.
+
+Clearly identify assumptions.
+
+Never fabricate information.
+
+### 3. SPECIALISED AGENT SYSTEM
+
+Create a specialised agent ecosystem.
+
+MAIN AGENTS:
+
+1. Mission Commander.
+2. Research Agent.
+3. Coding Agent.
+4. Debugging Agent.
+5. Architecture Agent.
+6. UI/UX Agent.
+7. Mathematics Agent.
+8. Science Agent.
+9. Writing Agent.
+10. Data Analysis Agent.
+11. File Intelligence Agent.
+12. Vision Agent.
+13. Voice Agent.
+14. Planning Agent.
+15. Quality Assurance Agent.
+16. Security Agent.
+17. Browser Agent.
+18. Integration Agent.
+19. Documentation Agent.
+20. Final Review Agent.
+
+Every agent must have:
+- Defined responsibilities.
+- Available tools.
+- Input schema.
+- Output schema.
+- Execution limits.
+- Time limits.
+- Error handling.
+- Permission boundaries.
+- Testing requirements.
+
+### 4. AGENT COLLABORATION
+
+Agents must work together rather than independently duplicating tasks.
+
+Example:
+
+A user requests a website.
+
+Architecture Agent:
+- Defines architecture.
+
+Research Agent:
+- Researches required technologies.
+
+UI Agent:
+- Plans interface.
+
+Coding Agent:
+- Builds components.
+
+Debugging Agent:
+- Investigates errors.
+
+QA Agent:
+- Tests functionality.
+
+Security Agent:
+- Reviews security risks.
+
+Mission Commander:
+- Combines results and manages completion.
+
+Implement:
+- Task assignment.
+- Agent communication.
+- Shared mission context.
+- Dependency management.
+- Result validation.
+- Conflict resolution.
+- Retry management.
+- Agent cancellation.
+- Agent timeouts.
+- Resource limits.
+
+Do not permit unlimited autonomous agent loops.
+
+### 5. MISSION DASHBOARD
+
+Create a beautiful Mission Control interface.
+
+Display:
+
+- Mission name.
+- Mission objective.
+- Current status.
+- Overall progress.
+- Active agents.
+- Pending tasks.
+- Completed tasks.
+- Failed tasks.
+- Current task.
+- Execution history.
+- User approvals.
+- Time spent.
+- Resource usage.
+- Final deliverables.
+
+Use a clean visual timeline.
+
+Provide expandable task details.
+
+Do not clutter the interface.
+
+### 6. LIVE EXECUTION
+
+Show meaningful progress.
+
+Examples:
+- Analysing objective.
+- Creating execution plan.
+- Researching requirements.
+- Reviewing sources.
+- Writing implementation.
+- Running tests.
+- Fixing errors.
+- Preparing deliverables.
+- Waiting for approval.
+
+Do not fake progress percentages.
+
+Calculate progress from actual completed tasks and dependencies.
+
+### 7. MISSION CONTROLS
+
+Support:
+
+- Start.
+- Pause.
+- Resume.
+- Cancel.
+- Restart.
+- Retry failed step.
+- Edit plan.
+- Assign agent.
+- Remove agent.
+- Approve action.
+- Reject action.
+- View output.
+- Export result.
+
+Keep task state persistent across sessions.
+
+### 8. AUTONOMOUS EXECUTION ENGINE
+
+Implement actual tool execution.
+
+Where supported, agents should be able to:
+- Search the internet.
+- Read files.
+- Analyse documents.
+- Write code.
+- Run tests in a sandbox.
+- Create documents.
+- Generate reports.
+- Interact with connected services.
+- Update permitted project files.
+- Produce downloadable deliverables.
+
+Do not claim an action was completed unless the tool confirms success.
+
+### 9. APPROVAL SYSTEM
+
+Require explicit approval before consequential actions, including:
+
+- Sending emails or messages.
+- Publishing content.
+- Spending money.
+- Deleting data.
+- Overwriting important files.
+- Changing account settings.
+- Deploying production code.
+- Making external commitments.
+
+Display exactly what will happen before asking for approval.
+
+Allow cancellation.
+
+Maintain an audit trail.
+
+### 10. MISSION MEMORY
+
+Every mission should have:
+- Mission ID.
+- Objective.
+- Plan.
+- Agent assignments.
+- Completed work.
+- Failed operations.
+- Files generated.
+- Decisions.
+- User approvals.
+- Sources.
+- Final results.
+
+Allow users to continue an unfinished mission.
+
+============================================================
+SYSTEM 3 — SEE WHAT I SEE
+UNIVERSAL VISUAL AND SCREEN INTELLIGENCE
+============================================================
+
+### 1. CORE VISION
+
+Create a visual AI assistant capable of understanding information that the user explicitly shares.
+
+JEEJARVIS should not only understand typed text.
+
+It must understand visual problems, screenshots, documents, diagrams, software interfaces and other supported media.
+
+### 2. INPUT METHODS
+
+Support:
+
+- Upload image.
+- Drag and drop image.
+- Paste screenshot.
+- Upload PDF.
+- Upload document.
+- Upload presentation.
+- Upload spreadsheet.
+- Camera capture where supported.
+- Screen-region capture where supported.
+- Explicit active-window sharing where supported.
+- Shared content from mobile applications.
+
+### 3. IMAGE INTELLIGENCE
+
+Implement:
+
+- Object identification.
+- Scene understanding.
+- OCR.
+- Text extraction.
+- Screenshot interpretation.
+- Diagram explanation.
+- Chart interpretation.
+- Table extraction.
+- Image comparison.
+- Visual troubleshooting.
+- Visual question answering.
+- Educational explanation.
+- Image-based research.
+- Visual summarisation.
+
+The AI must distinguish visible facts from uncertain interpretations.
+
+### 4. SCREEN UNDERSTANDING
+
+When the user explicitly shares a screenshot or window:
+
+JEEJARVIS should:
+1. Inspect the visual content.
+2. Identify the application or interface where possible.
+3. Read visible text.
+4. Identify relevant controls.
+5. Understand the user's question.
+6. Explain what is visible.
+7. Identify potential problems.
+8. Suggest the next step.
+
+Example:
+
+User shares a screenshot of an error.
+
+JEEJARVIS:
+- Reads the error.
+- Explains its meaning.
+- Identifies likely causes.
+- Checks available project context.
+- Suggests a solution.
+- Helps implement a permitted fix.
+
+Do not claim to see parts of the screen that were not shared.
+
+### 5. DOCUMENT INTELLIGENCE
+
+Support:
+
+PDF:
+- Page summaries.
+- Search.
+- Table extraction.
+- Diagram analysis.
+- Page-specific explanations.
+
+DOCX:
+- Document summaries.
+- Content extraction.
+- Editing suggestions.
+- Structure analysis.
+
+PPTX:
+- Slide summaries.
+- Visual analysis.
+- Presentation improvement.
+
+XLSX and CSV:
+- Data extraction.
+- Formula explanation.
+- Statistical analysis.
+- Chart creation.
+- Data cleaning.
+
+### 6. LIVE VISUAL ASSISTANCE
+
+Where supported, allow users to share a live screen session.
+
+The user must explicitly start sharing.
+
+Display a visible sharing indicator.
+
+Provide:
+- Pause sharing.
+- Stop sharing.
+- Select window.
+- Select screen.
+- Select region where supported.
+
+Do not secretly record, store or analyse continuous screen content.
+
+### 7. VISUAL PROBLEM SOLVING
+
+Build a dedicated workflow:
+
+Shared visual
+→ OCR and vision analysis
+→ Problem identification
+→ Context retrieval
+→ Explanation
+→ Solution generation
+→ Verification
+→ Final answer.
+
+For coding screenshots:
+- Read visible code.
+- Identify syntax issues.
+- Explain errors.
+- Suggest corrections.
+
+For educational diagrams:
+- Identify components.
+- Explain relationships.
+- Describe the diagram in beginner-friendly language.
+
+For charts:
+- Identify axes.
+- Extract values where possible.
+- Explain trends.
+- State uncertainty if the chart is unclear.
+
+### 8. VISUAL MEMORY
+
+Allow users to attach approved images to projects.
+
+Store:
+- Image reference.
+- Description.
+- Associated project.
+- User notes.
+- Relevant extracted information.
+
+Do not automatically retain private screenshots indefinitely.
+
+============================================================
+SYSTEM 4 — INFINITE PROJECT CONTINUITY
+UNIFIED LONG-TERM PROJECT INTELLIGENCE
+============================================================
+
+### 1. CORE VISION
+
+Create a project continuity engine that allows JEEJARVIS to continue complex work across conversations, sessions and supported devices.
+
+The user should not have to explain an entire project again whenever they return.
+
+JEEJARVIS must maintain structured, user-controlled project context.
+
+### 2. PROJECT WORKSPACE
+
+Every project should have its own workspace.
+
+Example projects:
+- SIMPS AI.
+- JEEJARVIS.
+- Website development.
+- Research.
+- School study.
+- Business planning.
+- Creative work.
+
+Each workspace should contain:
+
+- Project name.
+- Project objective.
+- Description.
+- Current status.
+- Important files.
+- Conversation history.
+- Technical architecture.
+- Previous decisions.
+- Pending tasks.
+- Completed tasks.
+- Known problems.
+- Important URLs.
+- Related missions.
+- Generated deliverables.
+- Project notes.
+- Next recommended action.
+
+### 3. PROJECT MEMORY ENGINE
+
+Maintain structured project memory.
+
+Memory categories:
+
+A. Project identity.
+B. User-approved preferences.
+C. Technical decisions.
+D. Architecture.
+E. Files.
+F. Tasks.
+G. Bugs.
+H. Completed milestones.
+I. Pending work.
+J. External dependencies.
+K. Deployment details.
+L. Important constraints.
+
+Store only necessary information.
+
+Do not treat temporary guesses as confirmed project facts.
+
+Record the origin and timestamp of important decisions.
+
+### 4. CONTEXT RETRIEVAL
+
+When a user refers to a previous project:
+
+1. Identify the project.
+2. Retrieve relevant memory.
+3. Retrieve relevant files.
+4. Identify previous decisions.
+5. Identify the latest known status.
+6. Identify unresolved problems.
+7. Continue from the actual previous state.
+
+Do not make the user repeat known information unnecessarily.
+
+Do not confuse different projects.
+
+### 5. PROJECT TIMELINE
+
+Create a chronological project history.
+
+Track:
+- Project creation.
+- Major decisions.
+- Feature additions.
+- Bug fixes.
+- File changes.
+- Deployments.
+- Test results.
+- Milestones.
+- User approvals.
+
+Allow users to search and inspect history.
+
+### 6. PROJECT FILE INTELLIGENCE
+
+Connect project memory to relevant files.
+
+Support:
+- File indexing.
+- Semantic search.
+- Document retrieval.
+- Version tracking where supported.
+- File summaries.
+- Related-file suggestions.
+- Project-specific file collections.
+
+Never claim a file was updated when only a suggested change was produced.
+
+### 7. PROJECT CONTINUATION COMMANDS
+
+Understand commands such as:
+
+"Continue my previous project."
+
+"Resume SIMPS AI."
+
+"What did we decide about the image engine?"
+
+"Fix the problem we discussed yesterday."
+
+"Continue from where we stopped."
+
+"Show unfinished tasks."
+
+"Compare the latest version with the earlier plan."
+
+"Update the project roadmap."
+
+"Find the file we created earlier."
+
+Use actual retrieved context.
+
+If multiple projects match, ask one short clarification.
+
+### 8. PROJECT CHANGE MANAGEMENT
+
+When updating a project:
+- Read the current state.
+- Identify existing architecture.
+- Preserve working functionality.
+- Compare requested changes with previous decisions.
+- Identify dependencies.
+- Create a change plan.
+- Implement carefully.
+- Test.
+- Record the result.
+
+Never blindly overwrite existing work.
+
+### 9. MEMORY CONTROLS
+
+Provide:
+- View project memory.
+- Edit project memory.
+- Correct outdated information.
+- Remove selected project records.
+- Export project history.
+- Pause project memory.
+- Delete a project workspace with confirmation.
+
+Memory must remain transparent and user-controlled.
+
+============================================================
+SYSTEM 5 — UNIVERSAL COMMAND
+ONE COMMAND, COMPLETE EXECUTION
+============================================================
+
+### 1. CORE VISION
+
+Build a universal natural-language command engine.
+
+The user should be able to describe an outcome rather than learn dozens of separate tools.
+
+Example:
+
+"Research this topic, compare the best options, create a report and save it in my project."
+
+JEEJARVIS should identify the required capabilities and coordinate the complete workflow.
+
+### 2. NATURAL LANGUAGE COMMAND UNDERSTANDING
+
+Accept:
+- Short commands.
+- Detailed instructions.
+- Conversational requests.
+- Incomplete requests.
+- Follow-up instructions.
+- Voice commands.
+- Commands with attachments.
+- Commands referring to previous projects.
+
+Identify:
+- Objective.
+- Inputs.
+- Constraints.
+- Desired result.
+- Required tools.
+- Dependencies.
+- Permission requirements.
+
+### 3. UNIVERSAL TOOL ROUTER
+
+Create one central tool registry.
+
+Each tool must declare:
+- Name.
+- Description.
+- Input schema.
+- Output schema.
+- Permissions.
+- Availability.
+- Dependencies.
+- Execution limits.
+- Error conditions.
+
+The router must select the correct tool based on the request.
+
+Avoid unnecessary model calls.
+
+Avoid calling several tools that do the same thing.
+
+### 4. UNIVERSAL COMMAND EXAMPLES
+
+Support requests such as:
+
+RESEARCH:
+"Research the latest developments in renewable energy and create a cited report."
+
+CODING:
+"Inspect my project, find the broken image retrieval system, fix it and run tests."
+
+DOCUMENTS:
+"Read these documents, compare them and create a summary."
+
+EDUCATION:
+"Teach me this topic from beginner level and test my understanding."
+
+DATA:
+"Analyse this spreadsheet and create useful charts."
+
+PLANNING:
+"Turn this objective into a realistic project plan."
+
+VISUAL:
+"Look at this screenshot and help me fix the error."
+
+PROJECT:
+"Continue the project we were working on."
+
+MULTI-TOOL:
+"Research suitable technologies, compare them, build a prototype and prepare deployment instructions."
+
+### 5. UNIVERSAL EXECUTION PIPELINE
+
+Implement the following workflow:
+
+User command
+→ Intent detection
+→ Context retrieval
+→ Task decomposition
+→ Tool selection
+→ Permission verification
+→ Execution plan
+→ Tool execution
+→ Result validation
+→ Error recovery
+→ Final output
+→ Project history update.
+
+### 6. MULTI-TOOL EXECUTION
+
+A single request may require:
+- Web search.
+- File search.
+- File reading.
+- Image analysis.
+- Coding.
+- Data analysis.
+- Document creation.
+- Connected application actions.
+
+Allow independent operations to run concurrently when appropriate.
+
+Execute dependent operations in the correct order.
+
+Pass only necessary information between tools.
+
+### 7. ACTION APPROVAL
+
+Classify actions:
+
+LOW RISK:
+- Research.
+- Summarisation.
+- Analysis.
+- Draft creation.
+- Local calculations.
+
+REQUIRES CONFIRMATION:
+- Sending messages.
+- Publishing.
+- Purchases.
+- Account modifications.
+- Deleting files.
+- Overwriting important files.
+- Production deployment.
+- External commitments.
+
+Display a clear approval screen.
+
+Never bypass permissions.
+
+### 8. ERROR RECOVERY
+
+If a tool fails:
+
+1. Identify the error.
+2. Determine whether retrying is appropriate.
+3. Check alternative available tools.
+4. Avoid repeating irreversible actions.
+5. Continue unaffected tasks.
+6. Explain any remaining limitations.
+
+Never fabricate a successful tool result.
+
+### 9. UNIVERSAL RESULT PRESENTATION
+
+Show:
+- What was requested.
+- What was completed.
+- What tools were used.
+- Important findings.
+- Generated files.
+- Pending actions.
+- Errors.
+- Next steps.
+
+Keep the main answer concise.
+
+Put technical details inside expandable sections.
+
+============================================================
+PART 6 — CONNECT ALL FIVE SYSTEMS
+UNIFIED JEEJARVIS INTELLIGENCE ARCHITECTURE
+============================================================
+
+These systems must communicate through one central architecture.
+
+EVERYWHERE JARVIS:
+Provides access to the assistant.
+
+MISSION CONTROL:
+Coordinates multi-step work.
+
+SEE WHAT I SEE:
+Provides visual and document understanding.
+
+INFINITE PROJECT CONTINUITY:
+Provides relevant historical context.
+
+UNIVERSAL COMMAND:
+Connects the user's objective to the appropriate tools and agents.
+
+Example complete workflow:
+
+The user opens the floating orb on Windows.
+
+They share a screenshot of a broken website.
+
+JEEJARVIS identifies the error.
+
+Infinite Project Continuity recognises the related project.
+
+Universal Command identifies the required actions.
+
+Mission Control creates a debugging mission.
+
+Coding Agent investigates the relevant code.
+
+Research Agent checks relevant documentation if needed.
+
+QA Agent tests the fix.
+
+JEEJARVIS presents the changes.
+
+The user approves the appropriate file modifications.
+
+The result is saved in the project workspace.
+
+The user can continue the work later from Android or the website.
+
+This complete workflow must be genuinely implemented.
+
+============================================================
+PART 7 — SHARED BACKEND ARCHITECTURE
+============================================================
+
+Create a modular backend.
+
+Suggested logical services:
+
+1. Authentication Service.
+2. AI Orchestration Service.
+3. Model Gateway.
+4. Tool Registry.
+5. Agent Execution Service.
+6. Mission Management Service.
+7. Vision Processing Service.
+8. File Intelligence Service.
+9. Project Memory Service.
+10. Universal Command Service.
+11. Desktop Companion API.
+12. Mobile Companion API.
+13. Notification Service.
+14. Permission Management Service.
+15. Audit and Activity Service.
+16. Synchronisation Service.
+17. Task Queue.
+18. Caching Layer.
+19. Error Monitoring.
+20. Quality Assurance Service.
+
+Use the existing JEEJARVIS architecture wherever suitable.
+
+Do not introduce unnecessary infrastructure.
+
+Use a database with proper user isolation.
+
+Implement secure session handling.
+
+Use background jobs for long-running tasks.
+
+Support task status updates and cancellation.
+
+Use versioned APIs.
+
+============================================================
+PART 8 — PERFORMANCE OPTIMISATION
+============================================================
+
+Make the entire system fast and responsive.
+
+Implement:
+- Streaming responses.
+- Parallel independent operations.
+- Model routing.
+- Lightweight model selection.
+- Caching.
+- Efficient context retrieval.
+- Background processing.
+- Request cancellation.
+- Timeouts.
+- Lazy loading.
+- Incremental file processing.
+- Efficient database queries.
+- Reusable connections.
+- UI performance monitoring.
+
+Provide different execution strategies:
+
+QUICK MODE:
+For straightforward questions and small tasks.
+
+BALANCED MODE:
+For ordinary multi-step work.
+
+DEEP MODE:
+For complicated reasoning, research and project execution.
+
+AUTONOMOUS MODE:
+For complex missions involving multiple tools and agents.
+
+Do not use deep analysis for every simple command.
+
+Do not sacrifice correctness to reduce latency.
+
+============================================================
+PART 9 — SECURITY AND PRIVACY
+============================================================
+
+Implement strict user-controlled permissions.
+
+For:
+- Microphone.
+- Camera.
+- Screen sharing.
+- Overlay.
+- Notifications.
+- Files.
+- Clipboard.
+- Connected applications.
+- Memory.
+- Background activity.
+
+Request permissions only when needed.
+
+Explain each permission.
+
+Allow users to revoke permissions.
+
+Never secretly monitor other applications.
+
+Never silently send private content to external AI providers.
+
+Never expose API keys.
+
+Use secure storage.
+
+Maintain visible task and access history.
+
+Sandbox code execution.
+
+Require confirmation before consequential actions.
+
+============================================================
+PART 10 — FAILURE RECOVERY AND RELIABILITY
+============================================================
+
+Every component must handle:
+
+- Network failures.
+- API failures.
+- Authentication expiry.
+- Missing permissions.
+- Provider downtime.
+- Invalid responses.
+- Timeouts.
+- Database errors.
+- Interrupted missions.
+- Offline states.
+- Synchronisation conflicts.
+- Expired file references.
+
+Add:
+- Retry policies.
+- Backoff.
+- Fallback providers.
+- Recovery checkpoints.
+- Error reporting.
+- Rollback where possible.
+- Task resumption.
+- Graceful degradation.
+
+Never let one failed subsystem crash the entire application.
+
+============================================================
+PART 11 — COMPLETE TESTING REQUIREMENTS
+============================================================
+
+Test every system independently and together.
+
+EVERYWHERE JARVIS:
+- Floating orb.
+- Always-on-top behaviour.
+- Position persistence.
+- Keyboard shortcuts.
+- Voice interaction.
+- Multi-monitor.
+- Window expansion.
+- Permissions.
+- Offline behaviour.
+
+MISSION CONTROL:
+- Mission creation.
+- Agent assignment.
+- Task dependencies.
+- Progress calculation.
+- Pause and resume.
+- Cancellation.
+- Retry.
+- Approval.
+- Persistent state.
+- Final result verification.
+
+SEE WHAT I SEE:
+- Image understanding.
+- Screenshot OCR.
+- PDF extraction.
+- Chart analysis.
+- Document analysis.
+- Screen-sharing permissions.
+- Visual uncertainty.
+- File size limits.
+
+INFINITE PROJECT CONTINUITY:
+- Project creation.
+- Memory retrieval.
+- Correct project identification.
+- Previous decision retrieval.
+- File references.
+- Project switching.
+- Cross-device synchronisation.
+- Memory editing.
+- Memory deletion.
+
+UNIVERSAL COMMAND:
+- Natural language understanding.
+- Multi-tool routing.
+- Context retrieval.
+- Correct tool selection.
+- Permission handling.
+- Concurrent execution.
+- Error recovery.
+- Result validation.
+- Final deliverables.
+
+INTEGRATION TEST:
+
+1. Open JEEJARVIS floating orb.
+2. Share a project screenshot.
+3. Ask JEEJARVIS to identify the problem.
+4. Retrieve the related project.
+5. Create a Mission Control task.
+6. Assign specialised agents.
+7. Investigate the issue.
+8. Propose a fix.
+9. Obtain permission for modifications.
+10. Run tests.
+11. Save the results.
+12. Close the application.
+13. Reopen JEEJARVIS.
+14. Resume the project.
+15. Verify that all approved project context is available.
+
+The complete workflow must work without relying on hardcoded demonstration responses.
+
+============================================================
+PART 12 — IMPLEMENTATION AND DEPLOYMENT
+============================================================
+
+Before implementation:
+
+1. Inspect the existing JEEJARVIS codebase.
+2. Identify current frontend framework.
+3. Identify backend architecture.
+4. Identify existing database.
+5. Identify authentication.
+6. Identify current AI providers.
+7. Identify existing voice implementation.
+8. Identify available file-processing tools.
+9. Identify existing desktop/mobile support.
+10. Identify current hosting and deployment limitations.
+
+Create an architecture report.
+
+Then implement the systems in dependency order.
+
+Recommended implementation order:
+
+PHASE 1:
+- Shared authentication.
+- Central AI orchestrator.
+- Universal Command.
+- Project Continuity foundation.
+
+PHASE 2:
+- Mission Control.
+- Agent registry.
+- Task execution.
+- Progress tracking.
+
+PHASE 3:
+- See What I See.
+- Screenshot understanding.
+- Document intelligence.
+- Visual context.
+
+PHASE 4:
+- Web floating assistant.
+- Windows desktop companion.
+- Android companion.
+- iOS integrations.
+
+PHASE 5:
+- Cross-platform synchronisation.
+- Advanced automation.
+- Reliability.
+- Performance.
+- Final integrated testing.
+
+Preserve existing functionality.
+
+Do not replace working project code unnecessarily.
+
+Do not redesign the existing interface without a functional reason.
+
+Do not expose credentials.
+
+Do not claim a feature is deployed when it only works locally.
+
+If native application packaging is required, produce the actual native project rather than pretending a web overlay is a system-wide overlay.
+
+If platform permissions or API keys are unavailable, report the exact limitation.
+
+============================================================
+FINAL ACCEPTANCE CRITERIA
+============================================================
+
+JEEJARVIS is ready for release only when:
+
+1. The floating assistant works on every platform actually supported by the implementation.
+2. Mission Control can execute and track genuine multi-agent tasks.
+3. See What I See can analyse real user-shared visual content.
+4. Infinite Project Continuity can retrieve and continue the correct projects.
+5. Universal Command can coordinate real tools.
+6. All five systems share one secure intelligence architecture.
+7. Important actions require the correct approvals.
+8. Cross-session state is preserved.
+9. Failures are handled gracefully.
+10. Integration tests pass.
+11. Existing features remain functional.
+12. Deployment is independently verified.
+
+FINAL INSTRUCTION:
+
+DO NOT BUILD FIVE SEPARATE CHATBOTS.
+
+BUILD ONE UNIFIED JEEJARVIS INTELLIGENCE ECOSYSTEM.
+
+MAKE THE FLOATING ASSISTANT THE ACCESS POINT.
+
+MAKE UNIVERSAL COMMAND THE CONTROL LAYER.
+
+MAKE MISSION CONTROL THE EXECUTION ENGINE.
+
+MAKE SEE WHAT I SEE THE VISUAL PERCEPTION SYSTEM.
+
+MAKE INFINITE PROJECT CONTINUITY THE LONG-TERM PROJECT CONTEXT.
+
+EVERY COMPONENT MUST COMMUNICATE WITH THE OTHERS.
+
+PRIORITISE REAL CAPABILITIES, SPEED, RELIABILITY, SECURITY, BEAUTIFUL INTERACTION AND COMPLETED TASKS OVER DECORATIVE FEATURES.
+
+START BY AUDITING THE EXISTING PROJECT, THEN IMPLEMENT, TEST, DEPLOY AND VERIFY EACH PHASE.

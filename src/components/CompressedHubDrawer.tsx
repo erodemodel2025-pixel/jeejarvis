@@ -1066,10 +1066,10 @@ export const CompressedHubDrawer: React.FC<CompressedHubDrawerProps> = ({
           </h3>
           <div className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <JarvisBrandLogo
                   alt="JEE JARVIS Logo"
-                  className="w-9 h-9 rounded-xl object-cover border border-slate-200 dark:border-cyan-400/30 shadow-sm dark:shadow-none shrink-0"
+                  className="w-11 h-11 rounded-xl object-contain p-0.5 border-2 border-sky-400/45 dark:border-cyan-400/45 shadow-sm dark:shadow-[0_0_14px_rgba(34,211,238,0.25)] shrink-0"
                 />
                 <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {CREATOR_IDENTITY.projectName}

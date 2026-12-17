@@ -51,7 +51,7 @@ export const BootSequenceOverlay: React.FC<BootSequenceOverlayProps> = ({ onComp
           <div className="flex items-center gap-2.5">
             <JarvisBrandLogo
               alt="JEE JARVIS Emblem"
-              className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-cyan-400/30 shrink-0"
+              className="w-9 h-9 rounded-xl object-contain p-0.5 border border-sky-400/45 dark:border-cyan-400/45 shrink-0"
             />
             <span className="font-['Chakra_Petch'] text-sm font-semibold tracking-[0.24em] text-slate-900 dark:text-white">
               JEE JARVIS

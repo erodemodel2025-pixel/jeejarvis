@@ -25,6 +25,18 @@ fn send_desktop_notification(app: tauri::AppHandle, title: String, body: String)
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn get_floating_overlay_capabilities() -> serde_json::Value {
+    serde_json::json!({
+        "platform": "tauri_windows",
+        "supportsAlwaysOnTop": true,
+        "supportsTray": true,
+        "supportsGlobalHotkey": true,
+        "companionHudScript": "companion/desktop_hud.py",
+        "universalCommandEndpoint": "/api/universal-command"
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -77,6 +89,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_desktop_runtime_info,
+            get_floating_overlay_capabilities,
             send_desktop_notification
         ])
         .run(tauri::generate_context!())

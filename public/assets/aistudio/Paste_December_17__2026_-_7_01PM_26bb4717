@@ -1,0 +1,994 @@
+# JEEJARVIS X — THE ULTIMATE 1,000-FEATURE AI OPERATING SYSTEM
+## MASTER DEVELOPMENT, INTELLIGENCE, AUTONOMY, OVERLAY AND MULTI-PLATFORM UPGRADE PROMPT
+
+You are upgrading JEEJARVIS into an extremely advanced, reliable, intelligent, multimodal, autonomous personal AI assistant.
+
+This is a major architectural upgrade.
+
+Do not treat this as a simple chatbot redesign.
+
+Build JEEJARVIS as a unified AI operating system capable of understanding natural language, solving unfamiliar problems, conducting research, writing software, analysing files, understanding images, communicating through natural voice, coordinating agents, controlling permitted tools and helping users complete complex tasks.
+
+The objective is to make JEEJARVIS capable of handling a very wide range of real-world tasks, starting from minimal information and intelligently identifying what is needed.
+
+Do not sacrifice reliability for feature quantity.
+
+==================================================
+PART 1 — THE 1,000-FEATURE REQUIREMENT
+==================================================
+
+Create a complete feature catalogue containing exactly 1,000 individually identifiable feature specifications.
+
+Organise it into 100 categories, with 10 distinct features in each category.
+
+Every feature must have:
+- Unique feature ID.
+- Feature name.
+- Detailed description.
+- User problem it solves.
+- Required inputs.
+- Expected output.
+- Required backend services.
+- UI location.
+- Dependencies.
+- Privacy requirements.
+- Implementation status.
+- Automated test.
+- Acceptance criteria.
+
+Do not count minor visual variations as separate features.
+
+Do not count duplicated features.
+
+Do not create 1,000 empty buttons or placeholders.
+
+Every feature must represent a meaningful capability.
+
+Divide features into:
+1. Implemented and verified.
+2. Implemented but not fully verified.
+3. Planned.
+4. Blocked by missing APIs or permissions.
+5. Unsupported by the current platform.
+
+Never falsely label planned features as completed.
+
+Create an interactive Feature Explorer that allows users to search, filter and inspect the 1,000 capabilities.
+
+==================================================
+PART 2 — THE 100 FEATURE CATEGORIES
+==================================================
+
+Create 10 distinct features in every category below.
+
+01. Core AI intelligence.
+02. Natural language understanding.
+03. Context understanding.
+04. Long-term memory.
+05. Personalisation intelligence.
+06. Multi-model AI routing.
+07. Reasoning and problem solving.
+08. Autonomous agent coordination.
+09. Deep research.
+10. Fact checking.
+
+11. Internet search.
+12. Real-time information.
+13. Knowledge management.
+14. Source comparison.
+15. Research report generation.
+16. Document intelligence.
+17. PDF intelligence.
+18. Word document intelligence.
+19. Spreadsheet intelligence.
+20. Presentation intelligence.
+
+21. Image understanding.
+22. Computer vision.
+23. Screenshot analysis.
+24. Diagram understanding.
+25. Chart understanding.
+26. Video understanding.
+27. Audio understanding.
+28. Speech recognition.
+29. Natural text-to-speech.
+30. Real-time voice interaction.
+
+31. Floating AI overlay.
+32. Desktop assistant.
+33. Android assistant.
+34. iOS integrations.
+35. Browser assistant.
+36. Universal search.
+37. Quick commands.
+38. Keyboard shortcuts.
+39. Voice activation.
+40. Notification intelligence.
+
+41. Coding assistant.
+42. Debugging intelligence.
+43. Code explanation.
+44. Software architecture.
+45. Repository intelligence.
+46. Automated testing.
+47. Performance analysis.
+48. Security analysis.
+49. Website development.
+50. Application development.
+
+51. Data analysis.
+52. Data cleaning.
+53. Statistical analysis.
+54. Mathematical problem solving.
+55. Scientific problem solving.
+56. Visualisation.
+57. Report generation.
+58. Export intelligence.
+59. Knowledge graphs.
+60. Information extraction.
+
+61. Task planning.
+62. Task execution.
+63. Workflow automation.
+64. Calendar intelligence.
+65. Reminder intelligence.
+66. Project management.
+67. Time management.
+68. Productivity analytics.
+69. Routine assistance.
+70. Multi-step mission execution.
+
+71. Learning intelligence.
+72. Adaptive tutoring.
+73. Exam preparation.
+74. Question generation.
+75. Quiz intelligence.
+76. Language learning.
+77. Writing assistance.
+78. Reading assistance.
+79. Research learning.
+80. Knowledge retention.
+
+81. Creative writing.
+82. Image generation integrations.
+83. Video generation integrations.
+84. Design assistance.
+85. Brainstorming.
+86. Presentation creation.
+87. Audio creation integrations.
+88. Creative project management.
+89. Story development.
+90. Content transformation.
+
+91. App integrations.
+92. File management.
+93. Cloud storage integrations.
+94. Communication integrations.
+95. Developer integrations.
+96. Device integrations.
+97. Privacy and security.
+98. Accessibility.
+99. Reliability and performance.
+100. Advanced user customisation.
+
+Generate exactly 10 distinct, useful and testable capabilities for each category.
+
+==================================================
+PART 3 — JARVIS AUTONOMOUS INTELLIGENCE CORE
+==================================================
+
+Build one central intelligence orchestrator.
+
+It must coordinate all AI models, agents, tools and interfaces.
+
+The orchestrator should:
+
+- Understand the complete user request.
+- Identify the actual objective.
+- Extract available information.
+- Identify missing information.
+- Determine whether assumptions are safe.
+- Use existing context when relevant.
+- Break complicated requests into subtasks.
+- Select appropriate models and tools.
+- Execute tasks in a sensible order.
+- Check intermediate results.
+- Detect errors.
+- Retry failed operations intelligently.
+- Validate the final output.
+- Explain limitations.
+- Present the completed result.
+
+MINIMAL-INFORMATION INTELLIGENCE:
+
+When a user gives an incomplete request, JARVIS must not immediately ask a long list of questions.
+
+Instead:
+1. Identify what the user probably wants.
+2. Use available context.
+3. Determine which missing details are essential.
+4. Make safe, reversible assumptions when reasonable.
+5. Ask only the most important clarification.
+6. Start useful work when enough information exists.
+
+Do not fabricate missing facts.
+
+Do not confuse confidence with correctness.
+
+==================================================
+PART 4 — ADVANCED REASONING AND PROBLEM SOLVING
+==================================================
+
+Build an adaptive problem-solving engine.
+
+Capabilities:
+- Break unfamiliar problems into manageable parts.
+- Identify constraints.
+- Generate multiple possible approaches.
+- Compare trade-offs.
+- Select suitable methods.
+- Verify calculations.
+- Test code.
+- Cross-check important facts.
+- Detect contradictions.
+- Explain conclusions.
+- Identify uncertainty.
+- Revise incorrect approaches.
+
+Add specialised problem-solving modes:
+
+1. Quick Answer Mode.
+2. Deep Analysis Mode.
+3. Research Mode.
+4. Engineering Mode.
+5. Mathematical Mode.
+6. Scientific Mode.
+7. Coding Mode.
+8. Creative Mode.
+9. Teaching Mode.
+10. Autonomous Mission Mode.
+
+Use the appropriate depth for the task.
+
+Do not waste time performing unnecessary complex analysis for simple questions.
+
+==================================================
+PART 5 — MULTI-MODEL INTELLIGENCE
+==================================================
+
+Integrate multiple available AI providers through a unified model gateway.
+
+Support configurable providers when credentials and access are available.
+
+Capabilities:
+- Model selection based on task.
+- Automatic fallback.
+- Model health checks.
+- Response quality evaluation.
+- Context-length management.
+- Token and cost tracking.
+- Latency monitoring.
+- Structured output validation.
+- Provider-specific error handling.
+- User-controlled model preferences.
+
+Do not assume every provider is available.
+
+Do not expose API keys.
+
+Do not secretly send private files or conversations to additional providers.
+
+Allow the user to understand which provider processes their data.
+
+==================================================
+PART 6 — AUTONOMOUS AGENT ECOSYSTEM
+==================================================
+
+Create specialised agents:
+
+1. Research Agent.
+2. Coding Agent.
+3. Mathematics Agent.
+4. Science Agent.
+5. Writing Agent.
+6. Data Analyst Agent.
+7. Document Agent.
+8. Planning Agent.
+9. Fact Verification Agent.
+10. Image Intelligence Agent.
+11. Voice Agent.
+12. Learning Agent.
+13. Translation Agent.
+14. Security Review Agent.
+15. Productivity Agent.
+16. Web Navigation Agent.
+17. Project Manager Agent.
+18. Quality Assurance Agent.
+19. Creative Agent.
+20. Main Mission Coordinator.
+
+Agents must communicate through structured task messages.
+
+Each agent must return:
+- Task status.
+- Findings.
+- Sources.
+- Output.
+- Errors.
+- Confidence and limitations.
+- Recommended next step.
+
+The main orchestrator must combine their results without duplicating work.
+
+Add agent timeouts, budgets, cancellation and recovery.
+
+Never allow agents to run uncontrolled loops.
+
+==================================================
+PART 7 — SIRI / GOOGLE ASSISTANT STYLE FLOATING OVERLAY
+==================================================
+
+THIS IS ONE OF THE HIGHEST PRIORITY FEATURES.
+
+Create a JEEJARVIS FLOATING ASSISTANT that provides a convenient experience similar to the floating assistance interfaces of Siri and Google Assistant.
+
+It should be available outside the main JEEJARVIS webpage wherever the operating system permits.
+
+A. WINDOWS DESKTOP OVERLAY
+
+Build a native desktop companion using a suitable framework such as Tauri or Electron, selected based on project architecture.
+
+Features:
+- Always-on-top floating orb.
+- Transparent background.
+- Draggable positioning.
+- Resizable assistant window.
+- Minimise to orb.
+- Expand to full assistant.
+- Global keyboard shortcut.
+- Push-to-talk.
+- Voice response.
+- Quick text input.
+- Clipboard-based assistance.
+- File drag and drop.
+- Contextual assistance.
+- Window position memory.
+- Multi-monitor support.
+- Startup preference.
+- Hide and show controls.
+
+The orb must not obstruct important content.
+
+Provide an easy exit and disable option.
+
+B. ANDROID FLOATING OVERLAY
+
+Where supported, build an Android companion with an explicitly permission-based overlay.
+
+Features:
+- Floating JARVIS orb.
+- Tap to open assistant.
+- Drag to reposition.
+- Voice activation while the app is active.
+- Quick commands.
+- Text input.
+- Notification actions.
+- User-controlled clipboard assistance.
+- Context-aware help using content the user explicitly shares.
+- Background task notifications.
+- Expand and collapse.
+- Customisable position.
+- Battery-efficient operation.
+
+Request overlay permission only when needed.
+
+Explain why permission is required.
+
+Never hide the overlay permission request.
+
+Do not secretly capture screens, record conversations or monitor other applications.
+
+C. iOS INTEGRATION
+
+Implement capabilities available to third-party iOS apps:
+
+- Home Screen widgets.
+- Lock Screen widgets where supported.
+- App Intents.
+- Siri Shortcuts.
+- Action Button integration where supported.
+- Share Sheet integration.
+- Quick-launch actions.
+- Voice input inside the app.
+- Notification actions.
+- Live Activities where suitable and permitted.
+
+Do not falsely claim that a third-party application can replace Siri or freely display an unrestricted system-wide overlay.
+
+D. WEB OVERLAY
+
+Implement:
+- Floating orb.
+- Expandable mini-chat.
+- Keyboard shortcuts.
+- Browser-compatible voice input.
+- Draggable panel.
+- Persistent open/closed preference.
+- Responsive positioning.
+
+E. OVERLAY STATES
+
+Create smooth states:
+
+- Idle.
+- Listening.
+- Processing.
+- Researching.
+- Executing.
+- Waiting for permission.
+- Speaking.
+- Completed.
+- Error.
+
+The orb must visually communicate its current state.
+
+F. OVERLAY SAFETY
+
+All sensitive actions require appropriate user approval.
+
+Never use the overlay to bypass operating-system security, permissions or application access controls.
+
+==================================================
+PART 8 — NATURAL VOICE INTELLIGENCE
+==================================================
+
+Make JARVIS sound natural, clear and pleasant.
+
+Features:
+- Natural neural TTS when available.
+- Streaming speech.
+- Low-latency playback.
+- Speech interruption.
+- Pause and resume.
+- Speech speed controls.
+- Multiple available voices.
+- Accent selection.
+- Language selection.
+- Automatic language detection.
+- Pronunciation improvements.
+- Context-sensitive pauses.
+- Voice activity detection.
+- Speech transcription.
+- Voice conversation history.
+- Text and voice synchronisation.
+
+Add conversation modes:
+
+- Normal conversation.
+- Brief answers.
+- Detailed explanations.
+- Teaching mode.
+- Professional mode.
+- Hands-free mode.
+
+Do not claim human speech quality when the provider cannot deliver it.
+
+==================================================
+PART 9 — VISUAL INTELLIGENCE
+==================================================
+
+Build a powerful multimodal vision engine.
+
+Features:
+- Image recognition.
+- Object identification.
+- Screenshot analysis.
+- OCR.
+- Handwriting recognition where supported.
+- Diagram explanation.
+- Chart analysis.
+- Table extraction.
+- Document image understanding.
+- Visual question answering.
+- Image comparison.
+- Visual troubleshooting.
+- Scene description.
+- Image-based learning.
+- Visual search integrations.
+
+For every image:
+- Identify the actual visual content.
+- Distinguish observation from inference.
+- Explain uncertainty.
+- Avoid inventing details.
+- Preserve user privacy.
+
+==================================================
+PART 10 — DEEP RESEARCH ENGINE
+==================================================
+
+Create a research engine capable of investigating complicated topics.
+
+Features:
+- Multi-query research.
+- Multiple source retrieval.
+- Source quality analysis.
+- Publication date checks.
+- Cross-source verification.
+- Conflicting-claim detection.
+- Research outlines.
+- Citation generation.
+- Source summaries.
+- Evidence tables.
+- Report creation.
+- Research history.
+- Follow-up research.
+- Automatic source refresh.
+- Research export.
+
+Never invent citations.
+
+Distinguish current information from historical information.
+
+==================================================
+PART 11 — UNIVERSAL FILE INTELLIGENCE
+==================================================
+
+Support appropriate formats including:
+
+PDF, DOCX, TXT, CSV, XLSX, PPTX, MD, JSON, XML, images and source-code files.
+
+Capabilities:
+- Read.
+- Summarise.
+- Search.
+- Compare.
+- Extract.
+- Analyse.
+- Transform.
+- Generate.
+- Edit.
+- Export.
+- Organise.
+- Explain.
+
+Support large documents using chunking and retrieval.
+
+Maintain source references.
+
+Never claim a file was edited if it was only analysed.
+
+Require approval before overwriting or deleting user files.
+
+==================================================
+PART 12 — UNIVERSAL CODING AND DEVELOPMENT
+==================================================
+
+Build JARVIS as a software engineering companion.
+
+Capabilities:
+- Generate projects.
+- Explain code.
+- Debug.
+- Refactor.
+- Write tests.
+- Review pull requests.
+- Analyse repositories.
+- Detect dependency problems.
+- Suggest architecture.
+- Generate documentation.
+- Analyse logs.
+- Identify performance bottlenecks.
+- Build APIs.
+- Build websites.
+- Create UI components.
+- Help with deployment.
+- Inspect build errors.
+- Generate migration plans.
+- Check accessibility.
+- Review security risks.
+
+Use sandboxed execution for code testing.
+
+Never execute untrusted code directly on the user's machine without explicit permission and appropriate isolation.
+
+==================================================
+PART 13 — TASK EXECUTION AND AUTOMATION
+==================================================
+
+Create a real task execution engine.
+
+Example request:
+
+"Prepare a research report on renewable energy."
+
+JARVIS should:
+1. Understand the objective.
+2. Build a plan.
+3. Research the subject.
+4. Verify information.
+5. Organise findings.
+6. Create the document.
+7. Check the document.
+8. Present the finished file.
+
+Support:
+- Multi-step tasks.
+- Task dependencies.
+- Progress updates.
+- Pause.
+- Resume.
+- Cancel.
+- Retry.
+- Checkpoints.
+- User approval.
+- Undo where possible.
+- Task history.
+
+For actions such as sending messages, publishing, spending money, deleting data or changing account settings, request confirmation before execution.
+
+==================================================
+PART 14 — MEMORY AND PERSONAL INTELLIGENCE
+==================================================
+
+Build transparent, user-controlled memory.
+
+Remember only information the user permits.
+
+Support:
+- Project memory.
+- Preference memory.
+- Conversation continuity.
+- Decision history.
+- Task history.
+- Learning progress.
+- Saved notes.
+- Important context.
+- User-editable memory.
+- Memory search.
+- Memory correction.
+- Memory deletion controls.
+
+Never use sensitive information inappropriately.
+
+Never silently save secrets.
+
+==================================================
+PART 15 — PRODUCTIVITY COMMAND CENTRE
+==================================================
+
+Create:
+- Smart reminders.
+- Calendar integrations.
+- Task lists.
+- Project boards.
+- Daily summaries.
+- Meeting preparation.
+- Notes.
+- Research folders.
+- Workflow templates.
+- Progress tracking.
+- Goal tracking.
+- File organisation.
+- Personal dashboards.
+- Scheduled tasks.
+- Notification controls.
+
+Require explicit permission for connected account actions.
+
+==================================================
+PART 16 — LEARNING AND EDUCATION
+==================================================
+
+Create a complete AI tutor.
+
+Capabilities:
+- Beginner explanations.
+- Advanced explanations.
+- Step-by-step problem solving.
+- Adaptive difficulty.
+- Interactive quizzes.
+- Revision plans.
+- Flashcards.
+- Concept maps.
+- Practice questions.
+- Mistake analysis.
+- Exam preparation.
+- Language learning.
+- Reading comprehension.
+- Personal progress tracking.
+
+The tutor should adapt its explanation to the learner's current level.
+
+==================================================
+PART 17 — PERFORMANCE AND SPEED ENGINE
+==================================================
+
+Make JARVIS noticeably faster and more efficient.
+
+Implement:
+
+1. Streaming responses.
+2. Parallel independent retrieval.
+3. Intelligent model routing.
+4. Response caching.
+5. Semantic caching with strict context validation.
+6. Request cancellation.
+7. Timeout handling.
+8. Lazy loading.
+9. Efficient UI rendering.
+10. Background indexing.
+11. Incremental document processing.
+12. Reusable connections.
+13. Reduced unnecessary API calls.
+14. Optimised context selection.
+15. Adaptive output length.
+16. Tool selection based on task.
+17. Lightweight models for simple tasks.
+18. Larger models for difficult tasks.
+19. Progressive result display.
+20. Performance monitoring.
+
+Set latency targets for different task classes.
+
+Do not reduce answer accuracy just to make a response faster.
+
+Never display an unfinished answer as a verified final result.
+
+==================================================
+PART 18 — SECURITY, PRIVACY AND PERMISSIONS
+==================================================
+
+Security must be designed into the architecture.
+
+Implement:
+- Secure authentication.
+- Session management.
+- Encrypted communication.
+- Secure secret storage.
+- API key protection.
+- Permission management.
+- User-visible activity logs.
+- File access controls.
+- Data retention controls.
+- User-controlled memory.
+- Permission revocation.
+- Rate limiting.
+- Input validation.
+- Audit logging.
+- Secure error handling.
+
+For microphone, camera, screen, storage, notifications, clipboard and overlay access:
+
+- Request permission only when the feature needs it.
+- Explain the reason.
+- Respect denial.
+- Provide settings to disable access.
+- Do not collect more than necessary.
+- Do not secretly monitor other applications.
+
+Never bypass platform security.
+
+==================================================
+PART 19 — THE JARVIS USER EXPERIENCE
+==================================================
+
+Preserve the existing JEEJARVIS identity.
+
+Do not unnecessarily replace the current UI.
+
+Create a premium futuristic experience:
+
+- Central animated AI orb.
+- Natural movement.
+- Reactive voice visualisation.
+- Clear processing animation.
+- Minimal interface.
+- Smooth transitions.
+- Responsive layout.
+- Consistent iconography.
+- Accessible typography.
+- Clear task progress.
+- Compact cards.
+- Expandable advanced details.
+- Light and dark themes.
+- Customisable appearance.
+
+Do not turn the application into an overcrowded dashboard.
+
+The assistant should remain the primary interface.
+
+==================================================
+PART 20 — UNIVERSAL INTEGRATION ECOSYSTEM
+==================================================
+
+Create a plugin and connector architecture.
+
+Allow supported integrations with:
+- Browsers.
+- Email providers.
+- Calendars.
+- Cloud storage.
+- Code repositories.
+- Productivity applications.
+- Document tools.
+- Communication platforms.
+- AI providers.
+- Search services.
+- Development platforms.
+
+Use official APIs and supported authentication.
+
+Respect each provider's licensing, permissions, rate limits and terms.
+
+Do not copy proprietary source code, private models, confidential designs, protected assets or bypass restrictions.
+
+Instead, implement original JEEJARVIS equivalents of useful capabilities found across leading AI products.
+
+Create a connector directory with connection status and permission controls.
+
+==================================================
+PART 21 — ADVANCED AUTONOMOUS MISSION MODE
+==================================================
+
+This should become one of JEEJARVIS's signature features.
+
+The user provides an objective.
+
+Example:
+
+"Build me a complete educational website for learning English."
+
+JARVIS should:
+
+1. Understand the objective.
+2. Identify deliverables.
+3. Ask only essential questions.
+4. Create a project plan.
+5. Assign specialist agents.
+6. Research requirements.
+7. Build the application.
+8. Run tests.
+9. Find and fix errors.
+10. Review quality.
+11. Prepare deployment.
+12. Request approval for consequential actions.
+13. Deploy only when authorised.
+14. Verify the deployed application.
+15. Provide the final result.
+
+Display:
+- Current mission.
+- Active agents.
+- Completed tasks.
+- Pending tasks.
+- Errors.
+- Time spent.
+- Resource usage.
+- User approvals.
+- Final deliverables.
+
+Support pause, resume, cancel and restart.
+
+Never pretend a task is complete when it is not.
+
+==================================================
+PART 22 — FEATURE DISCOVERY AND SELF-IMPROVEMENT
+==================================================
+
+Add a capability discovery engine.
+
+It should:
+- Identify missing functionality.
+- Detect repeated user difficulties.
+- Identify failing integrations.
+- Suggest improvements.
+- Detect outdated dependencies.
+- Find performance problems.
+- Propose new workflows.
+- Generate feature specifications.
+- Generate test plans.
+- Measure feature adoption.
+
+JARVIS must not silently modify its own production code.
+
+Any self-improvement must follow a controlled development process:
+
+Propose → Review → Test → Approve → Deploy → Verify → Rollback if necessary.
+
+==================================================
+PART 23 — TESTING AND QUALITY ASSURANCE
+==================================================
+
+Create an automated test suite for every implemented feature.
+
+Test:
+- Correctness.
+- Speed.
+- Reliability.
+- UI functionality.
+- Voice.
+- Vision.
+- Overlay.
+- Permissions.
+- Memory.
+- File processing.
+- Integrations.
+- Model fallback.
+- Error recovery.
+- Mobile compatibility.
+- Desktop compatibility.
+- Security.
+- Accessibility.
+
+Test real user workflows, not just isolated buttons.
+
+Use regression tests to prevent previously working features from breaking.
+
+Maintain a live feature status report.
+
+==================================================
+PART 24 — IMPLEMENTATION RULES
+==================================================
+
+Before changing code:
+
+1. Inspect the entire current project.
+2. Identify the existing architecture.
+3. Identify the framework and hosting platform.
+4. Identify existing API integrations.
+5. Identify existing working features.
+6. Identify broken features.
+7. Identify platform limitations.
+8. Create a dependency map.
+9. Create an implementation roadmap.
+10. Preserve working functionality.
+
+Do not replace the application with a new empty template.
+
+Do not delete existing project data.
+
+Do not create fake AI responses.
+
+Do not invent API capabilities.
+
+Do not use placeholder functionality as a completed feature.
+
+Do not expose API keys.
+
+Do not claim successful deployment without verifying the live application.
+
+If a feature requires a separate native application, explain that clearly and build the supported component rather than pretending the web application can do everything.
+
+==================================================
+PART 25 — FINAL SUCCESS CRITERIA
+==================================================
+
+JEEJARVIS must become:
+
+- An intelligent conversational assistant.
+- A natural voice assistant.
+- A multimodal vision assistant.
+- A deep research engine.
+- A coding assistant.
+- A document intelligence platform.
+- A learning assistant.
+- A data analyst.
+- A task execution engine.
+- A multi-agent system.
+- A floating desktop assistant.
+- A supported mobile assistant.
+- A universal integration platform.
+- A user-controlled personal AI environment.
+
+The final objective is not to produce the largest feature list.
+
+It is to build the most capable, reliable and useful assistant that the actual technology, available services and platform permissions can support.
+
+START BY AUDITING THE EXISTING JEEJARVIS PROJECT.
+
+THEN BUILD THE 1,000-FEATURE CATALOGUE.
+
+THEN IMPLEMENT THE HIGHEST-PRIORITY FEATURES IN TESTED PHASES.
+
+DO NOT STOP AFTER GENERATING A PLAN. IMPLEMENT, TEST, REPORT AND VERIFY EACH PHASE THAT THE AVAILABLE ENVIRONMENT SUPPORTS.

@@ -9,7 +9,12 @@ import unittest
 from pathlib import Path
 
 from companion.config import has_shell_injection_risk, is_path_confined
-from companion.desktop_hud import load_hud_position, save_hud_position
+from companion.desktop_hud import (
+    load_hud_position,
+    save_hud_position,
+    send_screen_analyze,
+    send_universal_command,
+)
 from companion.jarvis_companion import dispatch_request, resolve_cors_origin, verify_bearer_token
 from companion.ocr_engine import extract_text_from_base64
 from companion.pc_control import (
@@ -198,6 +203,15 @@ class CompanionSecurityAndFunctionalTests(unittest.TestCase):
             hud_file = root / "hud_state.json"
             save_hud_position(240, 180, hud_file)
             self.assertEqual(load_hud_position(hud_file), (240, 180))
+
+    def test_ultimate_five_desktop_hud_helpers(self) -> None:
+        empty_cmd = send_universal_command("   ")
+        self.assertFalse(empty_cmd["ok"])
+        self.assertIn("empty", empty_cmd["error"].lower())
+
+        no_screen = send_screen_analyze(image_base64=None)
+        if not no_screen.get("ok"):
+            self.assertIn("error", no_screen)
 
 
 if __name__ == "__main__":
